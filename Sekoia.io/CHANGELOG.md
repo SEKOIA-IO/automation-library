@@ -7,7 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-11-17 - 2.84.0
+## 2026-11-30 - 2.85.1
+
+### Changed
+
+- Update Python dependencies (incl. `sekoia-automation-sdk` 1.29.0)
+
+## 2026-11-24 - 2.85.0
+
+### Added
+
+- Case Updated: add the `changed_fields` output and the `changed_fields_filter` argument, to create a run only when one of the given fields changed
+- Case Updated: add the `custom_fields_changes` output, with the custom fields added, updated or removed
+
+### Fixed
+
+- Case Updated: output the custom status of the case (`custom_status_uuid` and `custom_status_stage`), the priority under its declared name `priority_uuid`, and the verdict details sent with the update. A status change used to come out without any status
+
+## 2026-11-23 - 2.84.0
 
 ### Added
 
@@ -23,37 +40,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Create case and Edit case: default the subscription type to `assignee`, the only type the API accepts
 - Search Cases: remove `has_more` from the results, the API does not return it
 
-## 2026-11-10 - 2.83.0
+## 2026-11-13 - 2.83.0
+
+### Changed
+
+- Execute custom agent: list only the custom agents of the community in the agent selector
 
 ### Fixed
 
-- Improve error management on execute agent call
+- Execute custom agent: explain the known errors of the generative API (agent not found, missing permission, agent already running, no Elevate subscription, quota exceeded) instead of failing with a raw HTTP error
 
-### Added
-
-- improve `api` attribute for execute agent action to support fixing parameter and community scope.
-
-
-## 2026-11-03 - 2.82.1
+## 2026-11-05 - 2.82.1
 
 ### Fixed
 
-- `Execute custom agent`: run the agent by its UUID, to support agents without instructions
+- Execute custom agent: run the agent by its UUID, to support agents without instructions
 
 ## 2026-11-03 - 2.82.0
 
 ### Added
 
-- `Execute custom agent`: adding a new action to allow execute an agent directly inside a playbook
+- Execute custom agent: add the action, to run an agent from a playbook
 
-
-## 2026-10-28 - 2.81.0
+## 2026-11-03 - 2.81.0
 
 ### Added
 
-- Alert Created Trigger: add `api` property support for `rule_filter` argument.
-- Update Alert Status: Add `api` property support for `status` argument.
-
+- Alert Created: support the `api` property on the `rule_filter` argument, to load its choices from the API
+- Update Alert Status: support the `api` property on the `status` argument, to load its choices from the API
 
 ## 2026-11-02 - 2.80.0
 
@@ -61,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Search Cases: add the `match[type]` argument to also return automatically created cases
 
-## 2026-10-22 - 2.79.1
+## 2026-10-26 - 2.79.1
 
 ### Changed
 
@@ -611,7 +625,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Resolve source references in the objects by fetching them from the Sekoia.io API for Feed consumption.
 
-
 ## 2025-04-14 - 2.67.15
 
 ### Fixed
@@ -671,7 +684,6 @@ Support for file input - action synchronize asset - Fix output type
 
 Fix the return variable for the Get Common Values module
 
-
 ## 2025-02-04 - 2.67.6
 
 ### Added
@@ -709,7 +721,6 @@ Support for file input - action synchronize asset
 - Fix `list asset` action's arguments types
 - Fix `create asset`'s url
 
-
 ## 2024-12-18 - 2.67.0
 
 ### Added
@@ -742,9 +753,6 @@ Support for file input - action synchronize asset
 ### Changed
 
 - Update get alert action with an option to get the associated cases
-
-
-
 
 ## 2024-11-27 - 2.65.4
 
@@ -787,7 +795,6 @@ Support for file input - action synchronize asset
 ### Added
 
 - Add a module to merge assets
-
 
 ## 2024-10-08 - 2.64.4
 
