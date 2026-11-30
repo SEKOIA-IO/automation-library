@@ -47,5 +47,6 @@
       "frequency",
       "batch_size"
     ]
-  }
+  },
+  "feature_flags": []
 }
