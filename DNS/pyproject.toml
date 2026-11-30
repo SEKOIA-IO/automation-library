@@ -39,6 +39,11 @@ show_column_numbers = true
 show_error_context = false
 packages = ["dns_modules"]
 
+[[tool.mypy.overrides]]
+# sekoia-automation-sdk does not ship a py.typed marker
+module = ["sekoia_automation", "sekoia_automation.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 minversion = "6.0"
 addopts = """
