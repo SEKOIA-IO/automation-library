@@ -15,6 +15,7 @@ from msgraph.generated.models.phone_authentication_method import PhoneAuthentica
 from msgraph.generated.models.software_oath_authentication_method import SoftwareOathAuthenticationMethod
 from msgraph.generated.models.user import User
 from msgraph.generated.users.users_request_builder import UsersRequestBuilder
+from pydantic import Field
 from sekoia_automation.asset_connector import AsyncAssetConnector
 from sekoia_automation.asset_connector.models.connector import DefaultAssetConnectorConfiguration
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
@@ -41,6 +42,8 @@ from azure_ad.base import AzureADModule
 
 class EntraIDAssetConnectorConfiguration(DefaultAssetConnectorConfiguration):
     refresh_users_per_cycle: int = 1000
+    # Default for configurations saved before the field existed, the platform does not send it for them
+    batch_push_interval: float = Field(default=10.0, ge=0)
 
 
 class EntraIDAssetConnector(AsyncAssetConnector):

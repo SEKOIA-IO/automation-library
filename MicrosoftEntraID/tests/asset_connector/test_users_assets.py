@@ -1,5 +1,7 @@
 import datetime
+import json
 import time
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
@@ -8,7 +10,7 @@ from kiota_abstractions.api_error import APIError
 from msgraph.generated.models.user import User
 from sekoia_automation.module import Module
 
-from azure_ad.asset_connector.user_assets import EntraIDAssetConnector
+from azure_ad.asset_connector.user_assets import EntraIDAssetConnector, EntraIDAssetConnectorConfiguration
 
 
 @pytest.fixture
@@ -1118,6 +1120,41 @@ def configure_refresh(connector, refresh_users_per_cycle):
         "frequency": 60,
         "refresh_users_per_cycle": refresh_users_per_cycle,
     }
+
+
+def test_batch_push_interval_defaults_to_10_when_the_configuration_lacks_it(test_entra_id_asset_connector):
+    """A configuration saved before the field existed does not hold it: the connector default applies."""
+    configure_refresh(test_entra_id_asset_connector, 1000)
+
+    assert "batch_push_interval" not in test_entra_id_asset_connector.configuration.model_fields_set
+    assert test_entra_id_asset_connector.batch_push_interval == 10.0
+
+
+def test_batch_push_interval_default_matches_the_descriptor():
+    descriptor = json.loads((Path(__file__).parents[2] / "connector_entra_id_user_assets.json").read_text())
+
+    field = descriptor["arguments"]["properties"]["batch_push_interval"]
+    assert field["default"] == EntraIDAssetConnectorConfiguration.model_fields["batch_push_interval"].default
+    assert "batch_push_interval" in descriptor["arguments"]["internal"]
+
+
+@pytest.mark.asyncio
+async def test_batch_push_interval_is_read_from_the_configuration(test_entra_id_asset_connector):
+    """The value set on the platform reaches the SDK property that paces the batch pushes."""
+    # Arrange
+    test_entra_id_asset_connector.configuration = {
+        "sekoia_base_url": "https://sekoia.io",
+        "sekoia_api_key": "fake_api_key",
+        "batch_push_interval": 5,
+    }
+    test_entra_id_asset_connector._stop_event = Mock()
+
+    # Act
+    await test_entra_id_asset_connector._pause_between_batches()
+
+    # Assert
+    assert test_entra_id_asset_connector.batch_push_interval == 5.0
+    test_entra_id_asset_connector._stop_event.wait.assert_called_once_with(5.0)
 
 
 def test_refresh_users_per_cycle_defaults_to_1000(test_entra_id_asset_connector):

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 2026-11-30 - 2.11.1
 
+### Added
+
+- `batch_push_interval` configuration of the user asset connector: delay in seconds between two
+  batch pushes, to stay under the asset management API rate limit. 10 seconds by default, also
+  for the configurations saved before this field existed.
+
 ### Changed
 
 - User assets: send the account SID in `user.account.uid`, the on-premises SID (`onPremisesSecurityIdentifier`) when the user is synced from Active Directory, else the cloud SID (`securityIdentifier`), and leave it unset when Microsoft Entra ID has none
