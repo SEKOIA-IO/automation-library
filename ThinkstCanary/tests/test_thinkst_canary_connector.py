@@ -587,6 +587,8 @@ def test_next_batch_should_forward_again_an_incident_with_new_events(trigger, me
         trigger.next_batch()
 
     assert pushed_incident_ids(trigger) == [{ssh_incident["id"]}, {ssh_incident["id"]}]
+    second_batch = [orjson.loads(event) for event in trigger.push_events_to_intakes.call_args.kwargs["events"]]
+    assert any(event.get("USERNAME") == "root" and event.get("timestamp") == 1720684090 for event in second_batch)
 
 
 def test_next_batch_should_remember_forwarded_incidents_across_restarts(trigger, message1, data_storage):
