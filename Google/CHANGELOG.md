@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Add the Feature Flags section but leave it empty
+
+## 2026-11-27 - 1.23.1
+
+### Changed
+
 - Delete the feature flag
 
 ## 2026-11-04 - 1.23.0
