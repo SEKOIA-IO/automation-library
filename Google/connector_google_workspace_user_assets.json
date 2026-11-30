@@ -47,8 +47,5 @@
       "frequency",
       "batch_size"
     ]
-  },
-  "feature_flags": [
-    "reveal-beta-connectors"
-  ]
+  }
 }
