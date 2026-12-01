@@ -34,10 +34,16 @@
           "description": "Number of already collected users re-fetched per run to keep their attributes up to date, 0 to disable",
           "minimum": 0,
           "default": 1000
+      },
+      "batch_push_interval": {
+          "type": "number",
+          "description": "Delay in seconds between two batch pushes, to stay under the asset management API rate limit",
+          "minimum": 0,
+          "default": 10
       }
     },
     "required": ["sekoia_api_key"],
     "secrets": ["sekoia_api_key"],
-    "internal": ["sekoia_base_url", "sekoia_api_key", "frequency", "batch_size", "refresh_users_per_cycle"]
+    "internal": ["sekoia_base_url", "sekoia_api_key", "frequency", "batch_size", "refresh_users_per_cycle", "batch_push_interval"]
   }
 }

@@ -1,5 +1,7 @@
 import datetime
+import json
 import time
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
@@ -8,7 +10,7 @@ from kiota_abstractions.api_error import APIError
 from msgraph.generated.models.user import User
 from sekoia_automation.module import Module
 
-from azure_ad.asset_connector.user_assets import EntraIDAssetConnector
+from azure_ad.asset_connector.user_assets import EntraIDAssetConnector, EntraIDAssetConnectorConfiguration
 
 
 @pytest.fixture
@@ -834,7 +836,8 @@ def test_map_fields_with_none_values(test_entra_id_asset_connector):
     assert result.user.uid == "test-id"
     assert result.user.has_mfa is False
     assert result.user.full_name == "Unknown"
-    assert result.user.email_addr == "Unknown"
+    assert result.user.email_addr is None
+    assert result.user.account.uid is None
     assert result.time == 0  # Should be 0 when created_date_time is None
 
 
@@ -1061,6 +1064,8 @@ def test_get_mapped_fields(test_entra_id_asset_connector):
         "company_name": "user.org.name",
         "office_location": "user.org.ou_name",
         "on_premises_sam_account_name": "user.uid_alt",
+        "on_premises_security_identifier": "user.account.uid",
+        "security_identifier": "user.account.uid",
         "account_enabled": "enrichments.account.data.is_enabled",
         "department": "enrichments.employment.value",
         "job_title": "enrichments.employment.value",
@@ -1115,6 +1120,41 @@ def configure_refresh(connector, refresh_users_per_cycle):
         "frequency": 60,
         "refresh_users_per_cycle": refresh_users_per_cycle,
     }
+
+
+def test_batch_push_interval_defaults_to_10_when_the_configuration_lacks_it(test_entra_id_asset_connector):
+    """A configuration saved before the field existed does not hold it: the connector default applies."""
+    configure_refresh(test_entra_id_asset_connector, 1000)
+
+    assert "batch_push_interval" not in test_entra_id_asset_connector.configuration.model_fields_set
+    assert test_entra_id_asset_connector.batch_push_interval == 10.0
+
+
+def test_batch_push_interval_default_matches_the_descriptor():
+    descriptor = json.loads((Path(__file__).parents[2] / "connector_entra_id_user_assets.json").read_text())
+
+    field = descriptor["arguments"]["properties"]["batch_push_interval"]
+    assert field["default"] == EntraIDAssetConnectorConfiguration.model_fields["batch_push_interval"].default
+    assert "batch_push_interval" in descriptor["arguments"]["internal"]
+
+
+@pytest.mark.asyncio
+async def test_batch_push_interval_is_read_from_the_configuration(test_entra_id_asset_connector):
+    """The value set on the platform reaches the SDK property that paces the batch pushes."""
+    # Arrange
+    test_entra_id_asset_connector.configuration = {
+        "sekoia_base_url": "https://sekoia.io",
+        "sekoia_api_key": "fake_api_key",
+        "batch_push_interval": 5,
+    }
+    test_entra_id_asset_connector._stop_event = Mock()
+
+    # Act
+    await test_entra_id_asset_connector._pause_between_batches()
+
+    # Assert
+    assert test_entra_id_asset_connector.batch_push_interval == 5.0
+    test_entra_id_asset_connector._stop_event.wait.assert_called_once_with(5.0)
 
 
 def test_refresh_users_per_cycle_defaults_to_1000(test_entra_id_asset_connector):
@@ -1751,3 +1791,35 @@ async def test_get_assets_holds_the_walk_back_after_a_failed_push(test_entra_id_
     # Act / Assert: the following cycle resumes the walk
     [asset async for asset in test_entra_id_asset_connector.get_assets()]
     refreshed.assert_awaited_once()
+
+
+ON_PREMISES_SID = "S-1-5-21-1500703765-3354019915-535386580-1662"
+CLOUD_SID = "S-1-12-1-1234567890-1098765432-2345678901-3456789012"
+
+
+@pytest.mark.parametrize(
+    ("on_premises_sid", "cloud_sid", "expected"),
+    [
+        (ON_PREMISES_SID, CLOUD_SID, ON_PREMISES_SID),
+        (ON_PREMISES_SID.lower(), None, ON_PREMISES_SID),
+        (None, CLOUD_SID, CLOUD_SID),
+        ("S-1-5-21-1500703765-3354019915-535386580-500", CLOUD_SID, CLOUD_SID),
+        ("Unknown", "0b6f5a3e-8e2c-4b1a-9d1f-2a3b4c5d6e7f", None),
+        (None, None, None),
+    ],
+)
+def test_map_fields_sends_the_account_sid(test_entra_id_asset_connector, on_premises_sid, cloud_sid, expected):
+    from msgraph.generated.models.user import User
+
+    asset_user = User(
+        id="user-id",
+        user_principal_name="jdoe@corp.example",
+        mail="jdoe@corp.example",
+        on_premises_security_identifier=on_premises_sid,
+        security_identifier=cloud_sid,
+    )
+
+    result = test_entra_id_asset_connector.map_fields(asset_user, False, [], False)
+
+    assert result.user.account.uid == expected
+    assert result.user.uid == "user-id"

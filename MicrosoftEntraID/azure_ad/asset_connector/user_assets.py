@@ -15,6 +15,7 @@ from msgraph.generated.models.phone_authentication_method import PhoneAuthentica
 from msgraph.generated.models.software_oath_authentication_method import SoftwareOathAuthenticationMethod
 from msgraph.generated.models.user import User
 from msgraph.generated.users.users_request_builder import UsersRequestBuilder
+from pydantic import Field
 from sekoia_automation.asset_connector import AsyncAssetConnector
 from sekoia_automation.asset_connector.models.connector import DefaultAssetConnectorConfiguration
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
@@ -34,12 +35,15 @@ from sekoia_automation.asset_connector.models.ocsf.user import (
     UserTypeStr,
 )
 from sekoia_automation.storage import PersistentJSON
+from sekoia_automation_models.sid import normalize_sid
 
 from azure_ad.base import AzureADModule
 
 
 class EntraIDAssetConnectorConfiguration(DefaultAssetConnectorConfiguration):
     refresh_users_per_cycle: int = 1000
+    # Default for configurations saved before the field existed, the platform does not send it for them
+    batch_push_interval: float = Field(default=10.0, ge=0)
 
 
 class EntraIDAssetConnector(AsyncAssetConnector):
@@ -82,6 +86,8 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         "isManagementRestricted",
         "lastPasswordChangeDateTime",
         "onPremisesSamAccountName",
+        "onPremisesSecurityIdentifier",
+        "securityIdentifier",
     ]
 
     def __init__(self, *args, **kwargs) -> None:
@@ -201,6 +207,8 @@ class EntraIDAssetConnector(AsyncAssetConnector):
             "company_name": "user.org.name",
             "office_location": "user.org.ou_name",
             "on_premises_sam_account_name": "user.uid_alt",
+            "on_premises_security_identifier": "user.account.uid",
+            "security_identifier": "user.account.uid",
             "account_enabled": "enrichments.account.data.is_enabled",
             "department": "enrichments.employment.value",
             "job_title": "enrichments.employment.value",
@@ -252,7 +260,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
             name=user.user_principal_name or "Unknown",
             type_id=AccountTypeId.AZURE_AD_ACCOUNT,
             type=AccountTypeStr.AZURE_AD_ACCOUNT,
-            uid=user.id,
+            uid=normalize_sid(user.on_premises_security_identifier) or normalize_sid(user.security_identifier),
         )
         user_data = UserOCSF(
             has_mfa=has_mfa,
@@ -260,7 +268,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
             uid=user.id,
             groups=groups,
             full_name=user.display_name or "Unknown",
-            email_addr=user.mail or "Unknown",
+            email_addr=user.mail or None,
             account=account,
             display_name=user.display_name,
             domain=domain,
