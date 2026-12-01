@@ -1,7 +1,7 @@
 from abc import ABC
 from functools import cached_property
 
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel
 from sekoia_automation.action import Action
 from sekoia_automation.module import Module
 
