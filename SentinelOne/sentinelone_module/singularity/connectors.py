@@ -3,14 +3,14 @@ import time
 from abc import ABC
 from datetime import timedelta
 from functools import cached_property
-from typing import Any, Optional
+from typing import Any
 
 import orjson
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
 from loguru import logger
 from sekoia_automation.aio.connector import AsyncConnector
-from sekoia_automation.checkpoint import CheckpointCursor, CheckpointDatetime
+from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 
 from sentinelone_module.base import SentinelOneModule
@@ -31,7 +31,7 @@ class AbstractSingularityConnector(AsyncConnector, ABC):
 
     product_name: str
 
-    def __init__(self, *args: Any, **kwargs: Optional[Any]) -> None:
+    def __init__(self, *args: Any, **kwargs: Any | None) -> None:
         super().__init__(*args, **kwargs)
         self.last_event_date = CheckpointDatetime(
             path=self.data_path,
@@ -47,7 +47,7 @@ class AbstractSingularityConnector(AsyncConnector, ABC):
             api_token=self.module.configuration.api_token,
         )
 
-    def stop(self, *args: Any, **kwargs: Optional[Any]) -> None:
+    def stop(self, *args: Any, **kwargs: Any | None) -> None:
         """
         Stop the connector.
 
@@ -115,7 +115,7 @@ class AbstractSingularityConnector(AsyncConnector, ABC):
 
                 log_message = "No records to forward"
                 if result > 0:
-                    log_message = "Pushed {0} records".format(result)
+                    log_message = f"Pushed {result} records"
 
                 self.log(message=log_message, level="info")
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(result)
@@ -136,7 +136,7 @@ class AbstractSingularityConnector(AsyncConnector, ABC):
                 self.log(message=error.message, level="critical")
                 await asyncio.sleep(self.configuration.frequency)
 
-            except TimeoutError as error:
+            except TimeoutError:
                 self.log(message="A timeout was raised by the client", level="warning")
                 await asyncio.sleep(self.configuration.frequency)
 

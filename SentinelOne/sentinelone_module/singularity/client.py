@@ -1,8 +1,9 @@
 import logging
 import os
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from posixpath import join as urljoin
-from typing import Any, AsyncGenerator
+from typing import Any
 
 import orjson
 from aiolimiter import AsyncLimiter
@@ -10,7 +11,6 @@ from gql import Client, gql
 from gql.transport.aiohttp import AIOHTTPTransport
 from gql.transport.exceptions import TransportServerError
 from gql.transport.requests import log as requests_logger
-from graphql import ExecutionResult
 from pydantic import BaseModel
 
 requests_logger.setLevel(int(os.getenv("GQL_LOG_LEVEL", logging.WARNING)))  # Warning level by default
@@ -25,7 +25,7 @@ class ListAlertsResult(BaseModel):
 
 class SentinelOneAPIErrors(Exception):
     @classmethod
-    def from_response(cls, response: dict[str, Any]) -> "SentinelOneAPIErrors":
+    def from_response(cls, response: dict[str, Any]) -> SentinelOneAPIErrors:
         return cls(orjson.dumps(response["errors"]).decode("utf-8"))
 
 
@@ -35,7 +35,7 @@ class SentinelOneServerError(SentinelOneAPIErrors):
         self.message = message
 
 
-class SingularityClient(object):
+class SingularityClient:
     _client: Client | None = None
     _rate_limiter: AsyncLimiter | None = None
 
@@ -51,7 +51,7 @@ class SingularityClient(object):
         self._rate_limiter = None
 
     @asynccontextmanager
-    async def _session(self) -> AsyncGenerator[Client, None]:
+    async def _session(self) -> AsyncGenerator[Client]:
         if self._client is None:
             transport = AIOHTTPTransport(
                 url=urljoin(f"https://{self.hostname}", "web/api/v2.1/unifiedalerts/graphql"),

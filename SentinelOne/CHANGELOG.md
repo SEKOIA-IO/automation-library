@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix the code style issues reported by ruff.
 - Use Pydantic v2 models for the module configuration, the action arguments and results, as required by sekoia-automation-sdk 1.29.0.
 - Implement `reset_checkpoint` and `get_mapped_fields` in the device asset connector, as required by sekoia-automation-sdk 1.29.0.
 

@@ -1,4 +1,5 @@
 from collections import defaultdict
+from typing import ClassVar
 
 from management.mgmtsdk_v2_1.services.threat_intelligence import Ioc, IocQueryFilter
 from pydantic import BaseModel
@@ -32,7 +33,7 @@ class CreateIOCsAction(SentinelOneAction):
     description = "Create and push IOCs to SentinelOne"
 
     DEFAULT_SEKOIA_BASE_URL = "https://app.sekoia.io"
-    SUPPORTED_TYPES_MAP = {
+    SUPPORTED_TYPES_MAP: ClassVar[dict[str, dict[str, str]]] = {
         "ipv4-addr": {"value": "IPV4"},
         "ipv6-addr": {"value": "IPV6"},
         "domain-name": {"value": "DNS"},
@@ -47,16 +48,16 @@ class CreateIOCsAction(SentinelOneAction):
     def get_valid_indicators(self, stix_objects):
         seen_values = defaultdict(list)
         results = {"valid": []}
-        for object in stix_objects:
+        for stix_object in stix_objects:
             # Extract value and type from pattern
-            self.log(message=f"Object in stix_objects {str(object)}", level="debug")
-            indicators = stix_to_indicators(stix_object=object, supported_types_map=self.SUPPORTED_TYPES_MAP)
+            self.log(message=f"Object in stix_objects {stix_object!s}", level="debug")
+            indicators = stix_to_indicators(stix_object=stix_object, supported_types_map=self.SUPPORTED_TYPES_MAP)
             for indicator in indicators:
                 ioc_value = indicator["value"]
                 ioc_type = indicator["type"]
 
                 # Handle revoked objects
-                if object.get("revoked", False):
+                if stix_object.get("revoked", False):
                     continue
 
                 # Ignore this IOC if the same value has already been processed
@@ -64,8 +65,8 @@ class CreateIOCsAction(SentinelOneAction):
                     continue
 
                 # Add expiration and creation data if exists
-                valid_until = object.get("valid_until")
-                created_time = object.get("created")
+                valid_until = stix_object.get("valid_until")
+                created_time = stix_object.get("created")
 
                 seen_values[ioc_type].append(ioc_value)
                 results["valid"].append(
