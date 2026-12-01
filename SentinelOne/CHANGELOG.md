@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fix the code style issues reported by ruff.
+- Update typing to make Mypy happy.
 
 ## 2026-12-14 - 1.23.5
 

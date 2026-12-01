@@ -90,8 +90,8 @@ class SentinelOneClient:
             result: dict[str, Any] = response.json()
             return result
 
-        except requests.exceptions.HTTPError as e:
-            logger.error(f"HTTP error occurred: {e.response.status_code} - {e.response.text}")
+        except requests.exceptions.HTTPError:
+            logger.error(f"HTTP error occurred: {response.status_code} - {response.text}")
             raise
 
         except requests.exceptions.RequestException as e:
