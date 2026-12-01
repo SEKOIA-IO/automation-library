@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Add support for Fission execution engine.
+
 ### Changed
 
 - Migrate module packaging from Poetry to uv (with ruff and mypy).
