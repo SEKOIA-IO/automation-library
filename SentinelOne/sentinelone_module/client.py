@@ -1,7 +1,7 @@
 """SentinelOne HTTP client for asset connector with rate limiting."""
 
 import logging
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urljoin
 
 import requests
@@ -67,7 +67,7 @@ class SentinelOneClient:
 
         return session
 
-    def get(self, endpoint: str, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    def get(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Make a GET request to the SentinelOne API.
 
         Args:

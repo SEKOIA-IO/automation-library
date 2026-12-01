@@ -54,9 +54,14 @@ extend-exclude = ["sentinelone_module/deep_visibility/*_pb2.py"]
 
 [tool.ruff.lint]
 select = ["A", "ARG", "E", "F", "I", "N", "RUF", "UP", "W"]
+# N815: the models mirror the camelCase fields of the SentinelOne API
+# N818: renaming the exceptions would change the module's public names
+ignore = ["N815", "N818"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ARG"]
+# Long STIX patterns in the test data
+"tests/iocs/test_create_iocs.py" = ["ARG", "E501"]
 
 [tool.mypy]
 python_version = "3.14"

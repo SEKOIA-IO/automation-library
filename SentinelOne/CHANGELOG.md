@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Declare the dependencies imported directly by the module.
 - Upgrade protobuf to 6.x, as protobuf 4.x does not support Python 3.14.
 
+### Fixed
+
+- Fix the code style issues reported by ruff.
+
 ## 2026-12-14 - 1.23.5
 
 ### Changed
