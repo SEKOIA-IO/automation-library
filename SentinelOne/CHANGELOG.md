@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Migrate module packaging from Poetry to uv (with ruff and mypy).
+- Upgrade to Python 3.14.
+
 ## 2026-09-30 - 1.23.4
 
 ### Fixed
