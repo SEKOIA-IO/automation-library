@@ -77,6 +77,11 @@ packages = ["sentinelone_module"]
 module = ["sekoia_automation", "sekoia_automation.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# The SentinelOne management SDK, stix2-patterns and urllib3 1.x ship no type information
+module = ["management", "management.*", "stix2patterns", "stix2patterns.*", "urllib3", "urllib3.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 minversion = "6.0"
 asyncio_default_fixture_loop_scope = "function"
