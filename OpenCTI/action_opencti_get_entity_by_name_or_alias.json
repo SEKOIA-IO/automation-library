@@ -1,0 +1,223 @@
+{
+  "uuid": "19590171-1a4d-416b-bc98-b120a8a424f1",
+  "name": "Get entity by name or alias",
+  "description": "Get the OpenCTI entity (threat actor, intrusion set, malware, tool, organization, sector, country...) whose name or one of its aliases equals the value (case-insensitive). Returns found: false when unknown.",
+  "docker_parameters": "opencti_get_entity_by_name_or_alias",
+  "slug": "get_entity_by_name_or_alias",
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Arguments",
+    "type": "object",
+    "properties": {
+      "name": {
+        "description": "Name or alias to look up (exact, case-insensitive)",
+        "type": "string",
+        "minLength": 1
+      },
+      "types": {
+        "description": "Restrict to these entity types",
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "Attack-Pattern",
+            "Campaign",
+            "Channel",
+            "Course-Of-Action",
+            "Event",
+            "Incident",
+            "Infrastructure",
+            "Intrusion-Set",
+            "Malware",
+            "Narrative",
+            "Threat-Actor-Group",
+            "Threat-Actor-Individual",
+            "Tool",
+            "Vulnerability",
+            "Organization",
+            "Individual",
+            "Sector",
+            "System",
+            "Country",
+            "Region",
+            "City",
+            "Administrative-Area",
+            "Position"
+          ]
+        }
+      }
+    },
+    "required": [
+      "name"
+    ]
+  },
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Results",
+    "type": "object",
+    "properties": {
+      "found": {
+        "description": "Whether an entity matched",
+        "type": "boolean"
+      },
+      "matched_on": {
+        "description": "Field that matched: name, aliases or x_opencti_aliases",
+        "type": "string",
+        "enum": [
+          "name",
+          "aliases",
+          "x_opencti_aliases"
+        ]
+      },
+      "id": {
+        "type": "string",
+        "description": "OpenCTI internal id"
+      },
+      "standard_id": {
+        "type": "string",
+        "description": "STIX id"
+      },
+      "entity_type": {
+        "type": "string",
+        "description": "OpenCTI entity type"
+      },
+      "parent_types": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "representative": {
+        "type": "object",
+        "description": "Display name {main, secondary}"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Name (file name for StixFile observables)"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "aliases": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Aliases (threats, arsenal, attack patterns...)"
+      },
+      "x_opencti_aliases": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Aliases (identities, locations, vulnerabilities, courses of action)"
+      },
+      "identity_class": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "x_mitre_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "confidence": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "revoked": {
+        "type": "boolean"
+      },
+      "created": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "modified": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "created_at": {
+        "type": "string"
+      },
+      "updated_at": {
+        "type": "string"
+      },
+      "createdBy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Author {id, name, entity_type}"
+      },
+      "createdById": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "objectMarking": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Markings {id, definition_type, definition}"
+      },
+      "objectMarkingIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "objectLabel": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Labels {id, value}"
+      },
+      "objectLabelIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "externalReferences": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "External references {id, source_name, url, external_id}"
+      },
+      "externalReferencesIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "found"
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "uuid": "e3b58516-d148-495f-bd74-39080c142bbf",
+  "name": "OpenCTI",
+  "slug": "opencti",
+  "version": "1.0.0",
+  "description": "OpenCTI is an open source platform to store, organize, visualize and share cyber threat intelligence knowledge, structured with the STIX 2.1 standard. This integration provides read-only lookup and enrichment actions on an OpenCTI platform. Requires OpenCTI 6.6 or later (all 7.x releases, including LTS lines).",
+  "categories": [
+    "Threat Intelligence"
+  ],
+  "supports_validation": true,
+  "configuration": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "OpenCTI configuration",
+    "type": "object",
+    "properties": {
+      "base_url": {
+        "description": "Base URL of the OpenCTI platform, e.g. https://opencti.example.com (without /graphql)",
+        "type": "string",
+        "format": "uri"
+      },
+      "api_token": {
+        "description": "API token of the OpenCTI user used by Sekoia (Profile > API access)",
+        "type": "string"
+      },
+      "verify_certificate": {
+        "description": "Verify the TLS certificate of the platform",
+        "type": "boolean",
+        "default": true
+      },
+      "ca_certificate": {
+        "description": "PEM CA certificate for platforms behind an internal PKI (leave empty otherwise)",
+        "type": "string"
+      }
+    },
+    "required": [
+      "base_url",
+      "api_token"
+    ],
+    "secrets": [
+      "api_token",
+      "ca_certificate"
+    ]
+  }
+}

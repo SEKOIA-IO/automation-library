@@ -1,0 +1,233 @@
+{
+  "uuid": "b306a7b3-aeb6-486e-aad5-b256abeb47d6",
+  "name": "List reports",
+  "description": "List OpenCTI reports, most recently published first by default, with optional filters. Contained objects are not returned.",
+  "docker_parameters": "opencti_list_reports",
+  "slug": "list_reports",
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Arguments",
+    "type": "object",
+    "properties": {
+      "search": {
+        "description": "Full-text search",
+        "type": "string"
+      },
+      "report_types": {
+        "description": "Report types, e.g. threat-report, internal-report",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "published_after": {
+        "description": "Published at or after this date (ISO 8601)",
+        "type": "string",
+        "format": "date-time"
+      },
+      "published_before": {
+        "description": "Published at or before this date (ISO 8601)",
+        "type": "string",
+        "format": "date-time"
+      },
+      "filters": {
+        "description": "Advanced: raw OpenCTI FilterGroup {\"mode\": \"and\"|\"or\", \"filters\": [{\"key\", \"values\", \"operator\", \"mode\"}], \"filterGroups\": [...]}, combined with the other arguments by AND. See https://docs.opencti.io/latest/reference/filters/",
+        "type": "object"
+      },
+      "order_by": {
+        "description": "Sort field",
+        "type": "string",
+        "enum": [
+          "published",
+          "created_at",
+          "updated_at",
+          "created",
+          "modified",
+          "name",
+          "_score"
+        ],
+        "default": "published"
+      },
+      "order_mode": {
+        "description": "Sort order",
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "default": "desc"
+      },
+      "limit": {
+        "description": "Maximum number of reports returned (1-1000)",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 100
+      },
+      "after": {
+        "description": "Cursor returned as next_cursor by a previous run, to get the next items",
+        "type": "string"
+      }
+    },
+    "required": []
+  },
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Results",
+    "type": "object",
+    "properties": {
+      "items": {
+        "description": "Reports",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "OpenCTI internal id"
+            },
+            "standard_id": {
+              "type": "string",
+              "description": "STIX id"
+            },
+            "entity_type": {
+              "type": "string",
+              "description": "OpenCTI entity type"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Name (file name for StixFile observables)"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "published": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "report_types": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "confidence": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "revoked": {
+              "type": "boolean"
+            },
+            "created": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "modified": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "createdBy": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Author {id, name, entity_type}"
+            },
+            "createdById": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "objectMarking": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "Markings {id, definition_type, definition}"
+            },
+            "objectMarkingIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "objectLabel": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "Labels {id, value}"
+            },
+            "objectLabelIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "externalReferences": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "External references {id, source_name, url, external_id}"
+            },
+            "externalReferencesIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "total": {
+        "description": "Number of matches in OpenCTI (not only those returned)",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "has_more": {
+        "description": "Whether more matches exist beyond the limit",
+        "type": "boolean"
+      },
+      "next_cursor": {
+        "description": "Cursor to pass as `after` to get the next items",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "has_more",
+      "next_cursor"
+    ]
+  }
+}

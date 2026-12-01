@@ -1,0 +1,124 @@
+{
+  "uuid": "17e8eb34-823c-4f4c-a1e7-4e1d062ffa0d",
+  "name": "List marking definitions",
+  "description": "List the OpenCTI marking definitions (TLP, PAP, statements...) with their ids, e.g. to use them in filters.",
+  "docker_parameters": "opencti_list_marking_definitions",
+  "slug": "list_marking_definitions",
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Arguments",
+    "type": "object",
+    "properties": {
+      "definition_types": {
+        "description": "Definition types, e.g. TLP, PAP, statement",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "limit": {
+        "description": "Maximum number of marking definitions returned (1-1000)",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 500
+      }
+    },
+    "required": []
+  },
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Results",
+    "type": "object",
+    "properties": {
+      "items": {
+        "description": "Marking definitions",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "OpenCTI internal id"
+            },
+            "standard_id": {
+              "type": "string",
+              "description": "STIX id"
+            },
+            "entity_type": {
+              "type": "string",
+              "description": "OpenCTI entity type"
+            },
+            "created": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "modified": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "definition_type": {
+              "type": "string"
+            },
+            "definition": {
+              "type": "string"
+            },
+            "x_opencti_order": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "x_opencti_color": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdById": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Always null for marking definitions (added by pycti)"
+            }
+          }
+        }
+      },
+      "total": {
+        "description": "Number of matches in OpenCTI (not only those returned)",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "has_more": {
+        "description": "Whether more matches exist beyond the limit",
+        "type": "boolean"
+      },
+      "next_cursor": {
+        "description": "Cursor of the next items (informational)",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "has_more",
+      "next_cursor"
+    ]
+  }
+}

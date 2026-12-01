@@ -1,0 +1,271 @@
+{
+  "uuid": "542d696f-1bcc-4d00-887f-323230e57b85",
+  "name": "List indicators",
+  "description": "List OpenCTI indicators, most recent first by default, with optional filters. Bounded by limit; pass next_cursor as after to continue.",
+  "docker_parameters": "opencti_list_indicators",
+  "slug": "list_indicators",
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Arguments",
+    "type": "object",
+    "properties": {
+      "search": {
+        "description": "Full-text search (name, pattern, description...)",
+        "type": "string"
+      },
+      "pattern_types": {
+        "description": "Pattern types, e.g. stix, pcre, sigma, snort, suricata, yara, tanium-signal, spl, eql, shodan",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "main_observable_types": {
+        "description": "Main observable types (exact OpenCTI types), e.g. IPv4-Addr, IPv6-Addr, Domain-Name, Hostname, Url, Email-Addr, StixFile",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "min_score": {
+        "description": "Minimum OpenCTI score (0-100)",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "created_after": {
+        "description": "Only indicators created in OpenCTI at or after this date (ISO 8601)",
+        "type": "string",
+        "format": "date-time"
+      },
+      "include_revoked": {
+        "description": "Include revoked indicators",
+        "type": "boolean",
+        "default": false
+      },
+      "filters": {
+        "description": "Advanced: raw OpenCTI FilterGroup {\"mode\": \"and\"|\"or\", \"filters\": [{\"key\", \"values\", \"operator\", \"mode\"}], \"filterGroups\": [...]}, combined with the other arguments by AND. See https://docs.opencti.io/latest/reference/filters/",
+        "type": "object"
+      },
+      "order_by": {
+        "description": "Sort field",
+        "type": "string",
+        "enum": [
+          "created_at",
+          "updated_at",
+          "created",
+          "modified",
+          "valid_from",
+          "valid_until",
+          "x_opencti_score",
+          "name",
+          "_score"
+        ],
+        "default": "created_at"
+      },
+      "order_mode": {
+        "description": "Sort order",
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "default": "desc"
+      },
+      "limit": {
+        "description": "Maximum number of indicators returned (1-1000)",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 100
+      },
+      "after": {
+        "description": "Cursor returned as next_cursor by a previous run, to get the next items",
+        "type": "string"
+      }
+    },
+    "required": []
+  },
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Results",
+    "type": "object",
+    "properties": {
+      "items": {
+        "description": "Indicators",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "OpenCTI internal id"
+            },
+            "standard_id": {
+              "type": "string",
+              "description": "STIX id"
+            },
+            "entity_type": {
+              "type": "string",
+              "description": "OpenCTI entity type"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Name (file name for StixFile observables)"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pattern_type": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pattern": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "indicator_types": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "valid_from": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "valid_until": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "x_opencti_score": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "x_opencti_detection": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "x_opencti_main_observable_type": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "confidence": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "revoked": {
+              "type": "boolean"
+            },
+            "created": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "modified": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "createdBy": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Author {id, name, entity_type}"
+            },
+            "createdById": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "objectMarking": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "Markings {id, definition_type, definition}"
+            },
+            "objectMarkingIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "objectLabel": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "Labels {id, value}"
+            },
+            "objectLabelIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "total": {
+        "description": "Number of matches in OpenCTI (not only those returned)",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "has_more": {
+        "description": "Whether more matches exist beyond the limit",
+        "type": "boolean"
+      },
+      "next_cursor": {
+        "description": "Cursor to pass as `after` to get the next items",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "has_more",
+      "next_cursor"
+    ]
+  }
+}
