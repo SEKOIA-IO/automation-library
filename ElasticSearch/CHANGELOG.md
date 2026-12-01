@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade to Python 3.14.
 - Remove unused dependencies.
 
+### Fixed
+
+- Fix the code style issues reported by ruff.
+
 ## 2025-04-24 - 1.0.1
 
 ### Added
