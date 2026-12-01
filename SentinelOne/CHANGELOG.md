@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Declare the dependencies imported directly by the module.
 - Upgrade protobuf to 6.x, as protobuf 4.x does not support Python 3.14.
 
+### Fixed
+
+- Use Pydantic v2 models for the module configuration, the action arguments and results, as required by sekoia-automation-sdk 1.29.0.
+
 ## 2026-09-30 - 1.23.4
 
 ### Fixed
