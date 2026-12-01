@@ -6,11 +6,8 @@ authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
 	"sekoia-automation-sdk>=1.18.3,<2",
-	"orjson>=3.10.16,<4",
 	"elasticsearch>=8.17.2,<9",
-	"aiohttp>=3.13.4,<4",
 	"tenacity>=9.1.2,<10",
-	"faker>=37.1.0,<38",
 ]
 
 [dependency-groups]
@@ -19,11 +16,10 @@ dev = [
 	"pytest-cov",
 	"pytest-asyncio",
 	"pytest-xdist",
-	"pytest-env",
-	"pytest-aiohttp",
 	"ruff>=0.14",
 	"mypy",
 	"pip>=26.3",
+	"faker>=37.1.0,<38",
 ]
 
 [tool.uv]
