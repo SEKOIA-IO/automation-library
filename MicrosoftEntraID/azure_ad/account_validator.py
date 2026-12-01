@@ -4,6 +4,7 @@ from kiota_abstractions.base_request_configuration import RequestConfiguration
 from msgraph.generated.users.users_request_builder import UsersRequestBuilder
 from sekoia_automation.account_validator import AccountValidator
 
+from azure_ad.asset_connector.user_assets import EntraIDAssetConnector
 from azure_ad.base import AzureADModule
 from graph_api.client import GraphApi
 
@@ -24,8 +25,9 @@ class AzureADAccountValidator(AccountValidator):
         return self._client
 
     async def _check_list_users(self) -> str | None:
+        # Every field the asset connector selects: the permissions depend on them, not on its filter or sort
         query_params = UsersRequestBuilder.UsersRequestBuilderGetQueryParameters(
-            select=["id", "signInActivity"],
+            select=EntraIDAssetConnector.USER_SELECT_FIELDS,
             top=1,
         )
         config = RequestConfiguration(query_parameters=query_params)
@@ -60,7 +62,8 @@ class AzureADAccountValidator(AccountValidator):
             ("List user group memberships (Directory.Read.All)", self._check_user_member_of(user_id)),
             ("List user admin roles (Directory.Read.All)", self._check_user_admin_roles(user_id)),
             (
-                "List user authentication methods (UserAuthenticationMethod.Read.All)",
+                "List user authentication methods (UserAuthenticationMethod.Read.All). "
+,
                 self._check_user_auth_methods(user_id),
             ),
         ]

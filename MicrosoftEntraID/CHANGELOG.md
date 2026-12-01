@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-01 - 2.11.2
+
+### Fixed
+
+- User assets: collect the users when Microsoft Graph denies reading their authentication methods (403,
+  `UserAuthenticationMethod.Read.All` missing). The MFA status is left out instead of failing every user,
+  and one warning per cycle names the permission
+- User assets: read the groups and admin roles of a user before its MFA, so that a user Graph refuses to
+  read is skipped without the missing permission warning
+- Account validator: list one user with every field the user asset connector selects, and say that the connector collects the users without MFA when
+  the authentication methods permission is missing
+
 ## 2026-11-30 - 2.11.1
 
 ### Added

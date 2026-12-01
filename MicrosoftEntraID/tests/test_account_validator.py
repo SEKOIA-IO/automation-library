@@ -156,6 +156,7 @@ async def test_run_all_checks_auth_methods_fails(test_azure_ad_account_validator
     assert test_azure_ad_account_validator.error.call_count == 1
     error_msg = test_azure_ad_account_validator.error.call_args[0][0]
     assert "UserAuthenticationMethod.Read.All" in error_msg
+    assert "without their MFA status" in error_msg
 
 
 @pytest.mark.asyncio
@@ -184,3 +185,26 @@ async def test_run_all_checks_per_user_checks_use_returned_user_id(test_azure_ad
     test_azure_ad_account_validator._check_user_member_of.assert_called_once_with("specific-user-id")
     test_azure_ad_account_validator._check_user_admin_roles.assert_called_once_with("specific-user-id")
     test_azure_ad_account_validator._check_user_auth_methods.assert_called_once_with("specific-user-id")
+
+
+@pytest.mark.asyncio
+async def test_check_list_users_selects_the_fields_of_the_asset_connector(test_azure_ad_account_validator):
+    """One user is listed with every field the asset connector selects, without its filter or sort."""
+    from msgraph.generated.models.user import User
+
+    from azure_ad.asset_connector.user_assets import EntraIDAssetConnector
+
+    # Arrange
+    graph = Mock()
+    graph.client.users.get = AsyncMock(return_value=Mock(value=[User(id="user-id-1")]))
+    test_azure_ad_account_validator._client = graph
+
+    # Act
+    user_id = await test_azure_ad_account_validator._check_list_users()
+
+    # Assert
+    assert user_id == "user-id-1"
+    config = graph.client.users.get.await_args.kwargs["request_configuration"]
+    assert config.query_parameters.select == EntraIDAssetConnector.USER_SELECT_FIELDS
+    assert config.query_parameters.top == 1
+    assert config.query_parameters.filter is None
