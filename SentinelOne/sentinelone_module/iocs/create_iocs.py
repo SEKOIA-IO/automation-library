@@ -1,6 +1,5 @@
 from collections import defaultdict
 
-import pandas as pd
 from management.mgmtsdk_v2_1.services.threat_intelligence import Ioc, IocQueryFilter
 from pydantic.v1 import BaseModel
 
