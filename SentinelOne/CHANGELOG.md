@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Add support for Fission execution engine.
+
 ### Changed
 
 - Migrate module packaging from Poetry to uv (with ruff and mypy).
@@ -14,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove unused dependencies.
 - Declare the dependencies imported directly by the module.
 - Upgrade protobuf to 6.x, as protobuf 4.x does not support Python 3.14.
+- Upgrade sekoia-automation-sdk to 1.29.0.
 
 ### Fixed
 

@@ -31,5 +31,10 @@
   "categories": [
     "Endpoint"
   ],
-  "supports_validation": true
+  "supports_validation": true,
+  "fission": {
+    "python-version": [
+      "3.14"
+    ]
+  }
 }

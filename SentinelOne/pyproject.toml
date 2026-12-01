@@ -5,7 +5,7 @@ description = ""
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-	"sekoia-automation-sdk>=1.22.5,<2",
+	"sekoia-automation-sdk>=1.29.0,<2",
 	"sentinelone-management-sdk",
 	"orjson>=3.7.7,<4",
 	"confluent-kafka>=2.1.1,<3",
