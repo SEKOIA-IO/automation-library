@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fix the code style issues reported by ruff.
+- Use Pydantic v2 models for the module configuration and the action arguments, as required by sekoia-automation-sdk 1.29.0.
 
 ## 2025-04-24 - 1.0.1
 
