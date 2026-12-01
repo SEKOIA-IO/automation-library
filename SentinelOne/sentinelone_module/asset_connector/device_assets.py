@@ -100,6 +100,19 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
         except Exception as e:
             self.log(f"Failed to update checkpoint: {str(e)}", level="error")
 
+    def reset_checkpoint(self) -> None:
+        """Reset the checkpoint, so all the agents are fetched again."""
+        with self.context as cache:
+            cache.pop("most_recent_date_seen", None)
+        self.new_most_recent_date = None
+
+    def get_mapped_fields(self) -> dict[str, str]:
+        """Return the field mappings declared by this connector.
+
+        No mapping is declared, so the schema-change detection of the SDK is skipped.
+        """
+        return {}
+
     def get_last_created_date(self, agents: list[SentinelOneAgent]) -> str:
         """Get the last created date from the list of agents.
 
