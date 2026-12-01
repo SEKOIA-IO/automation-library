@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-01 - 1.3.0
+
+### Added
+
+- Add the on-premise execution mode to the Nozomi device asset connector
+
+### Changed
+
+- Make the module configuration descriptions product-neutral (Vantage, Guardian or CMC)
+
 ## 2026-10-30 - 1.2.2
 
 ### Fixed
