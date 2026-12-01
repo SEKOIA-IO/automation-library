@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Retry the download of an audit content on transient HTTP errors (429, 502, 503, 504) instead of replaying the whole time range
+- Retry the download of an audit content on transient errors (HTTP 429, 500, 502, 503, 504, connection errors and timeouts), honouring the `Retry-After` header, instead of replaying the whole time range
 
 ## [2.21.0] - 2026-11-25
 

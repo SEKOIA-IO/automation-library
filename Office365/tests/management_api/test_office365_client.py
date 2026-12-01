@@ -269,6 +269,74 @@ async def test_get_content_should_raise_on_error(client, mocked_responses, statu
         await client.get_content(CONTENT_URI)
 
 
+@pytest.fixture
+def no_retry_sleep(monkeypatch):
+    """Make the waits between the retries of `get_content` instant, and count them"""
+    sleep = AsyncMock()
+    monkeypatch.setattr(Office365API.get_content.retry, "sleep", sleep)
+    return sleep
+
+
+@pytest.mark.parametrize(
+    "failures",
+    [
+        pytest.param(
+            [{"status": 504, "body": "<html>Gateway Timeout</html>"}, {"status": 429}], id="transient_http_errors"
+        ),
+        pytest.param(
+            [{"exception": ClientConnectionError("connection reset")}, {"status": 500}], id="connection_error"
+        ),
+        pytest.param([{"exception": TimeoutError()}, {"status": 502}], id="timeout"),
+    ],
+)
+async def test_get_content_should_retry_on_transient_errors(client, mocked_responses, no_retry_sleep, failures):
+    events = [{"Id": "1"}]
+    for failure in failures:
+        mocked_responses.get(CONTENT_URI, **failure)
+    mocked_responses.get(CONTENT_URI, status=200, body=orjson.dumps(events))
+
+    assert await client.get_content(CONTENT_URI) == events
+    assert no_retry_sleep.await_count == len(failures)
+
+
+@pytest.mark.parametrize(
+    "status,expected_retries",
+    [
+        pytest.param(504, 4, id="transient_error_persists"),
+        pytest.param(400, 0, id="client_error_is_not_retried"),
+    ],
+)
+async def test_get_content_should_raise_when_the_error_persists(
+    client, mocked_responses, no_retry_sleep, status, expected_retries
+):
+    mocked_responses.get(CONTENT_URI, status=status, repeat=True)
+
+    with pytest.raises(FailedToGetO365AuditContent) as exc_info:
+        await client.get_content(CONTENT_URI)
+
+    assert exc_info.value.context["status_code"] == status
+    assert no_retry_sleep.await_count == expected_retries
+
+
+@pytest.mark.parametrize(
+    "retry_after,expected_wait",
+    [
+        pytest.param("30", 30.0, id="seconds"),
+        pytest.param("3600", 120.0, id="capped"),
+        pytest.param("Wed, 21 Oct 2026 07:28:00 GMT", 2, id="http_date_falls_back_to_exponential_backoff"),
+    ],
+)
+async def test_get_content_should_wait_retry_after_on_throttling(
+    client, mocked_responses, no_retry_sleep, retry_after, expected_wait
+):
+    events = [{"Id": "1"}]
+    mocked_responses.get(CONTENT_URI, status=429, headers={"Retry-After": retry_after})
+    mocked_responses.get(CONTENT_URI, status=200, body=orjson.dumps(events))
+
+    assert await client.get_content(CONTENT_URI) == events
+    no_retry_sleep.assert_awaited_once_with(expected_wait)
+
+
 async def call_list_subscriptions(client: Office365API):
     return await client.list_subscriptions()
 
