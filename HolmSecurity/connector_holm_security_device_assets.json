@@ -28,6 +28,12 @@
         "description": "Number of assets to process in one batch",
         "minimum": 1,
         "default": 100
+      },
+      "batch_push_interval": {
+        "type": "number",
+        "description": "Delay in seconds between two batch pushes, to stay under the asset management API rate limit",
+        "minimum": 0,
+        "default": 10
       }
     },
     "required": [
@@ -40,8 +46,8 @@
       "sekoia_base_url",
       "sekoia_api_key",
       "frequency",
-      "batch_size"
+      "batch_size",
+      "batch_push_interval"
     ]
-  },
-  "feature-flag": ["reveal-beta-connectors"]
+  }
 }
