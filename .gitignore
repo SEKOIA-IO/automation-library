@@ -93,3 +93,4 @@ dmypy.json
 **/.tmp/
 .mcp.json
 .claude/*
+!.claude/skills/
