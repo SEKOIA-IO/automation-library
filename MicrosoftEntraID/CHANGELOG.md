@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-11-30 - 2.11.1
+
+### Added
+
+- `batch_push_interval` configuration of the user asset connector: delay in seconds between two
+  batch pushes, to stay under the asset management API rate limit. 10 seconds by default, also
+  for the configurations saved before this field existed.
+
+### Changed
+
+- User assets: send the account SID in `user.account.uid`, the on-premises SID (`onPremisesSecurityIdentifier`) when the user is synced from Active Directory, else the cloud SID (`securityIdentifier`), and leave it unset when Microsoft Entra ID has none
+- User assets: leave `email_addr` unset when the user has no mail, instead of sending `Unknown`
+- The field mapping changes, so the next run fetches all the users again
+- Bump `sekoia-automation-sdk` to `^1.29.0` and `sekoia-automation-models` to `^1.7.0`
+
+## 2026-11-19 - 2.11.0
+
+### Added
+
+- `refresh_users_per_cycle` configuration of the user asset connector: number of already
+  collected users re-fetched per run, 0 to disable the refresh.
+
+### Changed
+
+- Bump `sekoia-automation-sdk` to `^1.27.2`, which checks the outcome of each asset push
+  and logs whether the assets were ingested.
+
+### Fixed
+
+- Re-fetch already collected users, a slice per run and oldest first, so that changes to
+  their account status, groups, admin roles, MFA or profile reach the asset inventory.
+  `createdDateTime` never changes, so the incremental query alone never saw them again.
+  A full pass over the inventory starts at most once per `frequency`, and users without a
+  creation date are re-fetched at the start of each pass.
+- A new user lost because its push failed is now picked up by the next refresh pass.
+- Stop skipping users created in the same second as the last one collected. The checkpoint
+  is now the exact creation date of that user, and the users already collected at that date
+  are skipped by id instead of by a one second offset.
+- Skip and log a user whose groups, admin roles or MFA Graph refuses to read (403, 404)
+  instead of aborting the run, which retried the same user in a loop. Other Graph errors
+  stop the refresh at that user without dropping the new users of the run, and a refresh
+  whose push failed waits for the next run.
+
 ## 2026-11-18 - 2.10.31
 
 ### Changed
