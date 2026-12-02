@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-11-04 - 1.25.22
+## 2026-12-02 - 1.25.22
 
 ### Fixed
 
@@ -18,9 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Upgrade sekoia-automation-sdk to 1.27.0
-- Asset connectors: limit pushes to one per second
+- Upgrade sekoia-automation-sdk to 1.29.0
+- Asset connectors: wait 1 second between two batch pushes by default (new `batch_push_interval` setting)
 - Asset connectors: set the default frequency to 3 hours
+- Asset connectors: when the field mapping changes, the checkpoint is reset and every asset is
+  collected again, after a random delay of up to 3 hours
 
 ## 2026-11-24 - 1.25.21
 
@@ -31,7 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The checkpoint is renamed, so the next run fetches all the users again
 - User assets: read the login, domain and SID from the Active Directory account of the user, not always from its first account
 - Use sekoia-automation-models 1.7.0
-
 
 ## 2026-09-01 - 1.25.20
 

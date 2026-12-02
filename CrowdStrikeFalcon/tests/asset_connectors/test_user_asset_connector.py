@@ -325,21 +325,19 @@ class TestCheckpoint:
         connector.context[connector.CHECKPOINT_KEY] = "2025-01-01T00:00:00Z"
         connector._latest_time = None
         connector.update_checkpoint()
-        assert connector.context["user_assets_last_seen_timestamp"] == "2025-01-01T00:00:00Z"
+        assert connector.context[connector.CHECKPOINT_KEY] == "2025-01-01T00:00:00Z"
         connector.log.assert_called_with("No new user checkpoint to commit, skipping checkpoint update", level="info")
 
     def test_update_checkpoint_does_nothing_when_a_push_failed(self, connector):
-        connector.context["user_assets_last_seen_timestamp"] = "2025-01-01T00:00:00Z"
+        connector.context[connector.CHECKPOINT_KEY] = "2025-01-01T00:00:00Z"
         connector._latest_time = "2025-06-01T12:00:00Z"
         connector._push_failed = True
 
         connector.update_checkpoint()
 
-        assert connector.context["user_assets_last_seen_timestamp"] == "2025-01-01T00:00:00Z"
-
         assert connector.context[connector.CHECKPOINT_KEY] == "2025-01-01T00:00:00Z"
         connector.log.assert_called_with(
-            "Warning: new_most_recent_date is None, skipping checkpoint update", level="warning"
+            "A push failed during this cycle, skipping checkpoint update", level="warning"
         )
 
     def test_update_checkpoint_handles_exception(self, connector):
@@ -407,7 +405,7 @@ class TestFetchIdentityEntities:
 
         # Remembered once the listing is walked, committed later by the fetch cycle
         assert connector._latest_time == "2025-01-03T10:00:00Z"
-        assert "user_assets_last_seen_timestamp" not in connector.context
+        assert connector.CHECKPOINT_KEY not in connector.context
 
     def test_fetch_identity_entities_stops_walking_when_the_connector_is_stopped(self, connector):
         entities = [
@@ -423,7 +421,7 @@ class TestFetchIdentityEntities:
 
         assert list(users) == []
         assert connector._latest_time is None
-        assert connector.context[connector.CHECKPOINT_KEY] == "2025-01-03T10:00:00Z"
+        assert connector.CHECKPOINT_KEY not in connector.context
 
     def test_fetch_identity_entities_no_checkpoint_update_when_no_new_data(self, connector):
         connector.context[connector.CHECKPOINT_KEY] = "2025-01-05T00:00:00Z"
@@ -628,6 +626,7 @@ def test_asset_fetch_cycle_retries_a_rate_limited_push(connector, monkeypatch):
         res = Mock()
         res.status_code = next(statuses)
         res.headers = {}
+        res.text = ""
         res.json.return_value = {}
         if res.status_code == 200:
             pushed.extend(item["user"]["uid"] for item in json["items"])
@@ -681,6 +680,7 @@ def _install_push_session(connector, statuses, on_push=None):
         res = Mock()
         res.status_code = next(codes)
         res.headers = {}
+        res.text = ""
         res.json.return_value = {}
         if on_push:
             on_push()

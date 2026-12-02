@@ -12,7 +12,6 @@ from sekoia_automation.asset_connector.models.ocsf.device import (
 from sekoia_automation.asset_connector.models.ocsf.group import Group
 
 from crowdstrike_falcon.asset_connectors.crowdstrike_device_model import CrowdStrikeDevice, PolicyEntry
-from crowdstrike_falcon.asset_connectors import rate_limit
 from crowdstrike_falcon.asset_connectors.device_assets import CrowdstrikeDeviceAssetConnector
 from sekoia_automation.exceptions import AssetConnectorRateLimitError
 
@@ -569,6 +568,7 @@ def _install_push_session(connector, statuses, headers=None):
         res = Mock()
         res.status_code = next(codes)
         res.headers = headers or {}
+        res.text = ""
         res.json.return_value = {}
         if res.status_code == 200:
             pushed.append(len(json["items"]))
@@ -755,13 +755,10 @@ def test_post_assets_to_api_returns_none_when_stopped_during_the_rate_limit_wait
 
 
 class _FakeClock:
-    """Stands for `time` in the rate_limit module: only advances when the connector waits."""
+    """Only advances when the connector waits."""
 
     def __init__(self):
         self.now = 1000.0
-
-    def monotonic(self):
-        return self.now
 
     def wait(self, delay):
         self.now += delay
@@ -770,8 +767,9 @@ class _FakeClock:
 
 def test_asset_pushes_are_paced(connector, monkeypatch):
     _cycle_connector(connector, monkeypatch, total=300)
+    connector.configuration = {**connector.configuration.model_dump(), "batch_push_interval": 1}
+    monkeypatch.delenv("ASSET_CONNECTOR_BATCH_PUSH_INTERVAL", raising=False)
     clock = _FakeClock()
-    monkeypatch.setattr(rate_limit, "time", clock)
     monkeypatch.setattr(connector._stop_event, "wait", clock.wait)
 
     push_times = []
@@ -788,7 +786,7 @@ def test_asset_pushes_are_paced(connector, monkeypatch):
 
     assert pushed == [100, 100, 100]
     intervals = [later - earlier for earlier, later in zip(push_times, push_times[1:])]
-    assert intervals == [connector.MIN_PUSH_INTERVAL] * 2
+    assert intervals == [1, 1]
 
 
 def test_next_devices_stops_walking_when_the_connector_is_stopped(connector):
