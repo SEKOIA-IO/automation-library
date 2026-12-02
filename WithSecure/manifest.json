@@ -28,5 +28,10 @@
   "version": "2.17.1",
   "categories": [
     "Endpoint"
-  ]
+  ],
+  "fission": {
+    "python-version": [
+      "3.14"
+    ]
+  }
 }

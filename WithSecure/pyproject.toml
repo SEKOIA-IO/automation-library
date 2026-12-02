@@ -5,7 +5,7 @@ description = ""
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-    "sekoia-automation-sdk>=1.26.0,<2",
+    "sekoia-automation-sdk>=1.29.0,<2",
     "structlog>=22.3.0,<23",
     "requests>=2.31.0,<3",
     "tenacity>=8.3.0,<9",

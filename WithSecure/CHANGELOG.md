@@ -6,11 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Added
+
+- Add support for Fission execution engine.
+
 ### Changed
 
 - Use the same Docker image (Python 3.14 on Debian bookworm) and development tooling as the other modules.
 - Remove unused dependencies.
 - Declare the dependencies imported directly by the module.
+- Upgrade sekoia-automation-sdk to 1.29.0.
 
 ### Fixed
 
