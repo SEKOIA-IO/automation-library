@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Remove unused dependencies.
 - Declare the dependencies imported directly by the module.
 
+### Fixed
+
+- Use the public `data_path` of sekoia-automation-sdk instead of its private `_data_path` attribute.
+
 ## 2026-09-15 - 2.17.1
 
 ### Fixed
