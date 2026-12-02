@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14, <4"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -238,11 +238,16 @@ wheels = [
 name = "automation-module-withsecure"
 version = "0.0"
 source = { virtual = "." }
+default-groups = ["dev", "lint"]
 dependencies = [
+    { name = "orjson" },
+    { name = "prometheus-client" },
+    { name = "pydantic" },
     { name = "requests" },
     { name = "sekoia-automation-sdk" },
     { name = "structlog" },
     { name = "tenacity" },
+    { name = "urllib3" },
 ]
 
 [package.dev-dependencies]
@@ -250,7 +255,6 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-mock" },
-    { name = "requests" },
     { name = "requests-mock" },
 ]
 lint = [
@@ -260,10 +264,14 @@ lint = [
 
 [package.metadata]
 requires-dist = [
+    { name = "orjson", specifier = ">=3.12.0,<4" },
+    { name = "prometheus-client", specifier = ">=0.26.0,<0.27" },
+    { name = "pydantic", specifier = ">=2.13.5,<3" },
     { name = "requests", specifier = ">=2.31.0,<3" },
     { name = "sekoia-automation-sdk", specifier = ">=1.26.0,<2" },
     { name = "structlog", specifier = ">=22.3.0,<23" },
     { name = "tenacity", specifier = ">=8.3.0,<9" },
+    { name = "urllib3", specifier = ">=2.7.0,<3" },
 ]
 
 [package.metadata.requires-dev]
@@ -271,7 +279,6 @@ dev = [
     { name = "pytest", specifier = ">=7.0" },
     { name = "pytest-cov" },
     { name = "pytest-mock", specifier = ">=3.10.0" },
-    { name = "requests" },
     { name = "requests-mock" },
 ]
 lint = [

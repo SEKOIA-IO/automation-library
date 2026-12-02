@@ -9,13 +9,16 @@ dependencies = [
     "structlog>=22.3.0,<23",
     "requests>=2.31.0,<3",
     "tenacity>=8.3.0,<9",
+    "orjson>=3.12.0,<4",
+    "prometheus-client>=0.26.0,<0.27",
+    "pydantic>=2.13.5,<3",
+    "urllib3>=2.7.0,<3",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=7.0",
     "pytest-cov",
-    "requests",
     "requests-mock",
     "pytest-mock>=3.10.0",
 ]
