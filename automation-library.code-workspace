@@ -171,6 +171,10 @@
 		{
 			"name": "SentinelOne",
 			"path": "SentinelOne"
+		},
+		{
+			"name": "ElasticSearch",
+			"path": "ElasticSearch"
 		}
 	],
 	"settings": {
