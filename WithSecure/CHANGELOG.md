@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+### Changed
+
+- Use the same Docker image (Python 3.14 on Debian bookworm) and development tooling as the other modules.
+
 ## 2026-09-15 - 2.17.1
 
 ### Fixed

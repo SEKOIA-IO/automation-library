@@ -147,6 +147,10 @@
 		{
 			"name": "Office365",
 			"path": "Office365"
+		},
+		{
+			"name": "WithSecure",
+			"path": "WithSecure"
 		}
 	],
 	"settings": {
