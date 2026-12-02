@@ -1,0 +1,127 @@
+{
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Arguments",
+    "type": "object",
+    "properties": {
+      "email": {
+        "type": "string",
+        "description": "The email address to search"
+      },
+      "max_records": {
+        "type": "integer",
+        "description": "Maximum number of records to return per product (1 to 500)",
+        "default": 100,
+        "minimum": 1,
+        "maximum": 500
+      }
+    },
+    "required": [
+      "email"
+    ]
+  },
+  "description": "Search an email address in HaveIBeenRansom and Breach House and return the ransomware leaks, breaches, leaks, leads and stealer logs that mention it.",
+  "docker_parameters": "darkeye_search_email",
+  "name": "Search email",
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Results",
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "The normalized email that was searched"
+      },
+      "type": {
+        "type": "string",
+        "description": "Search type: domain or email"
+      },
+      "products": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Products that answered the lookup"
+      },
+      "errors": {
+        "type": "array",
+        "description": "Products whose lookup failed, with the reason",
+        "items": {
+          "type": "object",
+          "properties": {
+            "product": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "truncated": {
+        "type": "boolean",
+        "description": "True when a product had more records than were returned"
+      },
+      "total": {
+        "type": "integer",
+        "description": "Number of records returned"
+      },
+      "records": {
+        "type": "array",
+        "description": "Records from every product, each tagged with its product and category",
+        "items": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "description": "Always DarkEye"
+            },
+            "product": {
+              "type": "string",
+              "description": "DarkEye product that returned the record: HaveIBeenRansom or Breach House"
+            },
+            "category": {
+              "type": "string",
+              "description": "Record type: ransomware, breach, leak, leads or stealer"
+            },
+            "id": {
+              "type": "string",
+              "description": "Record identifier in the product"
+            },
+            "title": {
+              "type": "string",
+              "description": "Title of the listing"
+            },
+            "website": {
+              "type": "string",
+              "description": "Website of the affected organization"
+            },
+            "group": {
+              "type": "string",
+              "description": "Ransomware group or actor"
+            },
+            "country": {
+              "type": "string",
+              "description": "Country of the affected organization"
+            },
+            "discovered": {
+              "type": "string",
+              "description": "Date the listing was discovered (YYYY-MM-DD)"
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "query",
+      "type",
+      "products",
+      "errors",
+      "truncated",
+      "total",
+      "records"
+    ]
+  },
+  "uuid": "e5d9eea8-e5cd-487b-b073-4e5b24ec5660",
+  "slug": "search_email"
+}
