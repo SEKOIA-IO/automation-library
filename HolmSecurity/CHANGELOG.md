@@ -7,11 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.3.6] - 2026-11-12
+## [1.3.8] - 2026-12-02
 
 ### Fixed
 
-- An item refused for its size (HTTP 413) no longer loses its whole batch: it is logged and dropped, and the batch is sent again without it
+- An item refused for its size (HTTP 413) no longer loses its whole batch when Sekoia.io names its position in the request: it is logged and dropped, and the batch is sent again without it
+
+## [1.3.7] - 2026-11-30
+
+### Changed
+
+- Upgrade sekoia-automation-sdk to 1.29.0
+- Wait 10 seconds between two batch pushes to avoid HTTP 429
+
+## [1.3.6] - 2026-11-19
+
+### Fixed
+
+- Declare the feature flag of the vulnerability asset connector under `feature_flags` and set it to `reveal-application-discovery`: the `feature-flag` key was ignored. Remove that key from the device asset connector, which is available to every community
 
 ## [1.3.5] - 2026-10-30
 

@@ -73,6 +73,10 @@
 			"path": "MokN"
 		},
 		{
+			"name": "Proofpoint",
+			"path": "Proofpoint"
+		},
+		{
 			"name": "PublicSuffix",
 			"path": "PublicSuffix"
 		},
@@ -135,6 +139,14 @@
 		{
 			"name": "Nextron Valhalla",
 			"path": "Nextron Valhalla"
+		},
+		{
+			"name": "UrlScan",
+			"path": "UrlScan"
+		},
+		{
+			"name": "Office365",
+			"path": "Office365"
 		}
 	],
 	"settings": {

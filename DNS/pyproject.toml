@@ -1,11 +1,11 @@
 [project]
 name = "automation-module-dns"
-version = "0.3.0"
+version = "0.3.1"
 description = "DNS automation module for Sekoia.io"
 authors = [{ name = "Khadim Bamba", email = "khadimkd004@gmail.com" }]
 requires-python = ">=3.14,<4"
 dependencies = [
-	"sekoia-automation-sdk>=1.27.0,<2",
+	"sekoia-automation-sdk>=1.29.0,<2",
 ]
 
 [dependency-groups]
@@ -38,6 +38,11 @@ non_interactive = true
 show_column_numbers = true
 show_error_context = false
 packages = ["dns_modules"]
+
+[[tool.mypy.overrides]]
+# sekoia-automation-sdk does not ship a py.typed marker
+module = ["sekoia_automation", "sekoia_automation.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 minversion = "6.0"
