@@ -214,7 +214,7 @@ wheels = [
 
 [[package]]
 name = "automation-module-withsecure"
-version = "0.0"
+version = "2.18.0"
 source = { virtual = "." }
 default-groups = ["dev", "lint"]
 dependencies = [
