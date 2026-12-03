@@ -1,5 +1,6 @@
 import mimetypes
 import smtplib
+from email import policy
 from email.message import EmailMessage
 from email.utils import formatdate, getaddresses, make_msgid, parseaddr
 from pathlib import Path, PurePosixPath
@@ -38,7 +39,8 @@ class SendEmailAction(Action):
 
     def _build_message(self, arguments: dict[str, Any], to: list[str], cc: list[str]) -> EmailMessage:
         sender = self.module.configuration.sender
-        message = EmailMessage()
+        # 7bit makes text parts quoted-printable/base64: smtplib never negotiates 8BITMIME for ASCII envelopes
+        message = EmailMessage(policy=policy.default.clone(cte_type="7bit"))
         message["From"] = sender
         message["To"] = ", ".join(to)
         if cc:

@@ -183,3 +183,17 @@ def test_send_email_envelope_uses_bare_addresses(mock_smtp_cls, data_storage):
     (message,) = smtp.send_message.call_args.args
     assert smtp.send_message.call_args.kwargs["to_addrs"] == ["elodie@example.com"]
     assert message["To"] == "Élodie <elodie@example.com>"
+
+
+@patch("smtp_modules.client.smtplib.SMTP")
+def test_send_email_non_ascii_body_is_7bit_safe(mock_smtp_cls, data_storage):
+    smtp = mock_smtp_cls.return_value
+    smtp.send_message.return_value = {}
+    action = _build_action(data_storage)
+
+    action.run({"to": ["a@example.com"], "subject": "Résumé", "body": "été", "html": "<p>été</p>"})
+
+    (message,) = smtp.send_message.call_args.args
+    assert message.as_bytes().isascii()
+    assert message.get_body(("plain",)).get_content().strip() == "été"
+    assert message.get_body(("html",)).get_content().strip() == "<p>été</p>"
