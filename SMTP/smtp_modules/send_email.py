@@ -1,7 +1,7 @@
 import mimetypes
 import smtplib
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid, parseaddr
+from email.utils import formatdate, getaddresses, make_msgid, parseaddr
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -22,9 +22,11 @@ class SendEmailAction(Action):
         # ValueError covers CR/LF in headers, invalid attachments and non-ASCII credentials
         try:
             message = self._build_message(arguments, to, cc)
+            # Envelope takes bare mailboxes: display names stay in headers and must not trigger SMTPUTF8.
+            # Bcc recipients only go in the envelope, never in the headers
+            recipients = list(dict.fromkeys(address for _, address in getaddresses(to + cc + bcc)))
             with connect(self.module.configuration) as smtp:
-                # Bcc recipients only go in the envelope, never in the headers
-                refused = smtp.send_message(message, to_addrs=list(dict.fromkeys(to + cc + bcc)))
+                refused = smtp.send_message(message, to_addrs=recipients)
         except (smtplib.SMTPException, OSError, ValueError) as error:
             self.error(f"Failed to send the email: {error}")
             return None

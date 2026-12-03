@@ -168,3 +168,18 @@ def test_send_email_rejects_symlink_outside_storage(mock_smtp_cls, data_storage)
     assert action.run({"to": ["a"], "subject": "s", "body": "b", "attachments": ["link.txt"]}) is None
     assert "Attachment not found" in action.error.call_args.args[0]
     mock_smtp_cls.assert_not_called()
+
+
+@patch("smtp_modules.client.smtplib.SMTP")
+def test_send_email_envelope_uses_bare_addresses(mock_smtp_cls, data_storage):
+    smtp = mock_smtp_cls.return_value
+    smtp.send_message.return_value = {}
+    action = _build_action(data_storage)
+
+    action.run(
+        {"to": ["Élodie <elodie@example.com>"], "bcc": ["elodie@example.com"], "subject": "Alert", "body": "Hello"}
+    )
+
+    (message,) = smtp.send_message.call_args.args
+    assert smtp.send_message.call_args.kwargs["to_addrs"] == ["elodie@example.com"]
+    assert message["To"] == "Élodie <elodie@example.com>"
