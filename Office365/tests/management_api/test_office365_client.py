@@ -9,6 +9,7 @@ import orjson
 import pytest
 from aiohttp import ClientConnectionError, ClientPayloadError
 from aioresponses import aioresponses
+from yarl import URL
 
 from office365.management_api.errors import (
     ApplicationAuthenticationFailed,
@@ -56,6 +57,15 @@ def mocked_responses():
 @pytest.fixture
 def base_url(tenant_id):
     return f"https://manage.office.com/api/v1.0/{tenant_id}/activity/feed"
+
+
+@pytest.fixture(autouse=True)
+def no_retry_sleep(monkeypatch):
+    """Make the waits between the retries of the read calls instant, and count them"""
+    sleep = AsyncMock()
+    for call in (Office365API.list_subscriptions, Office365API._get_contents_page, Office365API.get_content):
+        monkeypatch.setattr(call.retry, "sleep", sleep)
+    return sleep
 
 
 @pytest.fixture
@@ -177,13 +187,49 @@ async def test_list_subscriptions_should_succeed(client, mocked_responses, base_
         pytest.param({"status": 200, "body": "not json", "content_type": "application/json"}, id="invalid_json"),
         pytest.param({"exception": ClientConnectionError("Connector is closed.")}, id="transport_error"),
         pytest.param({"exception": TimeoutError()}, id="timeout"),
+        pytest.param({"status": 504, "body": ""}, id="transient_http_error"),
     ],
 )
 async def test_list_subscriptions_should_raise_on_error(client, mocked_responses, base_url, response):
+    mocked_responses.get(f"{base_url}/subscriptions/list", repeat=True, **response)
+
+    with pytest.raises(FailedToListO365Subscriptions):
+        await client.list_subscriptions()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param({"status": 503, "headers": {"Retry-After": "7"}}, id="transient_http_error"),
+        pytest.param({"exception": ClientConnectionError("connection reset")}, id="transport_error"),
+    ],
+)
+async def test_list_subscriptions_should_retry_on_transient_errors(
+    client, mocked_responses, base_url, no_retry_sleep, failure
+):
+    mocked_responses.get(f"{base_url}/subscriptions/list", **failure)
+    mock_list_subscriptions(mocked_responses, base_url, ["Audit.General"])
+
+    assert await client.list_subscriptions() == ["Audit.General"]
+    assert no_retry_sleep.await_count == 1
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        pytest.param({"status": 400, "body": ""}, id="http_error"),
+        pytest.param({"status": 200, "body": "not json", "content_type": "application/json"}, id="invalid_json"),
+    ],
+)
+async def test_list_subscriptions_should_not_retry_on_permanent_errors(
+    client, mocked_responses, base_url, no_retry_sleep, response
+):
     mocked_responses.get(f"{base_url}/subscriptions/list", **response)
 
     with pytest.raises(FailedToListO365Subscriptions):
         await client.list_subscriptions()
+
+    no_retry_sleep.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -238,11 +284,41 @@ async def test_get_subscription_contents_with_pagination_should_succeed(client, 
         pytest.param(400, "", id="http_error"),
     ],
 )
-async def test_get_subscription_contents_should_raise_on_error(client, mocked_responses, base_url, status, body):
+async def test_get_subscription_contents_should_raise_on_error(
+    client, mocked_responses, base_url, no_retry_sleep, status, body
+):
     mocked_responses.get(f"{base_url}/subscriptions/content?contentType=Audit.SharePoint", status=status, body=body)
 
     with pytest.raises(FailedToGetO365SubscriptionContents):
         await anext(client.get_subscription_contents("Audit.SharePoint"))
+
+    no_retry_sleep.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure,expected_wait",
+    [
+        pytest.param({"status": 429, "headers": {"Retry-After": "7"}}, 7.0, id="throttling"),
+        pytest.param({"exception": TimeoutError()}, 2, id="timeout"),
+    ],
+)
+async def test_get_subscription_contents_should_retry_only_the_failed_page(
+    client, mocked_responses, base_url, no_retry_sleep, failure, expected_wait
+):
+    first_page_uri = f"{base_url}/subscriptions/content?contentType=Audit.SharePoint"
+    next_page_uri = f"{first_page_uri}&nextPage=2"
+    mocked_responses.get(
+        first_page_uri, status=200, body=orjson.dumps([make_content(1)]), headers={"NextPageUri": next_page_uri}
+    )
+    mocked_responses.get(next_page_uri, **failure)
+    mocked_responses.get(next_page_uri, status=200, body=orjson.dumps([make_content(2)]))
+
+    pages = [page async for page in client.get_subscription_contents("Audit.SharePoint")]
+
+    assert pages == [[make_content(1)], [make_content(2)]]
+    no_retry_sleep.assert_awaited_once_with(expected_wait)
+    assert len(mocked_responses.requests[("GET", URL(first_page_uri))]) == 1
+    assert len(mocked_responses.requests[("GET", URL(next_page_uri))]) == 2
 
 
 async def test_get_content_should_succeed(client, mocked_responses):
@@ -267,6 +343,66 @@ async def test_get_content_should_raise_on_error(client, mocked_responses, statu
 
     with pytest.raises(FailedToGetO365AuditContent):
         await client.get_content(CONTENT_URI)
+
+
+@pytest.mark.parametrize(
+    "failures",
+    [
+        pytest.param(
+            [{"status": 504, "body": "<html>Gateway Timeout</html>"}, {"status": 429}], id="transient_http_errors"
+        ),
+        pytest.param(
+            [{"exception": ClientConnectionError("connection reset")}, {"status": 500}], id="connection_error"
+        ),
+        pytest.param([{"exception": TimeoutError()}, {"status": 502}], id="timeout"),
+    ],
+)
+async def test_get_content_should_retry_on_transient_errors(client, mocked_responses, no_retry_sleep, failures):
+    events = [{"Id": "1"}]
+    for failure in failures:
+        mocked_responses.get(CONTENT_URI, **failure)
+    mocked_responses.get(CONTENT_URI, status=200, body=orjson.dumps(events))
+
+    assert await client.get_content(CONTENT_URI) == events
+    assert no_retry_sleep.await_count == len(failures)
+
+
+@pytest.mark.parametrize(
+    "status,expected_retries",
+    [
+        pytest.param(504, 4, id="transient_error_persists"),
+        pytest.param(400, 0, id="client_error_is_not_retried"),
+    ],
+)
+async def test_get_content_should_raise_when_the_error_persists(
+    client, mocked_responses, no_retry_sleep, status, expected_retries
+):
+    mocked_responses.get(CONTENT_URI, status=status, repeat=True)
+
+    with pytest.raises(FailedToGetO365AuditContent) as exc_info:
+        await client.get_content(CONTENT_URI)
+
+    assert exc_info.value.context["status_code"] == status
+    assert no_retry_sleep.await_count == expected_retries
+
+
+@pytest.mark.parametrize(
+    "retry_after,expected_wait",
+    [
+        pytest.param("30", 30.0, id="seconds"),
+        pytest.param("3600", 120.0, id="capped"),
+        pytest.param("Wed, 21 Oct 2026 07:28:00 GMT", 2, id="http_date_falls_back_to_exponential_backoff"),
+    ],
+)
+async def test_get_content_should_wait_retry_after_on_throttling(
+    client, mocked_responses, no_retry_sleep, retry_after, expected_wait
+):
+    events = [{"Id": "1"}]
+    mocked_responses.get(CONTENT_URI, status=429, headers={"Retry-After": retry_after})
+    mocked_responses.get(CONTENT_URI, status=200, body=orjson.dumps(events))
+
+    assert await client.get_content(CONTENT_URI) == events
+    no_retry_sleep.assert_awaited_once_with(expected_wait)
 
 
 async def call_list_subscriptions(client: Office365API):
@@ -396,7 +532,7 @@ async def test_activate_subscription_reports_body_read_errors(client, status):
     ],
 )
 async def test_list_subscriptions_keeps_the_http_status_when_the_body_is_unreadable(client, text_error):
-    response = SimpleNamespace(status=403, text=AsyncMock(side_effect=text_error))
+    response = SimpleNamespace(status=403, headers={}, text=AsyncMock(side_effect=text_error))
     session = SimpleNamespace(get=AsyncMock(return_value=response))
 
     @asynccontextmanager
