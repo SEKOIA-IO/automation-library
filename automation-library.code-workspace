@@ -145,6 +145,10 @@
 			"path": "UrlScan"
 		},
 		{
+			"name": "OpenCTI",
+			"path": "OpenCTI"
+    },
+    {
 			"name": "Sophos",
 			"path": "Sophos"
     },
