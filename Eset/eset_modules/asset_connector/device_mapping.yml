@@ -11,6 +11,7 @@ mapping:
         {
           "uuid": "550e8400-e29b-41d4-a716-446655440000",
           "displayName": "DESKTOP-ABC123",
+          "systemHostname": "DESKTOP-ABC123",
           "description": "Finance workstation",
           "deviceType": "DEVICE_TYPE_DESKTOP",
           "enrollmentStatus": "DEVICE_ENROLLMENT_STATUS_ENROLLED",
@@ -99,11 +100,20 @@ mapping:
       logic: "Direct mapping — ESET device UUID becomes the OCSF device UID"
       description: "Unique identifier for the device"
 
-    - source: "displayName"
+    - source: "systemHostname"
       target: "device.hostname"
       type: "string"
-      logic: "displayName is used as the OCSF hostname; falls back to originalDisplayName then uuid"
-      description: "Device display name used as hostname"
+      logic: >-
+        split_hostname(systemHostname): lowercased first label of the hostname reported by the OS.
+        The device is skipped when systemHostname is not a usable hostname; displayName,
+        originalDisplayName and uuid are never used as hostname.
+      description: "Device hostname as reported by the operating system"
+
+    - source: "systemHostname / managementDomain"
+      target: "device.domain"
+      type: "string"
+      logic: "split_hostname(systemHostname): remainder of a fully qualified hostname; falls back to managementDomain"
+      description: "Device domain"
 
     - source: "displayName"
       target: "device.name"
@@ -149,7 +159,7 @@ mapping:
       target: "device.network_interfaces"
       type: "list[NetworkInterface]"
       logic: >-
-        First NetworkInterface built from primaryLocalIpAddress (type=Wired).
+        First NetworkInterface built from primaryLocalIpAddress (type=Wired), with the device hostname.
         MAC address from first hardware profile adapter enriches it.
         Additional adapters create extra NetworkInterface entries.
         publicIpAddress (if different from primaryLocalIpAddress) is added as a separate
@@ -239,7 +249,7 @@ mapping:
           },
           "device": {
             "uid": "550e8400-e29b-41d4-a716-446655440000",
-            "hostname": "DESKTOP-ABC123",
+            "hostname": "desktop-abc123",
             "name": "DESKTOP-ABC123",
             "type": "Desktop",
             "type_id": 2,
@@ -260,7 +270,7 @@ mapping:
                 "ip": "192.168.1.42",
                 "mac": "AA:BB:CC:DD:EE:FF",
                 "name": "Intel(R) Ethernet Connection",
-                "hostname": "DESKTOP-ABC123",
+                "hostname": "desktop-abc123",
                 "type": "Wired",
                 "type_id": 1
               },

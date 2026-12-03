@@ -142,6 +142,7 @@ class EsetDevice(BaseModel):
     cloningConfiguration: Optional[EsetCloningConfiguration] = None
     operatingSystem: Optional[EsetOperatingSystem] = None
     originalDisplayName: Optional[str] = None
+    systemHostname: Optional[str] = None
     parentGroupUuid: Optional[str] = None
     primaryLocalIpAddress: Optional[str] = None
     publicIpAddress: Optional[str] = None
