@@ -122,3 +122,49 @@ def test_send_email_message_id_with_display_name_sender(mock_smtp_cls, data_stor
 
     assert result["message_id"].endswith("@example.com>")
     assert not result["message_id"].endswith(">>")
+
+
+class NoResolvePath(type(Path())):
+    """Mimics S3Path, which has no resolve()."""
+
+    def resolve(self, strict=False):
+        raise NotImplementedError
+
+
+@patch("smtp_modules.client.smtplib.SMTP")
+def test_send_email_attachment_on_s3_storage(mock_smtp_cls, data_storage):
+    mock_smtp_cls.return_value.send_message.return_value = {}
+    Path(data_storage, "report.txt.gz").write_bytes(b"\x1f\x8b")
+    action = _build_action(data_storage)
+    action._data_path = NoResolvePath(data_storage)
+
+    result = action.run(
+        {"to": ["a@example.com"], "subject": "Alert", "body": "Hello", "attachments": ["report.txt.gz"]}
+    )
+
+    assert result is not None
+    (message,) = mock_smtp_cls.return_value.send_message.call_args.args
+    (attachment,) = message.iter_attachments()
+    assert attachment.get_content_type() == "application/octet-stream"
+    assert attachment.get_content() == b"\x1f\x8b"
+
+
+@patch("smtp_modules.client.smtplib.SMTP")
+def test_send_email_rejects_attachment_traversal_on_s3_storage(mock_smtp_cls, data_storage):
+    action = _build_action(data_storage)
+    action._data_path = NoResolvePath(data_storage)
+
+    assert action.run({"to": ["a"], "subject": "s", "body": "b", "attachments": ["../outside.txt"]}) is None
+    assert "Attachment not found" in action.error.call_args.args[0]
+
+
+@patch("smtp_modules.client.smtplib.SMTP")
+def test_send_email_rejects_symlink_outside_storage(mock_smtp_cls, data_storage):
+    outside = Path(data_storage).parent / "secret.txt"
+    outside.write_text("secret")
+    Path(data_storage, "link.txt").symlink_to(outside)
+    action = _build_action(data_storage)
+
+    assert action.run({"to": ["a"], "subject": "s", "body": "b", "attachments": ["link.txt"]}) is None
+    assert "Attachment not found" in action.error.call_args.args[0]
+    mock_smtp_cls.assert_not_called()

@@ -2,7 +2,7 @@ import mimetypes
 import smtplib
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from sekoia_automation.action import Action
@@ -51,7 +51,10 @@ class SendEmailAction(Action):
 
         for path in arguments.get("attachments") or []:
             attachment = self._attachment_path(path)
-            content_type = mimetypes.guess_type(attachment.name)[0] or "application/octet-stream"
+            content_type, encoding = mimetypes.guess_type(attachment.name)
+            # Compressed files (e.g. .gz) must not be labelled with their inner type
+            if encoding or not content_type:
+                content_type = "application/octet-stream"
             maintype, _, subtype = content_type.partition("/")
             message.add_attachment(
                 attachment.read_bytes(), maintype=maintype, subtype=subtype, filename=attachment.name
@@ -60,9 +63,18 @@ class SendEmailAction(Action):
         return message
 
     def _attachment_path(self, path: str) -> Path:
-        """Resolve an attachment path, which must stay inside the playbook storage."""
-        storage = self.data_path.resolve()
-        attachment = storage.joinpath(path).resolve()
-        if not attachment.is_relative_to(storage) or not attachment.is_file():
-            raise ValueError(f"Attachment not found in the playbook storage: {path}")
+        """Resolve an attachment path, which must stay inside the playbook storage (local or S3)."""
+        not_found = ValueError(f"Attachment not found in the playbook storage: {path}")
+        relative = PurePosixPath(path)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise not_found
+        attachment = self.data_path / path
+        try:
+            # Local storage only: refuse symlinks pointing outside the storage
+            if not attachment.resolve().is_relative_to(self.data_path.resolve()):
+                raise not_found
+        except NotImplementedError:
+            pass  # S3 paths have no resolve() and no symlinks
+        if not attachment.is_file():
+            raise not_found
         return attachment

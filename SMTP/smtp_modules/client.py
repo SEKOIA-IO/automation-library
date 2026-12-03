@@ -11,6 +11,9 @@ TIMEOUT = 30
 @contextmanager
 def connect(configuration: SMTPModuleConfiguration) -> Iterator[smtplib.SMTP]:
     """Open an SMTP session secured and authenticated according to the module configuration."""
+    if bool(configuration.username) != bool(configuration.password):
+        raise ValueError("Username and password must be set together")
+
     context = ssl.create_default_context()
     smtp: smtplib.SMTP
     if configuration.security == "ssl":
@@ -21,6 +24,6 @@ def connect(configuration: SMTPModuleConfiguration) -> Iterator[smtplib.SMTP]:
     with smtp:
         if configuration.security == "starttls":
             smtp.starttls(context=context)
-        if configuration.username:
-            smtp.login(configuration.username, configuration.password or "")
+        if configuration.username and configuration.password:
+            smtp.login(configuration.username, configuration.password)
         yield smtp

@@ -38,3 +38,13 @@ def test_validate_non_ascii_credentials(mock_smtp_cls):
 
     assert validator.validate() is False
     assert validator._error.startswith("Failed to connect to the SMTP server:")
+
+
+@patch("smtp_modules.client.smtplib.SMTP")
+def test_validate_password_without_username(mock_smtp_cls):
+    validator = _build_validator()
+    validator.module.configuration.username = None
+
+    assert validator.validate() is False
+    assert validator._error == "Failed to connect to the SMTP server: Username and password must be set together"
+    mock_smtp_cls.assert_not_called()
