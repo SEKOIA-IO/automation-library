@@ -371,8 +371,12 @@ jobs:
       pull-requests: read  # to find the pull request of the released commit
     name: Release ${{ matrix.module.tag }}
     runs-on: ubuntu-latest
-    needs: detect
-    if: needs.detect.outputs.releases != '[]' && needs.detect.outputs.releases != ''
+    # Nothing is released while HWL files of the run are invalid. validate-hwl is
+    # skipped when no module of the run has an hwl directory.
+    needs: [detect, validate-hwl]
+    if: >-
+      !cancelled() && needs.validate-hwl.result != 'failure'
+      && needs.detect.outputs.releases != '[]' && needs.detect.outputs.releases != ''
     strategy:
       matrix:
         module: ${{ fromJSON(needs.detect.outputs.releases) }}
