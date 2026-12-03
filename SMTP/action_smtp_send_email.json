@@ -1,0 +1,82 @@
+{
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+      "to": {
+        "description": "Email addresses of the recipients",
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1
+      },
+      "cc": {
+        "description": "Email addresses of the carbon copy recipients",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "bcc": {
+        "description": "Email addresses of the blind carbon copy recipients",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "subject": {
+        "description": "Subject of the email",
+        "type": "string"
+      },
+      "body": {
+        "description": "Plain text content of the email",
+        "type": "string"
+      },
+      "html": {
+        "description": "Optional HTML content of the email, sent as an alternative to the plain text content",
+        "type": "string"
+      },
+      "attachments": {
+        "description": "Paths of files in the playbook storage to attach to the email",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "to",
+      "subject",
+      "body"
+    ],
+    "title": "Arguments",
+    "type": "object"
+  },
+  "description": "Send an email through the SMTP server",
+  "docker_parameters": "smtp_send_email",
+  "name": "Send email",
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+      "message_id": {
+        "description": "Message-ID header of the sent email",
+        "type": "string"
+      },
+      "refused_recipients": {
+        "description": "Recipients refused by the SMTP server",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "message_id",
+      "refused_recipients"
+    ],
+    "title": "Results",
+    "type": "object"
+  },
+  "uuid": "bed47493-ce91-4069-a46e-333f679b6d3e",
+  "slug": "send_email"
+}

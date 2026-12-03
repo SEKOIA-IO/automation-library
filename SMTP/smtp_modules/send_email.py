@@ -1,0 +1,68 @@
+import mimetypes
+import smtplib
+from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
+from pathlib import Path
+from typing import Any
+
+from sekoia_automation.action import Action
+
+from smtp_modules import SMTPModule
+from smtp_modules.client import connect
+
+
+class SendEmailAction(Action):
+    module: SMTPModule
+
+    def run(self, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        to: list[str] = arguments["to"]
+        cc: list[str] = arguments.get("cc") or []
+        bcc: list[str] = arguments.get("bcc") or []
+
+        # ValueError covers CR/LF in headers, invalid attachments and non-ASCII credentials
+        try:
+            message = self._build_message(arguments, to, cc)
+            with connect(self.module.configuration) as smtp:
+                # Bcc recipients only go in the envelope, never in the headers
+                refused = smtp.send_message(message, to_addrs=list(dict.fromkeys(to + cc + bcc)))
+        except (smtplib.SMTPException, OSError, ValueError) as error:
+            self.error(f"Failed to send the email: {error}")
+            return None
+
+        if refused:
+            self.log(f"Some recipients were refused: {', '.join(refused)}", level="warning")
+
+        return {"message_id": message["Message-ID"], "refused_recipients": sorted(refused)}
+
+    def _build_message(self, arguments: dict[str, Any], to: list[str], cc: list[str]) -> EmailMessage:
+        sender = self.module.configuration.sender
+        message = EmailMessage()
+        message["From"] = sender
+        message["To"] = ", ".join(to)
+        if cc:
+            message["Cc"] = ", ".join(cc)
+        message["Subject"] = arguments["subject"]
+        message["Date"] = formatdate(localtime=True)
+        # Sender domain avoids leaking the container hostname
+        message["Message-ID"] = make_msgid(domain=parseaddr(sender)[1].rpartition("@")[2] or None)
+        message.set_content(arguments["body"])
+        if html := arguments.get("html"):
+            message.add_alternative(html, subtype="html")
+
+        for path in arguments.get("attachments") or []:
+            attachment = self._attachment_path(path)
+            content_type = mimetypes.guess_type(attachment.name)[0] or "application/octet-stream"
+            maintype, _, subtype = content_type.partition("/")
+            message.add_attachment(
+                attachment.read_bytes(), maintype=maintype, subtype=subtype, filename=attachment.name
+            )
+
+        return message
+
+    def _attachment_path(self, path: str) -> Path:
+        """Resolve an attachment path, which must stay inside the playbook storage."""
+        storage = self.data_path.resolve()
+        attachment = storage.joinpath(path).resolve()
+        if not attachment.is_relative_to(storage) or not attachment.is_file():
+            raise ValueError(f"Attachment not found in the playbook storage: {path}")
+        return attachment
