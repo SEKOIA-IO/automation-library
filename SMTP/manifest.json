@@ -1,0 +1,58 @@
+{
+  "uuid": "b20da636-2eb0-4937-ac82-59c1e4a03ee5",
+  "name": "SMTP",
+  "slug": "smtp",
+  "version": "1.0.0",
+  "description": "SMTP (Simple Mail Transfer Protocol) is the standard protocol to send emails. This integration allows Sekoia.io to send emails through any SMTP server.",
+  "categories": [
+    "Email"
+  ],
+  "supports_validation": true,
+  "configuration": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "SMTP configuration",
+    "type": "object",
+    "properties": {
+      "host": {
+        "description": "Hostname of the SMTP server (e.g. smtp.example.com)",
+        "type": "string"
+      },
+      "port": {
+        "description": "Port of the SMTP server (usually 587 for STARTTLS, 465 for SSL/TLS, 25 for none)",
+        "type": "integer",
+        "default": 587
+      },
+      "security": {
+        "description": "Connection security: STARTTLS upgrade, implicit SSL/TLS, or none (plaintext)",
+        "type": "string",
+        "enum": [
+          "starttls",
+          "ssl",
+          "none"
+        ],
+        "default": "starttls"
+      },
+      "username": {
+        "description": "Username used to authenticate on the SMTP server. Leave empty for unauthenticated servers",
+        "type": "string"
+      },
+      "password": {
+        "description": "Password used to authenticate on the SMTP server",
+        "type": "string"
+      },
+      "sender": {
+        "description": "Email address used as sender (e.g. alerts@example.com)",
+        "type": "string"
+      }
+    },
+    "required": [
+      "host",
+      "port",
+      "security",
+      "sender"
+    ],
+    "secrets": [
+      "password"
+    ]
+  }
+}
