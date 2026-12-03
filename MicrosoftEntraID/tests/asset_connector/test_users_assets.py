@@ -1823,3 +1823,78 @@ def test_map_fields_sends_the_account_sid(test_entra_id_asset_connector, on_prem
 
     assert result.user.account.uid == expected
     assert result.user.uid == "user-id"
+
+
+def graph_client_denying_mfa(status=403):
+    """Graph client reading the groups and admin roles of every user, but not their authentication methods."""
+    client = MagicMock()
+    by_user_id = client.users.by_user_id.return_value
+    by_user_id.member_of.get = AsyncMock(return_value=MagicMock(value=[], odata_next_link=None))
+    by_user_id.transitive_member_of.graph_directory_role.get = AsyncMock(return_value=MagicMock(value=[]))
+    by_user_id.authentication.methods.get = AsyncMock(
+        side_effect=APIError(message="accessDenied", response_status_code=status)
+    )
+    return client
+
+
+def mfa_warnings(connector):
+    return [
+        call
+        for call in connector.log.call_args_list
+        if call.kwargs.get("level") == "warning" and "without MFA status" in call.kwargs["message"]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_assets_collects_the_users_without_mfa_when_graph_denies_it(test_entra_id_asset_connector):
+    """A configuration forced without UserAuthenticationMethod.Read.All pushes every user, MFA left out,
+    with one warning per cycle naming the permission."""
+    # Arrange
+    configure_refresh(test_entra_id_asset_connector, 0)
+    created = datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc)
+    users = [make_graph_user("user1", created), make_graph_user("user2", created)]
+    test_entra_id_asset_connector.list_users = mock_list_users(users)
+
+    for cycle in (1, 2):
+        # close_client drops the client at the end of each cycle
+        test_entra_id_asset_connector._client = graph_client_denying_mfa()
+
+        # Act
+        assets = [asset async for asset in test_entra_id_asset_connector.get_assets()]
+
+        # Assert
+        assert uids(assets) == ["user1", "user2"]
+        assert all(asset.user.has_mfa is None for asset in assets)
+        assert "has_mfa" not in assets[0].model_dump(exclude_none=True)["user"]
+        assert len(mfa_warnings(test_entra_id_asset_connector)) == cycle
+
+
+@pytest.mark.asyncio
+async def test_fetch_user_mfa_raises_on_a_graph_error_other_than_403(test_entra_id_asset_connector):
+    """An outage or throttling is not a missing permission: it still stops the user."""
+    # Arrange
+    test_entra_id_asset_connector._client = graph_client_denying_mfa(status=500)
+
+    # Act & Assert
+    with pytest.raises(ValueError, match="Error fetching user MFA"):
+        await test_entra_id_asset_connector.fetch_user_mfa("user1")
+    assert mfa_warnings(test_entra_id_asset_connector) == []
+
+
+@pytest.mark.asyncio
+async def test_fetch_user_or_skip_skips_an_unreadable_user_without_mfa_warning(test_entra_id_asset_connector):
+    """A user Graph refuses to read is skipped on its groups, before its MFA is read: no permission warning."""
+    # Arrange
+    client = graph_client_denying_mfa()
+    by_user_id = client.users.by_user_id.return_value
+    by_user_id.member_of.get = AsyncMock(side_effect=APIError(message="accessDenied", response_status_code=403))
+    test_entra_id_asset_connector._client = client
+    user = make_graph_user("user1", datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc))
+
+    # Act
+    asset = await test_entra_id_asset_connector.fetch_user_or_skip(user)
+
+    # Assert
+    assert asset is None
+    by_user_id.authentication.methods.get.assert_not_awaited()
+    assert mfa_warnings(test_entra_id_asset_connector) == []

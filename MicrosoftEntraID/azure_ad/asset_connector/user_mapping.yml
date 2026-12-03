@@ -148,7 +148,7 @@ mapping:
     - source: "id"
       target: "user.has_mfa"
       type: "boolean"
-      logic: "Fetch MFA status using user.id; true if user has MFA enabled, false otherwise"
+      logic: "Fetch MFA status using user.id; true if user has MFA enabled, false otherwise, unset when Graph denies reading the authentication methods (403)"
       description: "User MFA enabled status (requires additional API call using user ID)"
 
     - source: "userPrincipalName"

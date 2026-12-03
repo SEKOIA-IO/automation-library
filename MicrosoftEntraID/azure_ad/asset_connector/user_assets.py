@@ -99,6 +99,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         self._latest_date_ids: list[str] = []
         self._pending_refresh_cursor: str | None = None
         self._pending_refresh_completed_at: float | None = None
+        self._mfa_warning_logged = False
 
     @property
     def most_recent_date_seen(self) -> str | None:
@@ -217,12 +218,14 @@ class EntraIDAssetConnector(AsyncAssetConnector):
             "created_date_time": "time",
         }
 
-    def map_fields(self, user: User, has_mfa: bool, groups: list[UserOCSFGroup], is_admin: bool) -> UserOCSFModel:
+    def map_fields(
+        self, user: User, has_mfa: bool | None, groups: list[UserOCSFGroup], is_admin: bool
+    ) -> UserOCSFModel:
         """Map fields from User to UserOCSFModel.
 
         Args:
             user: The user data from Microsoft Graph API.
-            has_mfa: Whether the user has MFA enabled.
+            has_mfa: Whether the user has MFA enabled, None when it could not be read.
             groups: List of user groups.
             is_admin: Whether the user has admin roles.
 
@@ -367,9 +370,12 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         except Exception as e:
             raise ValueError(f"Error fetching user admin roles: {e}") from e
 
-    async def fetch_user_mfa(self, user_id: str) -> bool:
+    async def fetch_user_mfa(self, user_id: str) -> bool | None:
         """
-        Fetch MFA status of the user.
+        Fetch MFA status of the user, None when Graph refuses to read it (403).
+
+        A configuration forced without the MFA permission still collects its users: the
+        MFA status is left out rather than sent as False, with one warning per cycle.
         """
         try:
             user_mfa = await self.client.users.by_user_id(user_id).authentication.methods.get()
@@ -387,6 +393,16 @@ class EntraIDAssetConnector(AsyncAssetConnector):
                         has_mfa = True
                         break
             return has_mfa
+        except APIError as e:
+            if e.response_status_code != 403:
+                raise ValueError(f"Error fetching user MFA: {e}") from e
+            if not self._mfa_warning_logged:
+                self._mfa_warning_logged = True
+                self.log(
+                    message=f"Missing permission: users collected without MFA status",
+                    level="warning",
+                )
+            return None
         except Exception as e:
             raise ValueError(f"Error fetching user MFA: {e}") from e
 
@@ -394,14 +410,16 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         """
         Fetch user details and map to UserOCSFModel.
         """
-        user_mfa = False
+        user_mfa: bool | None = False
         user_groups = []
         is_admin = False
 
         if user.id:
-            user_mfa = await self.fetch_user_mfa(user.id)
+            # MFA last: a user Graph refuses to read is skipped on its groups, before
+            # its 403 on the authentication methods is taken for a missing permission
             user_groups = await self.fetch_user_groups(user.id)
             is_admin = await self.fetch_user_admin_roles(user.id)
+            user_mfa = await self.fetch_user_mfa(user.id)
         return self.map_fields(user, user_mfa, user_groups, is_admin)
 
     @classmethod
@@ -627,6 +645,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         )
         self._pending_refresh_cursor = None
         self._pending_refresh_completed_at = None
+        self._mfa_warning_logged = False
         try:
             sent_user_ids: set[str] = set()
             async for user in self.fetch_new_users(last_run_date=last_run_date):

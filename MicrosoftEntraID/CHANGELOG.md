@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-01 - 2.11.2
+
+### Fixed
+
+- User assets: collect the users without MFA status, with one warning per cycle, when
+  `UserAuthenticationMethod.Read.All` is missing
+- Account validator: check every user field the asset connector selects
+
 ## 2026-11-30 - 2.11.1
 
 ### Added
