@@ -1,0 +1,27 @@
+{
+  "configuration": {
+    "title": "AbuseIPDB",
+    "type": "object",
+    "properties": {
+      "api_key": {
+        "title": "API key",
+        "description": "AbuseIPDB API key (Account > API). Sent in the Key header.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "api_key"
+    ],
+    "secrets": [
+      "api_key"
+    ]
+  },
+  "description": "AbuseIPDB is a community database of IP addresses reported for abusive behavior (brute force, scanning, spam, DDoS). Use it to score an IP address during triage.",
+  "name": "AbuseIPDB",
+  "uuid": "a74cad31-0397-49be-96bc-d2862096a98d",
+  "slug": "abuseipdb",
+  "version": "1.0.0",
+  "categories": [
+    "Threat Intelligence"
+  ]
+}
