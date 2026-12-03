@@ -149,6 +149,10 @@
 			"path": "OpenCTI"
     },
     {
+			"name": "Sophos",
+			"path": "Sophos"
+    },
+    {
 			"name": "Office365",
 			"path": "Office365"
 		}
