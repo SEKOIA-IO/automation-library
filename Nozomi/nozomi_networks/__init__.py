@@ -3,9 +3,9 @@ from sekoia_automation.module import Module
 
 
 class NozomiConfiguration(BaseModel):
-    key_name: str = Field(..., description="Nozomi Key Name")
-    key_token: str = Field(..., secret=True, description="Nozomi Key Token")
-    base_url: str = Field(..., description="Base URL for Nozomi Vantage API")
+    key_name: str = Field(..., description="Nozomi Networks API key name")
+    key_token: str = Field(..., secret=True, description="Nozomi Networks API key token")
+    base_url: str = Field(..., description="Base URL of the Nozomi Networks instance (Vantage, Guardian or CMC)")
 
 
 class NozomiModule(Module):

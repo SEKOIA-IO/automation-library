@@ -5,6 +5,11 @@
   "docker_parameters": "nozomi_device_asset_connector",
   "type": "asset",
   "capability": "host_detection",
+  "execution_modes": [
+    "cloud",
+    "on_premise"
+  ],
+  "on_premise_action": "1d3756d6-99cd-40f3-9bf6-d3c684ae5ba9",
   "arguments": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
@@ -31,8 +36,17 @@
         "default": 100
       }
     },
-    "required": ["sekoia_api_key"],
-    "secrets": ["sekoia_api_key"],
-    "internal": ["sekoia_base_url", "sekoia_api_key", "frequency", "batch_size"]
+    "required": [
+      "sekoia_api_key"
+    ],
+    "secrets": [
+      "sekoia_api_key"
+    ],
+    "internal": [
+      "sekoia_base_url",
+      "sekoia_api_key",
+      "frequency",
+      "batch_size"
+    ]
   }
 }
