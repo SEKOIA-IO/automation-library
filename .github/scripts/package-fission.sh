@@ -92,7 +92,10 @@ tar -C "$module_dir" \
   --exclude='*~' \
   -cf - . | tar -C "$sources" -xf -
 
-uv export --project "$sources" --frozen --no-dev --no-emit-project --format pylock.toml > "$sources/pylock.toml"
+# Run from the sources: uv writes the local path dependencies (e.g. a vendored
+# sdist) relative to the current directory, and they must be relative to the
+# pylock.toml for the copies made for each Python version
+(cd "$sources" && uv export --frozen --no-dev --no-emit-project --format pylock.toml > pylock.toml)
 
 for python_version in $python_versions; do
   echo "Packaging $module_dir for Python $python_version"
