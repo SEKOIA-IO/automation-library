@@ -188,6 +188,7 @@ def test_user_ocsf_object(connector):
     user_attr = LDAPUserAttributes(
         givenName="John",
         sn="Doe",
+        sAMAccountName="jdoe",
         userPrincipalName="john.doe@example.com",
         objectSid="S-1-5-21-123456",
         objectGUID="guid-123",
@@ -199,7 +200,8 @@ def test_user_ocsf_object(connector):
 
     user_ocsf = connector.user_ocsf_object(user_attr)
 
-    assert user_ocsf.name == "john.doe@example.com"
+    # The login, as the events carry it, not the first and last name
+    assert user_ocsf.name == "jdoe"
     assert user_ocsf.full_name == "John Doe"
     assert user_ocsf.display_name == "John Doe"
     assert user_ocsf.uid == "S-1-5-21-123456"
@@ -275,8 +277,29 @@ def test_user_ocsf_object_without_names_with_upn(connector):
     assert user_ocsf.account.name == "svc-backup@example.com"
 
 
+def test_user_ocsf_object_with_upn_only(connector):
+    user_attr = LDAPUserAttributes(sAMAccountName=" ", userPrincipalName="jdoe@example.com", objectSid="S-1-5-21-1003")
+
+    user_ocsf = connector.user_ocsf_object(user_attr)
+
+    assert user_ocsf.name == "jdoe@example.com"
+    assert user_ocsf.account.name == "jdoe@example.com"
+
+
+def test_user_ocsf_object_full_name_from_names_without_display_name(connector):
+    user_attr = LDAPUserAttributes(
+        givenName="John", sn="Doe", displayName=" ", sAMAccountName="jdoe", objectSid="S-1-5-21-1002"
+    )
+
+    user_ocsf = connector.user_ocsf_object(user_attr)
+
+    assert user_ocsf.name == "jdoe"
+    assert user_ocsf.full_name == "John Doe"
+    assert user_ocsf.display_name is None
+
+
 def test_user_ocsf_object_keeps_inner_spaces_of_names(connector):
-    # The name is the asset atom: an existing user must keep the same one
+    # Without login, the name falls back to the full name built from the first and last name
     user_attr = LDAPUserAttributes(givenName="John ", sn="Doe", objectSid="S-1-5-21-1002")
 
     assert connector.user_ocsf_object(user_attr).name == "John  Doe"
@@ -323,6 +346,7 @@ def test_map_user_fields(connector):
         "attributes": {
             "givenName": "Jane",
             "sn": "Smith",
+            "sAMAccountName": "jsmith",
             "userPrincipalName": "jane.smith@example.com",
             "objectSid": "S-1-5-21-654321",
             "objectGUID": "guid-456",
@@ -343,7 +367,7 @@ def test_map_user_fields(connector):
     assert isinstance(user_model, UserOCSFModel)
     assert user_model.activity_id == 2
     assert user_model.activity_name == "Collect"
-    assert user_model.user.name == "jane.smith@example.com"
+    assert user_model.user.name == "jsmith"
     assert user_model.user.full_name == "Jane Smith"
     assert user_model.time == int(datetime(2024, 1, 1, 12, 0, 0).timestamp())
 
