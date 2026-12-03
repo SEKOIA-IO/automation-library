@@ -73,6 +73,10 @@
 			"path": "MokN"
 		},
 		{
+			"name": "Proofpoint",
+			"path": "Proofpoint"
+		},
+		{
 			"name": "PublicSuffix",
 			"path": "PublicSuffix"
 		},
@@ -139,6 +143,14 @@
 		{
 			"name": "UrlScan",
 			"path": "UrlScan"
+		},
+		{
+			"name": "Sophos",
+			"path": "Sophos"
+    },
+    {
+			"name": "Office365",
+			"path": "Office365"
 		}
 	],
 	"settings": {
