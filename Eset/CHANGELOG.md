@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-03 - 1.2.2
+
+### Fixed
+
+- Device and vulnerability asset connectors: use the OS hostname (`systemHostname`) instead of the display name or UUID; skip the asset when there is none
+
+### Changed
+
+- Upgrade `sekoia-automation-sdk` to 1.29.0 and `sekoia-automation-models` to 1.7.0
+
 ## 2026-11-19 - 1.2.1
 
 ### Changed

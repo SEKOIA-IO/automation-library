@@ -23,6 +23,7 @@ from sekoia_automation.asset_connector.models.ocsf.device import (
 )
 from sekoia_automation.asset_connector.models.ocsf.group import Group
 from sekoia_automation.storage import PersistentJSON
+from sekoia_automation_models.hostname import split_hostname
 
 from eset_modules.asset_connector.models import (
     EsetDevice,
@@ -136,15 +137,10 @@ class EsetDeviceAssetConnector(AssetConnector):
                 return NetworkInterfaceTypeStr.WIRED, NetworkInterfaceTypeId.WIRED
         return NetworkInterfaceTypeStr.UNKNOWN, NetworkInterfaceTypeId.UNKNOWN
 
-    @staticmethod
-    def _resolve_hostname(device: EsetDevice) -> str:
-        """Resolve device hostname with fallback chain: displayName → originalDisplayName → uuid."""
-        return device.displayName or device.originalDisplayName or device.uuid
-
     def build_network_interfaces(self, device: EsetDevice) -> Optional[list[NetworkInterface]]:
         """Build OCSF NetworkInterface list from hardware profile network adapters."""
         interfaces: list[NetworkInterface] = []
-        resolved_hostname = self._resolve_hostname(device)
+        resolved_hostname, _ = split_hostname(device.systemHostname)
 
         if device.primaryLocalIpAddress:
             interfaces.append(
@@ -207,13 +203,17 @@ class EsetDeviceAssetConnector(AssetConnector):
 
     def build_device(self, eset_device: EsetDevice, groups: list[EsetDeviceGroup]) -> Device:
         """Build OCSF Device from ESET device and group data."""
+        # `systemHostname` is the hostname reported by the OS; `displayName` is a label users can rename
+        hostname, domain = split_hostname(eset_device.systemHostname)
+        if hostname is None:
+            # The platform cannot store a device without hostname yet (SekoiaLab/platform#98032)
+            raise ValueError("no usable hostname")
 
         last_seen_time = None
         ts = self.extract_timestamp(eset_device)
         if ts:
             last_seen_time = ts.timestamp()
 
-        hostname = self._resolve_hostname(eset_device)
         device_type_str, device_type_id = self._resolve_device_type(eset_device)
         network_interfaces = self.build_network_interfaces(eset_device)
         os = self.build_operating_system(eset_device)
@@ -242,7 +242,7 @@ class EsetDeviceAssetConnector(AssetConnector):
             is_managed=True,
             model=model,
             vendor_name=manufacturer,
-            domain=eset_device.managementDomain,
+            domain=domain or eset_device.managementDomain,
             groups=ocsf_groups,
         )
 
@@ -398,8 +398,8 @@ class EsetDeviceAssetConnector(AssetConnector):
         """
         return {
             "uuid": "device.uid",
-            "displayName": "device.hostname",
-            "originalDisplayName": "device.hostname",
+            "systemHostname": "device.hostname",
+            "displayName": "device.name",
             "description": "device.desc",
             "deviceType": "device.type",
             "isMobile": "device.type_id",

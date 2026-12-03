@@ -59,7 +59,8 @@ def test_connector(data_storage):
 def sample_device() -> EsetDevice:
     return EsetDevice(
         uuid="550e8400-e29b-41d4-a716-446655440000",
-        displayName="DESKTOP-ABC123",
+        displayName="Finance laptop",
+        systemHostname="DESKTOP-ABC123",
         description="Finance workstation",
         deviceType="DEVICE_TYPE_DESKTOP",
         isMobile=False,
@@ -133,7 +134,8 @@ def sample_devices_response():
         "devices": [
             {
                 "uuid": "550e8400-e29b-41d4-a716-446655440000",
-                "displayName": "DESKTOP-ABC123",
+                "displayName": "Finance laptop",
+                "systemHostname": "DESKTOP-ABC123",
                 "description": "Finance workstation",
                 "deviceType": "DEVICE_TYPE_DESKTOP",
                 "isMobile": False,
@@ -299,27 +301,30 @@ def test_build_network_interfaces_ip_only(test_connector):
     assert interfaces[0].mac is None
 
 
-def test_build_network_interfaces_hostname_uses_resolved_hostname(test_connector):
-    """hostname on the network interface should match the resolved device hostname, not just displayName."""
-    device = EsetDevice(uuid="my-uuid", originalDisplayName="ORIG-NAME", primaryLocalIpAddress="10.0.0.1")
+def test_build_network_interfaces_hostname_is_system_hostname(test_connector):
+    device = EsetDevice(
+        uuid="my-uuid",
+        displayName="Renamed",
+        systemHostname="PC-01.corp.example.com",
+        primaryLocalIpAddress="10.0.0.1",
+    )
     interfaces = test_connector.build_network_interfaces(device)
     assert interfaces is not None
-    assert interfaces[0].hostname == "ORIG-NAME"  # falls back to originalDisplayName, not None
+    assert interfaces[0].hostname == "pc-01"
 
 
-def test_build_network_interfaces_hostname_falls_back_to_uuid(test_connector):
-    """If displayName and originalDisplayName are both None, hostname should be the uuid."""
-    device = EsetDevice(uuid="my-uuid", primaryLocalIpAddress="10.0.0.1")
+def test_build_network_interfaces_no_hostname_without_system_hostname(test_connector):
+    device = EsetDevice(uuid="my-uuid", displayName="Renamed", primaryLocalIpAddress="10.0.0.1")
     interfaces = test_connector.build_network_interfaces(device)
     assert interfaces is not None
-    assert interfaces[0].hostname == "my-uuid"
+    assert interfaces[0].hostname is None
 
 
 def test_build_device_network_interface_hostname_consistent(test_connector):
     """device.hostname and device.network_interfaces[0].hostname must always be identical."""
-    device = EsetDevice(uuid="my-uuid", originalDisplayName="ORIG-NAME", primaryLocalIpAddress="10.0.0.1")
+    device = EsetDevice(uuid="my-uuid", systemHostname="PC-01", primaryLocalIpAddress="10.0.0.1")
     result = test_connector.build_device(device, [])
-    assert result.hostname == "ORIG-NAME"
+    assert result.hostname == "pc-01"
     assert result.network_interfaces is not None
     assert result.network_interfaces[0].hostname == result.hostname
 
@@ -345,7 +350,8 @@ def test_resolve_device_type_desktop_default(test_connector):
 def test_build_device_basic(test_connector, sample_device, sample_group):
     device = test_connector.build_device(sample_device, [sample_group])
     assert device.uid == "550e8400-e29b-41d4-a716-446655440000"
-    assert device.hostname == "DESKTOP-ABC123"
+    assert device.hostname == "desktop-abc123"
+    assert device.name == "Finance laptop"
     assert device.ip == "192.168.1.42"
     assert device.model == "Latitude 5520"
     assert device.vendor_name == "Dell Inc."
@@ -364,6 +370,7 @@ def test_build_device_no_groups(test_connector, sample_device):
 def test_build_device_vendor_name_from_hardware_profile(test_connector):
     device = EsetDevice(
         uuid="abc",
+        systemHostname="PC-01",
         hardwareProfiles=[EsetHardwareProfile(manufacturer="HP Inc.", model="EliteBook 840")],
     )
     result = test_connector.build_device(device, [])
@@ -372,33 +379,44 @@ def test_build_device_vendor_name_from_hardware_profile(test_connector):
 
 
 def test_build_device_vendor_name_none_without_hardware_profile(test_connector):
-    device = EsetDevice(uuid="abc")
+    device = EsetDevice(uuid="abc", systemHostname="PC-01")
     result = test_connector.build_device(device, [])
     assert result.vendor_name is None
 
 
 def test_build_device_domain_from_management_domain(test_connector):
-    device = EsetDevice(uuid="abc", managementDomain="eu.automation.eset.systems")
+    device = EsetDevice(uuid="abc", systemHostname="PC-01", managementDomain="eu.automation.eset.systems")
     result = test_connector.build_device(device, [])
     assert result.domain == "eu.automation.eset.systems"
 
 
 def test_build_device_domain_none_without_management_domain(test_connector):
-    device = EsetDevice(uuid="abc")
+    device = EsetDevice(uuid="abc", systemHostname="PC-01")
     result = test_connector.build_device(device, [])
     assert result.domain is None
 
 
-def test_build_device_hostname_fallback(test_connector):
-    device = EsetDevice(uuid="my-uuid", originalDisplayName="ORIG-NAME")
+def test_build_device_hostname_from_fqdn_system_hostname(test_connector):
+    device = EsetDevice(
+        uuid="my-uuid",
+        displayName="Renamed",
+        systemHostname="PC-01.corp.example.com",
+        managementDomain="eu.automation.eset.systems",
+    )
     result = test_connector.build_device(device, [])
-    assert result.hostname == "ORIG-NAME"
+    assert result.hostname == "pc-01"
+    assert result.domain == "corp.example.com"
+    assert result.name == "Renamed"
 
 
-def test_build_device_hostname_uuid_fallback(test_connector):
-    device = EsetDevice(uuid="my-uuid")
-    result = test_connector.build_device(device, [])
-    assert result.hostname == "my-uuid"
+@pytest.mark.parametrize("system_hostname", [None, "", "   ", "192.168.1.10", "bad name!"])
+def test_build_device_without_usable_hostname_raises(test_connector, system_hostname):
+    """The display name, original display name and UUID are never used as hostname."""
+    device = EsetDevice(
+        uuid="my-uuid", displayName="DESKTOP-ABC", originalDisplayName="ORIG-NAME", systemHostname=system_hostname
+    )
+    with pytest.raises(ValueError, match="no usable hostname"):
+        test_connector.build_device(device, [])
 
 
 def test_map_fields_ocsf_classification(test_connector, sample_device, sample_group):
@@ -433,7 +451,7 @@ def test_map_fields_json_serializable(test_connector, sample_device, sample_grou
 
 
 def test_map_fields_no_last_sync_time_uses_utcnow(test_connector):
-    device = EsetDevice(uuid="abc", displayName="HOST", lastSyncTime=None)
+    device = EsetDevice(uuid="abc", systemHostname="HOST", lastSyncTime=None)
     result = test_connector.map_fields(device, [])
     assert result.time is not None
     assert result.time > 0
@@ -555,7 +573,14 @@ def test_get_assets_no_devices(test_connector):
 
 def test_get_assets_device_without_group(test_connector):
     devices_response = {
-        "devices": [{"uuid": "dev-no-group", "displayName": "Orphan", "lastSyncTime": "2026-05-21T10:00:00Z"}],
+        "devices": [
+            {
+                "uuid": "dev-no-group",
+                "displayName": "Orphan",
+                "systemHostname": "orphan",
+                "lastSyncTime": "2026-05-21T10:00:00Z",
+            }
+        ],
         "nextPageToken": None,
     }
     with requests_mock_module.Mocker() as m:
@@ -566,6 +591,23 @@ def test_get_assets_device_without_group(test_connector):
 
     assert len(assets) == 1
     assert assets[0].device.groups is None
+
+
+def test_get_assets_skips_device_without_hostname(test_connector):
+    devices_response = {
+        "devices": [
+            {"uuid": "dev-ok", "systemHostname": "pc-01", "lastSyncTime": "2026-05-21T10:00:00Z"},
+            {"uuid": "dev-no-host", "displayName": "Renamed", "lastSyncTime": "2026-05-21T10:00:00Z"},
+        ],
+        "nextPageToken": None,
+    }
+    with requests_mock_module.Mocker() as m:
+        m.get(f"{test_connector.base_url}/v1/device_groups", json={"deviceGroups": [], "nextPageToken": None})
+        m.get(f"{test_connector.base_url}/v1/devices", json=devices_response)
+
+        assets = list(test_connector.get_assets())
+
+    assert [asset.device.uid for asset in assets] == ["dev-ok"]
 
 
 def test_update_checkpoint_persists(test_connector, sample_devices_response, sample_groups_response):
@@ -761,16 +803,16 @@ def test_iterate_devices_second_run_uses_first_run_checkpoint(test_connector, sa
     """Simulate two consecutive runs: second run should only yield devices newer than first run's checkpoint."""
     devices_run1 = {
         "devices": [
-            {"uuid": "dev-a", "lastSyncTime": "2026-05-21T10:00:00Z"},
-            {"uuid": "dev-b", "lastSyncTime": "2026-05-21T11:00:00Z"},
+            {"uuid": "dev-a", "systemHostname": "dev-a", "lastSyncTime": "2026-05-21T10:00:00Z"},
+            {"uuid": "dev-b", "systemHostname": "dev-b", "lastSyncTime": "2026-05-21T11:00:00Z"},
         ],
         "nextPageToken": None,
     }
     devices_run2 = {
         "devices": [
-            {"uuid": "dev-a", "lastSyncTime": "2026-05-21T10:00:00Z"},  # unchanged
-            {"uuid": "dev-b", "lastSyncTime": "2026-05-21T11:00:00Z"},  # unchanged
-            {"uuid": "dev-c", "lastSyncTime": "2026-05-22T09:00:00Z"},  # new
+            {"uuid": "dev-a", "systemHostname": "dev-a", "lastSyncTime": "2026-05-21T10:00:00Z"},  # unchanged
+            {"uuid": "dev-b", "systemHostname": "dev-b", "lastSyncTime": "2026-05-21T11:00:00Z"},  # unchanged
+            {"uuid": "dev-c", "systemHostname": "dev-c", "lastSyncTime": "2026-05-22T09:00:00Z"},  # new
         ],
         "nextPageToken": None,
     }
@@ -801,7 +843,9 @@ def test_get_mapped_fields_declares_eset_to_ocsf_mapping(test_connector):
     mapping = test_connector.get_mapped_fields()
 
     assert mapping["uuid"] == "device.uid"
-    assert mapping["displayName"] == "device.hostname"
+    assert mapping["systemHostname"] == "device.hostname"
+    assert mapping["displayName"] == "device.name"
+    assert "originalDisplayName" not in mapping
     assert mapping["operatingSystem.familyId"] == "device.os.type"
     assert mapping["operatingSystem.displayName"] == "device.os.name"
     assert mapping["hardwareProfiles.networkAdapters.macAddress"] == "device.network_interfaces.mac"
@@ -832,7 +876,9 @@ def test_reset_checkpoint_without_existing_checkpoint_is_a_noop(test_connector):
 def test_reset_checkpoint_makes_already_seen_devices_collected_again(test_connector, sample_groups_response):
     """After a reset, devices older than the previous checkpoint must be collected again."""
     devices_response = {
-        "devices": [{"uuid": "dev-old", "displayName": "Old", "lastSyncTime": "2026-05-20T09:00:00Z"}],
+        "devices": [
+            {"uuid": "dev-old", "displayName": "Old", "systemHostname": "old", "lastSyncTime": "2026-05-20T09:00:00Z"}
+        ],
         "nextPageToken": None,
     }
     with test_connector.context as cache:
