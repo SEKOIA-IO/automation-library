@@ -323,6 +323,7 @@ dependencies = [
     { name = "pycti" },
     { name = "pydantic" },
     { name = "sekoia-automation-sdk" },
+    { name = "urllib3" },
 ]
 
 [package.dev-dependencies]
@@ -343,6 +344,7 @@ requires-dist = [
     { name = "pycti", specifier = "==7.261026.0" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "sekoia-automation-sdk", specifier = ">=1.27.2,<2" },
+    { name = "urllib3", specifier = ">=2.6" },
 ]
 
 [package.metadata.requires-dev]

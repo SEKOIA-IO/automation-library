@@ -12,6 +12,7 @@ from opencti_modules.client import (
     REQUESTS_TIMEOUT,
     _remove_file,
     build_client,
+    build_retry,
     module_version,
     resolve_ssl_verify,
     write_ca_bundle,
@@ -38,6 +39,30 @@ def test_ssl_verify_ca_path():
     finally:
         _remove_file(path)  # type: ignore[arg-type]
     _remove_file(path)  # type: ignore[arg-type]  # already removed: must not raise
+
+
+def test_ca_bundle_is_written_once_per_certificate():
+    other_pem = CA_PEM.replace("MIIB", "MIIC")
+    first = write_ca_bundle(CA_PEM)
+    try:
+        assert write_ca_bundle(CA_PEM) == first
+        assert write_ca_bundle("\n" + CA_PEM + "\n") == first  # same certificate once stripped
+        other = write_ca_bundle(other_pem)
+        assert other != first
+        assert Path(other).read_text() == other_pem.strip() + "\n"
+    finally:
+        _remove_file(first)
+        _remove_file(other)
+
+
+def test_ca_bundle_is_rewritten_when_removed():
+    first = write_ca_bundle(CA_PEM)
+    _remove_file(first)
+    second = write_ca_bundle(CA_PEM)
+    try:
+        assert Path(second).read_text() == CA_PEM.strip() + "\n"
+    finally:
+        _remove_file(second)
 
 
 def test_ssl_verify_disabled_ignores_ca_and_warns():
@@ -87,8 +112,42 @@ def test_build_client_mounts_retry_adapter(scheme):
     assert retry.allowed_methods == frozenset({"POST"})
     assert retry.raise_on_status is False
     assert retry.read == 0  # a timed out query is not replayed
+    assert retry.respect_retry_after_header is True
+    assert retry.retry_after_max == 10
 
 
 def test_module_version_fallback(tmp_path):
     with patch.object(client_module, "MANIFEST_PATH", tmp_path / "missing.json"):
         assert module_version() == "1.0"
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://opencti.example.com",
+        "HTTP://opencti.example.com",
+        "ftp://opencti.example.com",
+        "opencti.example.com",
+        "https://",
+    ],
+)
+def test_build_client_refuses_non_https_url(base_url):
+    with (
+        patch.object(client_module, "OpenCTIApiClient") as api_client,
+        patch.object(client_module, "write_ca_bundle") as write_bundle,
+    ):
+        with pytest.raises(ValueError, match="must be an HTTPS URL"):
+            build_client(OpenCTIModuleConfiguration(base_url=base_url, api_token="token", ca_certificate=CA_PEM))
+    api_client.assert_not_called()
+    write_bundle.assert_not_called()
+
+
+def test_build_client_accepts_uppercase_https_scheme():
+    client = build_client(OpenCTIModuleConfiguration(base_url="HTTPS://opencti.example.com", api_token="token"))
+    assert client.api_url.lower() == "https://opencti.example.com/graphql"
+
+
+def test_long_retry_after_is_capped():
+    retry = build_retry()
+    assert retry.parse_retry_after("3600") == 10
+    assert retry.parse_retry_after("2") == 2

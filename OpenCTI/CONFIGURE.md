@@ -68,13 +68,13 @@ the markings of the data the playbooks need:
   connector is marked with the *"Copyright … The MITRE Corporation"* statement, not with a TLP: without it, *Get attack
   pattern by MITRE ID* never finds anything and MITRE threat actors, malware and tools are not found either.
 
-*List marking definitions* returns every marking of the platform, including those the user is not allowed to see.
+*List marking definitions* only returns the markings allowed to the user (its `allowed_marking` in OpenCTI).
 
 ### Account fields
 
 | Field | Description |
 | --- | --- |
-| `base_url` | Base URL of the platform, e.g. `https://opencti.example.com` — **without** `/graphql` |
+| `base_url` | HTTPS base URL of the platform, e.g. `https://opencti.example.com` — **without** `/graphql`. Plain `http://` URLs are refused: they would expose the API token |
 | `api_token` | API token of the dedicated user |
 | `verify_certificate` | Verify the TLS certificate of the platform (default: enabled). Disable only for tests |
 | `ca_certificate` | For a platform behind an internal PKI: paste the PEM certificate of the CA (`-----BEGIN CERTIFICATE-----…`). Leave empty otherwise |
@@ -87,6 +87,10 @@ the markings of the data the playbooks need:
   - `has_more`: whether more matches exist beyond `limit`
   - `next_cursor`: pass it as the `after` argument of the same action to get the next items
 - `limit` defaults to 100 (500 for *List marking definitions*), maximum 1000.
+- Pages are not a snapshot: OpenCTI's API cannot freeze a result set between requests. If objects are created,
+  deleted or change their sort field (e.g. `updated_at`, score) while you page through them, an object can be
+  missed or returned twice, and `total` can differ from what you get. For a complete pass, sort on a field that
+  does not change (e.g. `created_at`) and deduplicate on `id`.
 - **Get actions** (*Get observable exact match*, *Get entity by name or alias*, *Get attack pattern by MITRE ID*)
   return `found` plus, when found, the fields of the object at the top level (raw OpenCTI field names such as
   `x_opencti_score`, `objectMarking`, `createdBy`). When nothing matches, the result is exactly `{"found": false}`.
@@ -130,8 +134,9 @@ enabled:
 }
 ```
 
-Errors: a malformed object fails with *Invalid filters: expected an OpenCTI FilterGroup {mode, filters, filterGroups}*;
-an unknown key fails with the OpenCTI message (e.g. `OpenCTI API error FUNCTIONAL_ERROR: …`).
+Errors: a malformed object, at any nesting level (up to 10 levels of `filterGroups`), fails before any request with
+*Invalid filters: expected an OpenCTI FilterGroup {mode, filters, filterGroups}*; an unknown key or operator fails
+with the OpenCTI message (e.g. `OpenCTI API error FUNCTIONAL_ERROR: …`).
 
 Reference: <https://docs.opencti.io/latest/reference/filters/>
 

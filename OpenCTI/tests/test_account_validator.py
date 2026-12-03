@@ -80,3 +80,13 @@ def test_validate_warns_when_tls_verification_disabled(make_validator, requests_
     validator = make_validator(verify_certificate=False)
     assert validator.validate() is True
     validator.log.assert_any_call("TLS certificate verification of the OpenCTI platform is disabled", level="warning")
+
+
+def test_validate_refuses_http_url(make_validator, requests_mock):
+    validator = make_validator(base_url="http://opencti.example.com")
+
+    assert validator.validate() is False
+    assert requests_mock.call_count == 0  # the token never leaves the process
+    message = validator.error.call_args.args[0]
+    assert "Invalid module configuration: The base URL must be an HTTPS URL" in message
+    assert TOKEN not in message

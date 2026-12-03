@@ -88,3 +88,6 @@ MARKING_ATTRIBUTES = """
 id standard_id entity_type definition_type definition x_opencti_order x_opencti_color
 created modified created_at updated_at
 """
+
+# Current user (pycti User.me): only the ids of the markings it may see, to restrict List marking definitions
+ALLOWED_MARKING_ATTRIBUTES = "allowed_marking { id }"

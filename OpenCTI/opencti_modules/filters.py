@@ -6,20 +6,56 @@ from opencti_modules.pagination import DEFAULT_LIMIT, MAX_LIMIT
 
 INVALID_FILTERS_MESSAGE = "Invalid filters: expected an OpenCTI FilterGroup {mode, filters, filterGroups}"
 FILTER_MODES = {"and", "or"}
+FILTER_FIELDS = {"key", "values", "operator", "mode"}
+# Deeper groups are not a real use case and would only exhaust the recursion
+MAX_FILTER_DEPTH = 10
 
 
 def validate_user_filters(filters: Any) -> dict[str, Any] | None:
-    """Check the shape of the advanced `filters` argument. Keys are validated by the platform."""
+    """Check the shape of the advanced `filters` argument, nested groups included.
+
+    Only the structure is checked: keys, operators and values are validated by the platform.
+    """
     if filters is None:
         return None
-    if (
-        not isinstance(filters, dict)
-        or filters.get("mode") not in FILTER_MODES
-        or not isinstance(filters.get("filters"), list)
-        or not isinstance(filters.get("filterGroups"), list)
-    ):
+    if not _is_filter_group(filters, depth=1):
         raise ArgumentError(INVALID_FILTERS_MESSAGE)
     return filters
+
+
+def _is_mode(value: Any) -> bool:
+    # isinstance first: a list or a dict mode is not hashable
+    return isinstance(value, str) and value in FILTER_MODES
+
+
+def _is_filter_group(group: Any, depth: int) -> bool:
+    """FilterGroup {mode: FilterMode!, filters: [Filter!]!, filterGroups: [FilterGroup!]!}."""
+    return (
+        depth <= MAX_FILTER_DEPTH
+        and isinstance(group, dict)
+        and _is_mode(group.get("mode"))
+        and isinstance(group.get("filters"), list)
+        and isinstance(group.get("filterGroups"), list)
+        and all(_is_filter(entry) for entry in group["filters"])
+        and all(_is_filter_group(nested, depth + 1) for nested in group["filterGroups"])
+    )
+
+
+def _is_filter(entry: Any) -> bool:
+    """Filter {key: [String!]! (a string is accepted), values: [Any!]!, operator: FilterOperator, mode: FilterMode}."""
+    if not isinstance(entry, dict) or not set(entry) <= FILTER_FIELDS:
+        return False
+    key = entry.get("key")
+    keys = key if isinstance(key, list) else [key]
+    operator = entry.get("operator")
+    mode = entry.get("mode")
+    return (
+        bool(keys)
+        and all(isinstance(k, str) and k.strip() for k in keys)
+        and isinstance(entry.get("values"), list)
+        and (operator is None or (isinstance(operator, str) and bool(operator.strip())))
+        and (mode is None or _is_mode(mode))
+    )
 
 
 def build_filter_group(filters: list[dict[str, Any]], user_filters: dict[str, Any] | None) -> dict[str, Any] | None:

@@ -14,7 +14,7 @@
     "type": "object",
     "properties": {
       "base_url": {
-        "description": "Base URL of the OpenCTI platform, e.g. https://opencti.example.com (without /graphql)",
+        "description": "HTTPS base URL of the OpenCTI platform, e.g. https://opencti.example.com (without /graphql). Plain HTTP is refused",
         "type": "string",
         "format": "uri"
       },

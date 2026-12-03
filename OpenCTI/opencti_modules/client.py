@@ -3,8 +3,10 @@ import json
 import logging
 import os
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pycti import OpenCTIApiClient
 from requests.adapters import HTTPAdapter
@@ -22,8 +24,13 @@ REQUESTS_TIMEOUT = (CONNECT_TIMEOUT, READ_TIMEOUT)
 # logging: without this, every listing is logged with its filters at INFO.
 PYCTI_LOGGERS = ("api", "admin")
 RETRY_TOTAL = 3
+# Upper bound of a server Retry-After (seconds, urllib3 default: 6 hours), so that a throttled action fails within
+# about RETRY_TOTAL x RETRY_AFTER_MAX seconds instead of sleeping past its execution deadline
+RETRY_AFTER_MAX = 10
 PEM_CERTIFICATE_HEADER = "-----BEGIN CERTIFICATE-----"
 MANIFEST_PATH = Path(__file__).resolve().parents[1] / "manifest.json"
+# The API token is sent as a Bearer header on every request: never over cleartext HTTP
+ALLOWED_SCHEMES = frozenset({"https"})
 
 LogFunction = Callable[[str, str], None]
 
@@ -45,6 +52,7 @@ def build_retry() -> Retry:
     Every GraphQL request is a POST. The actions of this module only send read queries, so POST is safe to retry.
     `raise_on_status=False` lets pycti turn the last response into its usual `ValueError(text)`.
     Read errors (timeouts) are not retried: the same query would time out again, 4 x 60 s.
+    A Retry-After header is honored but capped to RETRY_AFTER_MAX seconds.
     """
     return Retry(
         total=RETRY_TOTAL,
@@ -53,23 +61,37 @@ def build_retry() -> Retry:
         status_forcelist=[429, 502, 503, 504],
         allowed_methods=frozenset({"POST"}),
         respect_retry_after_header=True,
+        retry_after_max=RETRY_AFTER_MAX,
         raise_on_status=False,
     )
 
 
-def write_ca_bundle(ca_certificate: str) -> str:
-    """Write the PEM CA certificate to a private temporary file and return its path.
+# One CA file per distinct certificate and per process: a long-lived module builds a client per action run
+_ca_bundles: dict[str, str] = {}
+_ca_bundles_lock = threading.Lock()
 
-    requests only accepts a CA bundle as a file path. The file is removed when the process exits.
+
+def write_ca_bundle(ca_certificate: str) -> str:
+    """Return the path of a private temporary file holding the PEM CA certificate.
+
+    requests only accepts a CA bundle as a file path. The file is written once per certificate and reused by the
+    next clients (rewritten if it was removed); it is removed when the process exits.
     """
     if PEM_CERTIFICATE_HEADER not in ca_certificate:
         raise ValueError(f"The CA certificate must be PEM-encoded and start with '{PEM_CERTIFICATE_HEADER}'")
 
-    fd, path = tempfile.mkstemp(prefix="opencti-ca-", suffix=".pem")
-    with os.fdopen(fd, "w") as bundle:
-        bundle.write(ca_certificate.strip() + "\n")
-    atexit.register(_remove_file, path)
-    return path
+    content = ca_certificate.strip() + "\n"
+    with _ca_bundles_lock:
+        path = _ca_bundles.get(content)
+        if path is not None and os.path.exists(path):
+            return path
+
+        fd, path = tempfile.mkstemp(prefix="opencti-ca-", suffix=".pem")
+        with os.fdopen(fd, "w") as bundle:
+            bundle.write(content)
+        atexit.register(_remove_file, path)
+        _ca_bundles[content] = path
+        return path
 
 
 def _remove_file(path: str) -> None:
@@ -77,6 +99,16 @@ def _remove_file(path: str) -> None:
         os.remove(path)
     except FileNotFoundError:
         pass
+
+
+def check_base_url(base_url: str) -> None:
+    """Reject a base URL that would send the API token in cleartext (or that is not a URL at all)."""
+    parts = urlsplit(base_url.strip())
+    if parts.scheme.lower() not in ALLOWED_SCHEMES or not parts.netloc:
+        raise ValueError(
+            f"The base URL must be an HTTPS URL, e.g. https://opencti.example.com (got {base_url!r}). "
+            "Plain HTTP is refused because it would expose the API token on the network"
+        )
 
 
 def resolve_ssl_verify(configuration: OpenCTIModuleConfiguration, log: LogFunction | None = None) -> bool | str:
@@ -97,7 +129,9 @@ def build_client(configuration: OpenCTIModuleConfiguration, log: LogFunction | N
     """The only place an OpenCTIApiClient is built.
 
     The init health check is skipped: it swallows the real error and costs one extra request.
+    Raises ValueError for a non-HTTPS base URL, before anything is written or sent.
     """
+    check_base_url(configuration.base_url)
     client = OpenCTIApiClient(
         url=configuration.base_url,
         token=configuration.api_token,

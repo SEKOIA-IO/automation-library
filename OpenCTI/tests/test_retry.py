@@ -19,6 +19,7 @@ MARKINGS = {
         }
     }
 }
+ALLOWED = {"data": {"me": {"allowed_marking": [{"id": "m1"}]}}}
 
 
 @pytest.fixture(autouse=True)
@@ -27,21 +28,28 @@ def fast_backoff():
         yield
 
 
+@pytest.fixture(autouse=True)
+def allow_plain_http():
+    """The local test servers speak plain HTTP, refused by the module outside the tests."""
+    with patch("opencti_modules.client.ALLOWED_SCHEMES", frozenset({"https", "http"})):
+        yield
+
+
 @pytest.fixture
 def flaky_server() -> Iterator[tuple[str, list[int]]]:
-    """Answers 503 twice, then the markings."""
+    """Answers 503 twice, then the allowed markings and the markings."""
     hits: list[int] = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers["Content-Length"]))
+            query = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["query"]
             hits.append(1)
             if len(hits) < 3:
                 self.send_response(503)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            body = json.dumps(MARKINGS).encode()
+            body = json.dumps(ALLOWED if "allowed_marking" in query else MARKINGS).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -89,7 +97,7 @@ def test_503_is_retried(make_action, flaky_server):
 
     action.error.assert_not_called()
     assert [m["definition"] for m in result["items"]] == ["TLP:CLEAR"]
-    assert len(hits) == 3
+    assert len(hits) == 4  # allowed markings query: 2 x 503 then 200, then the listing
 
 
 def test_read_timeout_is_not_retried(make_action, silent_server):
