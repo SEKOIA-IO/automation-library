@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [1.2.0] - 2026-12-04
+
+### Added
+
+- Add support for Fission execution engine.
+
+### Changed
+
+- Migrate module packaging from Poetry to uv (with ruff and mypy).
+- Upgrade to Python 3.14.
+- Declare the dependencies imported directly by the module.
+- Use absolute imports in the module package.
+- Upgrade sekoia-automation-sdk to 1.29.0.
+
+### Fixed
+
+- Use Pydantic v2 models, as required by sekoia-automation-sdk 1.29.0.
+- Update typing to make Mypy happy.
+
 ## [1.1.1] - 2026-01-22
 
 ### Changed

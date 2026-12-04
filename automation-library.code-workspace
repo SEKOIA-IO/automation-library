@@ -151,6 +151,10 @@
     {
 			"name": "Office365",
 			"path": "Office365"
+		},
+		{
+			"name": "NewRelic",
+			"path": "NewRelic"
 		}
 	],
 	"settings": {
