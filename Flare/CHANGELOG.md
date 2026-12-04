@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-04 - 0.7.3
+
+### Security
+
+- Replace the passwords of credentials, the values of cookies and the passwords of leaked credentials with `REDACTED` before forwarding the events: they were kept in the events' raw message
+
+### Fixed
+
+- Forward the tenant identifiers that matched each event (`identifiers`), which the parser maps to `flare.events.identifiers.*`: they were dropped
+
 ## 2026-11-25 - 0.7.2
 
 ### Changed
