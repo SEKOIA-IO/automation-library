@@ -57,5 +57,10 @@
   "version": "1.31.0",
   "categories": [
     "Network"
-  ]
+  ],
+  "fission": {
+    "python-version": [
+      "3.14"
+    ]
+  }
 }
