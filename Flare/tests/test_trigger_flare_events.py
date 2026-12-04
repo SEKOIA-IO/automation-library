@@ -315,6 +315,65 @@ def _push_one(data_storage, data: dict, event_type: str = "blog_post") -> str:
     return trigger.push_events_to_intakes.call_args.kwargs["events"][0]
 
 
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_stealer_log_secrets(mock_sleep, data_storage):
+    data = {
+        "credentials": [
+            {
+                "url": "https://login.example.com",
+                "username": "jdoe@example.com",
+                "password": "raf*********",
+                "application": "Chrome",
+            },
+            {"url": "https://other.example.com", "username": "jdoe", "password": ""},
+            "not-an-object",
+        ],
+        "cookies": [{"host_key": ".example.com", "name": "session", "value": "s3cr3t-cookie"}],
+    }
+    serialized = _push_one(data_storage, data, event_type="stealer_log")
+    pushed = json.loads(serialized)["data"]
+    assert pushed["credentials"] == [
+        {
+            "url": "https://login.example.com",
+            "username": "jdoe@example.com",
+            "password": "REDACTED",
+            "application": "Chrome",
+        },
+        {"url": "https://other.example.com", "username": "jdoe", "password": ""},
+        "not-an-object",
+    ]
+    assert pushed["cookies"] == [{"host_key": ".example.com", "name": "session", "value": "REDACTED"}]
+    assert "raf*" not in serialized and "s3cr3t-cookie" not in serialized
+
+
+@pytest.mark.parametrize("data", [{"identity_name": "jdoe@example.com", "password": "hunter2"}, None])
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_leaked_credential_passwords(mock_sleep, data_storage, data):
+    trigger = _build_trigger(data_storage)
+    event = _event("evt-1", event_type="leaked_credential")
+    event["activity"]["header"]["password"] = "hunter2"
+    event["activity"]["data"] = data
+    _run_next_batch(trigger, _fake_client([([event], "cursor-1")]))
+    serialized = trigger.push_events_to_intakes.call_args.kwargs["events"][0]
+    pushed = json.loads(serialized)
+    assert pushed["header"]["password"] == "REDACTED"
+    assert pushed["data"] == (None if data is None else {"identity_name": "jdoe@example.com", "password": "REDACTED"})
+    assert "hunter2" not in serialized
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_before_cutting(mock_sleep, data_storage):
+    credentials = [{"url": "https://example.com", "username": "u", "password": "secret-1"}]
+    serialized = _push_one(
+        data_storage, {"files": ["f" * 300_000], "credentials": credentials}, event_type="stealer_log"
+    )
+    pushed = json.loads(serialized)["data"]
+    assert len(serialized.encode("utf-8")) <= EVENT_BYTES_MAX_SIZE
+    assert pushed["truncated_fields"] == ["files"]
+    assert pushed["credentials"] == [{"url": "https://example.com", "username": "u", "password": "REDACTED"}]
+    assert "secret-1" not in serialized
+
+
 @pytest.mark.parametrize("content", ["x" * 300_000, "\n" * 200_000, "é" * 300_000])
 @patch("flareio_modules.trigger_flare_events.time.sleep")
 def test_next_batch_cuts_oversized_content(mock_sleep, data_storage, content):

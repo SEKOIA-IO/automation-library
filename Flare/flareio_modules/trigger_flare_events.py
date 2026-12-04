@@ -26,6 +26,8 @@ from flareio_modules.metrics import (
 
 # Added to `data`: the fields that were cut to fit the intake size limit, e.g. ["extracted_content", "files"]
 TRUNCATED_FIELDS = "truncated_fields"
+# Replaces passwords and cookie values, as the raw message is kept once ingested; `password_present` stays true
+REDACTED = "REDACTED"
 # `features` lists the parser reads in full; of the other lists, it only reads the first item
 FULLY_PARSED_FEATURES = frozenset({"emails", "usernames"})
 
@@ -144,6 +146,23 @@ class FlareEventsConnector(Connector):
             details_executor.shutdown(wait=False, cancel_futures=True)
 
     @staticmethod
+    def _redact_secrets(activity: dict[str, Any]) -> None:
+        def redact(container: Any, key: str) -> None:
+            if isinstance(container, dict) and container.get(key):
+                container[key] = REDACTED
+
+        def redact_items(container: Any, list_key: str, key: str) -> None:
+            items = container.get(list_key) if isinstance(container, dict) else None
+            for item in items if isinstance(items, list) else []:
+                redact(item, key)
+
+        data = activity.get("data")
+        redact(activity.get("header"), "password")
+        redact(data, "password")
+        redact_items(data, "credentials", "password")
+        redact_items(data, "cookies", "value")
+
+    @staticmethod
     def _serialize(event: dict[str, Any]) -> SerializedEvent:
         activity = event.get("activity", event)
         data = activity.get("data")
@@ -152,6 +171,7 @@ class FlareEventsConnector(Connector):
             # context, which pushes them above the intake's 250kB limit. They are not parsed.
             data.pop("olders", None)
             data.pop("newers", None)
+        FlareEventsConnector._redact_secrets(activity)
         serialized = orjson.dumps(activity)
         # Measured in UTF-8 bytes: at least the number of characters the SDK counts, and what the intake receives
         truncated_fields: list[str] = []
