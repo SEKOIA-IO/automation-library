@@ -145,12 +145,20 @@
 			"path": "UrlScan"
 		},
 		{
+			"name": "Sophos",
+			"path": "Sophos"
+    },
+    {
 			"name": "Office365",
 			"path": "Office365"
 		},
 		{
 			"name": "WithSecure",
 			"path": "WithSecure"
+    },
+    {
+			"name": "Fortigate",
+			"path": "Fortigate"
 		}
 	],
 	"settings": {
