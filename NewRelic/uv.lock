@@ -275,9 +275,12 @@ name = "automation-module-new-relic"
 version = "1.1.1"
 source = { virtual = "." }
 dependencies = [
+    { name = "orjson" },
+    { name = "pydantic" },
     { name = "requests" },
     { name = "requests-ratelimiter" },
     { name = "sekoia-automation-sdk" },
+    { name = "urllib3" },
 ]
 
 [package.dev-dependencies]
@@ -286,16 +289,18 @@ dev = [
     { name = "pip" },
     { name = "pytest" },
     { name = "pytest-cov" },
-    { name = "requests" },
     { name = "requests-mock" },
     { name = "ruff" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "orjson", specifier = ">=3.13.0,<4.0.0" },
+    { name = "pydantic", specifier = ">=2.14.4,<3.0.0" },
     { name = "requests", specifier = ">=2.33.0,<3" },
     { name = "requests-ratelimiter", specifier = ">=0.7.0,<0.8" },
     { name = "sekoia-automation-sdk", specifier = ">=1.29.0,<2" },
+    { name = "urllib3", specifier = ">=2.8.0,<3.0.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -304,7 +309,6 @@ dev = [
     { name = "pip" },
     { name = "pytest" },
     { name = "pytest-cov" },
-    { name = "requests" },
     { name = "requests-mock" },
     { name = "ruff", specifier = ">=0.14" },
 ]

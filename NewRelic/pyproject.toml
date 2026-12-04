@@ -8,6 +8,9 @@ dependencies = [
 	"sekoia-automation-sdk>=1.29.0,<2",
 	"requests>=2.33.0,<3",
 	"requests-ratelimiter>=0.7.0,<0.8",
+	"orjson>=3.13.0,<4",
+	"pydantic>=2.14.4,<3",
+	"urllib3>=2.8.0,<3",
 ]
 
 [dependency-groups]
@@ -16,7 +19,6 @@ dev = [
 	"pip",
 	"pytest",
 	"pytest-cov",
-	"requests",
 	"requests-mock",
 	"ruff>=0.14",
 ]
