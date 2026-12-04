@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from management.mgmtsdk_v2.entities.activity import Activity
@@ -16,7 +16,7 @@ from sentinelone_module.logs.helpers import get_latest_event_timestamp
                 Activity(createdAt="2024-07-25T02:30:11Z"),
                 Activity(createdAt="2024-07-22T14:56:11Z"),
             ],
-            datetime(2024, 7, 25, 2, 30, 11, tzinfo=timezone.utc),
+            datetime(2024, 7, 25, 2, 30, 11, tzinfo=UTC),
         ),
         (
             [
@@ -24,7 +24,7 @@ from sentinelone_module.logs.helpers import get_latest_event_timestamp
                 Threat(threatInfo=dict(createdAt="2024-07-25T02:30:11Z")),
                 Threat(threatInfo=dict(createdAt="2024-07-22T14:56:11Z")),
             ],
-            datetime(2024, 7, 25, 2, 30, 11, tzinfo=timezone.utc),
+            datetime(2024, 7, 25, 2, 30, 11, tzinfo=UTC),
         ),
         (
             [
@@ -32,7 +32,7 @@ from sentinelone_module.logs.helpers import get_latest_event_timestamp
                 dict(createdAt="2024-07-25T02:30:11Z"),
                 dict(createdAt="2024-07-22T14:56:11Z"),
             ],
-            datetime(2024, 7, 25, 2, 30, 11, tzinfo=timezone.utc),
+            datetime(2024, 7, 25, 2, 30, 11, tzinfo=UTC),
         ),
         (
             # SentinelOne v2.1 threats nest createdAt under threatInfo
@@ -41,7 +41,7 @@ from sentinelone_module.logs.helpers import get_latest_event_timestamp
                 dict(id="2", threatInfo=dict(createdAt="2024-07-25T02:30:11Z")),
                 dict(id="3", threatInfo=dict(createdAt="2024-07-22T14:56:11Z")),
             ],
-            datetime(2024, 7, 25, 2, 30, 11, tzinfo=timezone.utc),
+            datetime(2024, 7, 25, 2, 30, 11, tzinfo=UTC),
         ),
         ([{}, {}, {}], None),
         ([], None),

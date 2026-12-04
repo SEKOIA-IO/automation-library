@@ -2,7 +2,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from aiolimiter import AsyncLimiter
-from gql import gql
 
 from sentinelone_module.singularity.client import ListAlertsResult, SingularityClient
 

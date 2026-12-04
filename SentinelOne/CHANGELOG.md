@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-01 - 1.24.0
+
+### Added
+
+- Add support for Fission execution engine.
+
+### Changed
+
+- Migrate module packaging from Poetry to uv (with ruff and mypy).
+- Upgrade to Python 3.14.
+- Remove unused dependencies.
+- Declare the dependencies imported directly by the module.
+- Upgrade protobuf to 6.x, as protobuf 4.x does not support Python 3.14.
+- Upgrade sekoia-automation-sdk to 1.29.0.
+
+### Fixed
+
+- Fix the code style issues reported by ruff.
+- Update typing to make Mypy happy.
+- Use Pydantic v2 models for the module configuration, the action arguments and results, as required by sekoia-automation-sdk 1.29.0.
+- Implement `reset_checkpoint` and `get_mapped_fields` in the device asset connector, as required by sekoia-automation-sdk 1.29.0.
+
 ## 2026-09-30 - 1.23.4
 
 ### Fixed

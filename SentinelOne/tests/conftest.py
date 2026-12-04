@@ -1,5 +1,4 @@
 import random
-import uuid
 from pathlib import Path
 from shutil import rmtree
 from tempfile import mkdtemp
@@ -10,8 +9,7 @@ from management.mgmtsdk_v2.entities.activity import Activity
 from management.mgmtsdk_v2_1.entities.threat import Threat
 from sekoia_automation import constants
 
-from sentinelone_module.base import SentinelOneConfiguration, SentinelOneModule
-from sentinelone_module.logs.configuration import SentinelOneLogsConnectorConfiguration
+from sentinelone_module.base import SentinelOneModule
 from sentinelone_module.logs.connector import (
     SentinelOneActivityLogsConsumer,
     SentinelOneLogsConnector,

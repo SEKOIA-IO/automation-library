@@ -170,9 +170,7 @@ def test_run_consumer_fail_get_info(activity_consumer):
     activity_consumer.management_client.system.get_info.side_effect = UnauthorizedException
     with pytest.raises(UnauthorizedException):
         activity_consumer.run()
-    activity_consumer.log.assert_called_once_with(
-        f"Connector is unauthorized to retrieve system info", level="warning"
-    )
+    activity_consumer.log.assert_called_once_with("Connector is unauthorized to retrieve system info", level="warning")
 
 
 def test_start_consumers(connector, activity_consumer, threat_consumer):

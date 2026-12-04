@@ -7,14 +7,13 @@ from sentinelone_module.filters import BaseFilters
 class TestArguments(BaseFilters):
     __test__ = False
 
-    account_ids: list[str] | None
-    group_ids: list[str] | None
-    ids: list[str] | None
-    site_ids: list[str] | None
-    query: str | None
+    account_ids: list[str] | None = None
+    group_ids: list[str] | None = None
+    ids: list[str] | None = None
+    site_ids: list[str] | None = None
+    query: str | None = None
 
-    class Config:
-        query_filter_class = AgentsDangerousActionFilter
+    query_filter_class = AgentsDangerousActionFilter
 
 
 def test_to_filters():

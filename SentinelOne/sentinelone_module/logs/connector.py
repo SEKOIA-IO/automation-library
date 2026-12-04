@@ -32,7 +32,7 @@ class SentinelOneLogsConsumer(Thread):
     Each endpoint of SentinelOne logs API is consumed in its own separate thread.
     """
 
-    def __init__(self, connector: "SentinelOneLogsConnector", consumer_type: str):
+    def __init__(self, connector: SentinelOneLogsConnector, consumer_type: str):
         super().__init__()
 
         self.log = connector.log
@@ -147,7 +147,7 @@ class SentinelOneLogsConsumer(Thread):
             # get the ending time and compute the duration to fetch the events
             batch_end_time = time()
             batch_duration = int(batch_end_time - batch_start_time)
-            logger.debug(f"Fetched and forwarded events", duration=batch_duration, nb_events=len(events_id))
+            logger.debug("Fetched and forwarded events", duration=batch_duration, nb_events=len(events_id))
             FORWARD_EVENTS_DURATION.labels(intake_key=self.configuration.intake_key).observe(batch_duration)
 
             # log the number of forwarded events
@@ -170,7 +170,7 @@ class SentinelOneLogsConsumer(Thread):
         # compute the remaining sleeping time. If greater than 0, sleep
         delta_sleep = self.configuration.frequency - batch_duration
         if delta_sleep > 0:
-            logger.debug(f"Next batch in the future. Pause the connector", pause=delta_sleep)
+            logger.debug("Next batch in the future. Pause the connector", pause=delta_sleep)
             sleep(delta_sleep)
 
     def run(self):
@@ -182,7 +182,7 @@ class SentinelOneLogsConsumer(Thread):
         try:
             self.management_client.system.get_info()
         except UnauthorizedException as unauthorized_exception:
-            self.log(f"Connector is unauthorized to retrieve system info", level="warning")
+            self.log("Connector is unauthorized to retrieve system info", level="warning")
             raise unauthorized_exception
 
         while self.running:
@@ -192,7 +192,7 @@ class SentinelOneLogsConsumer(Thread):
 
 
 class SentinelOneActivityLogsConsumer(SentinelOneLogsConsumer):
-    def __init__(self, connector: "SentinelOneLogsConnector"):
+    def __init__(self, connector: SentinelOneLogsConnector):
         super().__init__(connector, "activity")
         self.batch_size = min(
             max(self.connector.configuration.activities_batch_size, 100),  # Minimum batch size
@@ -263,10 +263,11 @@ class SentinelOneActivityLogsConsumer(SentinelOneLogsConsumer):
 
 
 class SentinelOneThreatLogsConsumer(SentinelOneLogsConsumer):
-    def __init__(self, connector: "SentinelOneLogsConnector"):
+    def __init__(self, connector: SentinelOneLogsConnector):
         super().__init__(connector, "threat")
         self.batch_size = min(
-            max(self.connector.configuration.threats_batch_size, 1), 1000  # Minimum batch size  # Maximum batch size
+            max(self.connector.configuration.threats_batch_size, 1),
+            1000,  # Minimum batch size  # Maximum batch size
         )  # Number of threats to fetch per request
 
     def pull_events(self, last_timestamp: datetime | None):
