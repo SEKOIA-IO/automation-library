@@ -1,6 +1,6 @@
 [project]
 name = "automation-module-fortigate"
-version = "1.31.0"
+version = "1.32.0"
 description = ""
 authors = []
 requires-python = ">=3.14,<4"
