@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade to Python 3.14.
 - Declare the dependencies imported directly by the module.
 
+### Fixed
+
+- Use Pydantic v2 models, as required by sekoia-automation-sdk 1.29.0.
+
 ## [1.1.1] - 2026-01-22
 
 ### Changed

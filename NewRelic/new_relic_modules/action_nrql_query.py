@@ -5,7 +5,7 @@ from typing import Any
 
 import orjson
 import requests
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel
 from sekoia_automation.action import Action
 
 from . import NewRelicModule
