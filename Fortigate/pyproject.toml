@@ -5,6 +5,7 @@ description = ""
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
+	"requests>=2.34.2,<3",
 	"sekoia-automation-sdk>=1.29.0,<2",
 ]
 
@@ -14,7 +15,6 @@ dev = [
 	"pip",
 	"pytest",
 	"pytest-cov",
-	"requests",
 	"requests-mock",
 	"ruff>=0.14",
 ]
