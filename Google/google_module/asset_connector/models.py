@@ -1,7 +1,8 @@
 """
-Pydantic models of the Admin SDK Directory API responses.
+Pydantic models of the Admin SDK Directory API and Cloud Identity API responses.
 
 Docs: https://developers.google.com/workspace/admin/directory/reference/rest
+      https://cloud.google.com/identity/docs/reference/rest
 """
 
 from pydantic import BaseModel, ConfigDict
@@ -64,3 +65,31 @@ class DirectoryMember(DirectoryModel):
 
     id: str | None = None
     type: str | None = None
+
+
+class CloudIdentityDevice(DirectoryModel):
+    """Device resource of `devices.list`."""
+
+    name: str
+    lastSyncTime: str
+    createTime: str | None = None
+    hostname: str | None = None
+    serialNumber: str | None = None
+    deviceType: str | None = None
+    osVersion: str | None = None
+    manufacturer: str | None = None
+    model: str | None = None
+    imei: str | None = None
+    meid: str | None = None
+    wifiMacAddresses: list[str] | None = None
+    ownerType: str | None = None
+    managementState: str | None = None
+    encryptionState: str | None = None
+
+
+class CloudIdentityDeviceUser(DirectoryModel):
+    """DeviceUser resource of `devices.deviceUsers.list`, named `devices/{device}/deviceUsers/{device_user}`."""
+
+    name: str
+    userEmail: str | None = None
+    managementState: str | None = None

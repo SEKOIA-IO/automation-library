@@ -6,13 +6,11 @@ import pytest
 from google.auth.exceptions import RefreshError
 from googleapiclient.errors import HttpError
 from sekoia_automation.asset_connector.models.ocsf.group import Group
-from sekoia_automation.module import Module
 
 from google_module.asset_connector.mappers import UserMapper
 from google_module.asset_connector.models import DirectoryUser
 from google_module.asset_connector.user_assets import (
     GROUP_SCOPE,
-    KNOWN_USERS_KEY,
     USER_SCOPE,
     GoogleWorkspaceUserAssetConnector,
     unique_groups,
@@ -56,19 +54,8 @@ def map_user(user, groups):
 
 
 @pytest.fixture
-def connector(tmp_path, credentials):
-    module = Module()
-    module.configuration = {"credentials": credentials}
-    connector = GoogleWorkspaceUserAssetConnector(module=module, data_path=tmp_path)
-    connector.configuration = {
-        "sekoia_base_url": "https://api.sekoia.io",
-        "sekoia_api_key": "api-key",
-        "admin_mail": "admin@example.com",
-        "frequency": 86400,
-        "batch_size": 1,
-    }
-    connector.log = Mock()
-    connector.log_exception = Mock()
+def connector(build_asset_connector):
+    connector = build_asset_connector(GoogleWorkspaceUserAssetConnector)
     connector.directory = connector.groups_directory = MagicMock()
     return connector
 
@@ -96,8 +83,8 @@ def http_error(status, reason=""):
 def test_directory_impersonates_admin(connector, credentials, attribute, scope):
     delattr(connector, attribute)
     with (
-        patch("google_module.asset_connector.user_assets.service_account.Credentials") as credentials_class,
-        patch("google_module.asset_connector.user_assets.build") as build,
+        patch("google_module.asset_connector.base.service_account.Credentials") as credentials_class,
+        patch("google_module.asset_connector.base.build") as build,
     ):
         assert getattr(connector, attribute) is build.return_value
 
@@ -232,19 +219,19 @@ def test_group_membership_change_is_detected(connector):
 
 def test_update_checkpoint_drops_deleted_users_only_after_full_listing(connector):
     with connector.context as cache:
-        cache[KNOWN_USERS_KEY] = {"deleted-user": "fingerprint"}
+        cache["known_users"] = {"deleted-user": "fingerprint"}
     serve(connector, [{"users": [ADMIN_USER], "nextPageToken": "page-2"}, {"users": [SUSPENDED_USER]}])
 
     assets = connector.get_assets()
     next(assets)
     connector.update_checkpoint()
     with connector.context as cache:
-        assert set(cache[KNOWN_USERS_KEY]) == {"deleted-user", ADMIN_USER["id"]}
+        assert set(cache["known_users"]) == {"deleted-user", ADMIN_USER["id"]}
 
     list(assets)
     connector.update_checkpoint()
     with connector.context as cache:
-        assert set(cache[KNOWN_USERS_KEY]) == {ADMIN_USER["id"], SUSPENDED_USER["id"]}
+        assert set(cache["known_users"]) == {ADMIN_USER["id"], SUSPENDED_USER["id"]}
 
 
 def test_unchanged_cycle_drops_deleted_users(connector):
@@ -252,24 +239,24 @@ def test_unchanged_cycle_drops_deleted_users(connector):
     list(connector.get_assets())
     connector.update_checkpoint()
     with connector.context as cache:
-        cache[KNOWN_USERS_KEY] = {**cache[KNOWN_USERS_KEY], "deleted-user": "fingerprint"}
+        cache["known_users"] = {**cache["known_users"], "deleted-user": "fingerprint"}
 
     serve(connector, [{"users": [ADMIN_USER]}])
     assert list(connector.get_assets()) == []
 
     with connector.context as cache:
-        assert set(cache[KNOWN_USERS_KEY]) == {ADMIN_USER["id"]}
+        assert set(cache["known_users"]) == {ADMIN_USER["id"]}
 
 
 def test_unpushed_changes_keep_the_cache(connector):
     with connector.context as cache:
-        cache[KNOWN_USERS_KEY] = {"deleted-user": "fingerprint"}
+        cache["known_users"] = {"deleted-user": "fingerprint"}
     serve(connector, [{"users": [ADMIN_USER]}])
 
     assert len(list(connector.get_assets())) == 1
 
     with connector.context as cache:
-        assert cache[KNOWN_USERS_KEY] == {"deleted-user": "fingerprint"}
+        assert cache["known_users"] == {"deleted-user": "fingerprint"}
 
 
 def test_reset_checkpoint(connector):
@@ -283,7 +270,7 @@ def test_reset_checkpoint(connector):
     assert connector._fingerprints == {}
     assert connector._listing_complete is False and connector._pending is False
     with connector.context as cache:
-        assert KNOWN_USERS_KEY not in cache
+        assert "known_users" not in cache
     serve(connector, [{"users": [ADMIN_USER]}])
     assert len(list(connector.get_assets())) == 1
 
@@ -317,7 +304,7 @@ def test_get_assets_skips_invalid_user(connector):
 
 def test_get_assets_api_error_keeps_known_users(connector):
     with connector.context as cache:
-        cache[KNOWN_USERS_KEY] = {"known-user": "fingerprint"}
+        cache["known_users"] = {"known-user": "fingerprint"}
     serve(
         connector,
         [
@@ -330,7 +317,7 @@ def test_get_assets_api_error_keeps_known_users(connector):
     connector.log_exception.assert_called_once()
     connector.update_checkpoint()
     with connector.context as cache:
-        assert set(cache[KNOWN_USERS_KEY]) == {"known-user", ADMIN_USER["id"]}
+        assert set(cache["known_users"]) == {"known-user", ADMIN_USER["id"]}
 
 
 def test_fetch_cycle_pushes_changes_once(connector):
@@ -499,7 +486,7 @@ def test_users_access_denied_logs_delegation_hint(connector):
 
 def test_stop_during_listing_merges_the_cache(connector):
     with connector.context as cache:
-        cache[KNOWN_USERS_KEY] = {"known-user": "fingerprint"}
+        cache["known_users"] = {"known-user": "fingerprint"}
     serve(connector, [{"users": [ADMIN_USER], "nextPageToken": "page-2"}, {"users": [SUSPENDED_USER]}])
 
     assets = connector.get_assets()
@@ -509,7 +496,7 @@ def test_stop_during_listing_merges_the_cache(connector):
     connector.update_checkpoint()
 
     with connector.context as cache:
-        assert set(cache[KNOWN_USERS_KEY]) == {"known-user", ADMIN_USER["id"]}
+        assert set(cache["known_users"]) == {"known-user", ADMIN_USER["id"]}
 
 
 def test_users_of_a_failed_push_are_retried_next_cycle(connector):
@@ -527,7 +514,7 @@ def test_users_of_a_failed_push_are_retried_next_cycle(connector):
     pushed = [call.kwargs["json"]["items"][0]["user"]["uid"] for call in connector._http_session.post.call_args_list]
     assert pushed == [ADMIN_USER["id"], SUSPENDED_USER["id"], ADMIN_USER["id"]]
     with connector.context as cache:
-        assert set(cache[KNOWN_USERS_KEY]) == {ADMIN_USER["id"], SUSPENDED_USER["id"]}
+        assert set(cache["known_users"]) == {ADMIN_USER["id"], SUSPENDED_USER["id"]}
 
 
 def test_get_mapped_fields_declares_the_mapping(connector):
