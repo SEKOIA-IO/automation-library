@@ -380,16 +380,33 @@ def test_next_batch_redacts_leaked_credential_passwords(mock_sleep, data_storage
 
 
 @patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_nested_passwords(mock_sleep, data_storage):
+    trigger = _build_trigger(data_storage)
+    event = _event("evt-1", event_type="leaked_credential")
+    event["activity"]["header"]["duplicates"] = [{"uid": "dup-1", "password": "dup-secret-1"}]
+    event["activity"]["duplicates"] = [{"header": {"password": "dup-secret-2"}, "data": {"password": ""}}]
+    event["activity"]["data"] = {"access_types": [{"value": "IdP"}], "password": "hunter2"}
+    _run_next_batch(trigger, _fake_client([([event], "cursor-1")]))
+    serialized = trigger.push_events_to_intakes.call_args.kwargs["events"][0]
+    pushed = json.loads(serialized)
+    assert pushed["header"]["duplicates"] == [{"uid": "dup-1", "password": "REDACTED"}]
+    assert pushed["duplicates"] == [{"header": {"password": "REDACTED"}, "data": {"password": ""}}]
+    assert pushed["data"] == {"access_types": [{"value": "IdP"}], "password": "REDACTED"}
+    for secret in ("dup-secret-1", "dup-secret-2", "hunter2"):
+        assert secret not in serialized
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
 def test_next_batch_redacts_before_cutting(mock_sleep, data_storage):
-    credentials = [{"url": "https://example.com", "username": "u", "password": "secret-1"}]
+    # "x" grows by 7 bytes once redacted: the size must be measured after the redaction
+    credentials = [{"url": "https://example.com", "username": "u", "password": "x"}]
     serialized = _push_one(
-        data_storage, {"files": ["f" * 300_000], "credentials": credentials}, event_type="stealer_log"
+        data_storage, {"content": "c" * 300_000, "credentials": credentials}, event_type="stealer_log"
     )
     pushed = json.loads(serialized)["data"]
     assert len(serialized.encode("utf-8")) <= EVENT_BYTES_MAX_SIZE
-    assert pushed["truncated_fields"] == ["files"]
+    assert pushed["truncated_fields"] == ["content"]
     assert pushed["credentials"] == [{"url": "https://example.com", "username": "u", "password": "REDACTED"}]
-    assert "secret-1" not in serialized
 
 
 @pytest.mark.parametrize("content", ["x" * 300_000, "\n" * 200_000, "é" * 300_000])

@@ -151,20 +151,23 @@ class FlareEventsConnector(Connector):
 
     @staticmethod
     def _redact_secrets(activity: dict[str, Any]) -> None:
-        def redact(container: Any, key: str) -> None:
-            if isinstance(container, dict) and container.get(key):
-                container[key] = REDACTED
+        def redact_passwords(node: Any) -> None:
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key == "password" and value:
+                        node[key] = REDACTED
+                    else:
+                        redact_passwords(value)
+            elif isinstance(node, list):
+                for item in node:
+                    redact_passwords(item)
 
-        def redact_items(container: Any, list_key: str, key: str) -> None:
-            items = container.get(list_key) if isinstance(container, dict) else None
-            for item in items if isinstance(items, list) else []:
-                redact(item, key)
-
+        redact_passwords(activity)
         data = activity.get("data")
-        redact(activity.get("header"), "password")
-        redact(data, "password")
-        redact_items(data, "credentials", "password")
-        redact_items(data, "cookies", "value")
+        cookies = data.get("cookies") if isinstance(data, dict) else None
+        for cookie in cookies if isinstance(cookies, list) else []:
+            if isinstance(cookie, dict) and cookie.get("value"):
+                cookie["value"] = REDACTED
 
     @staticmethod
     def _serialize(event: dict[str, Any]) -> SerializedEvent:
