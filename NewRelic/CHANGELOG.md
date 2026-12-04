@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Use Pydantic v2 models, as required by sekoia-automation-sdk 1.29.0.
+- Update typing to make Mypy happy.
 
 ## [1.1.1] - 2026-01-22
 

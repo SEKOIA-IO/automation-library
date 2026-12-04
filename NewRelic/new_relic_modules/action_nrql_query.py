@@ -52,7 +52,7 @@ class NRQLQueryAction(Action):
     def run(self, arguments: NRQLQueryActionArguments) -> Any:
         url = urljoin(self.module.configuration.base_url, "graphql")
 
-        payload = {
+        payload: dict[str, Any] = {
             "query": "query ExecuteQuery($account_ids: [Int!], $query: Nrql!) {"
             "actor { nrql( accounts: $account_ids query: $query) { results } } "
             "}",
