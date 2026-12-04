@@ -8,8 +8,8 @@ import requests
 from pydantic import BaseModel
 from sekoia_automation.action import Action
 
-from . import NewRelicModule
-from .client import ApiClient
+from new_relic_modules import NewRelicModule
+from new_relic_modules.client import ApiClient
 
 
 class NRQLQueryActionArguments(BaseModel):
