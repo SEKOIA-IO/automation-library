@@ -3,6 +3,7 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import orjson
@@ -48,10 +49,11 @@ def _response(status_code, body=None):
     return response
 
 
-def _fake_client(pages):
+def _fake_client(pages, identifiers: dict[str, list[dict[str, Any]]] | None = None):
     """Build a Flare client whose feed returns `pages`, a list of `(events, next_cursor)`.
 
-    An event set to `None` has its details answered with a 404.
+    An event set to `None` has its details answered with a 404. `identifiers` maps feed uids (such as
+    `"uid-0-0"`) to the identifiers the feed reports for that item.
     """
     details = {}
     scroll_pages = []
@@ -59,7 +61,10 @@ def _fake_client(pages):
         items = []
         for event_index, event in enumerate(events):
             uid = f"uid-{page_index}-{event_index}"
-            items.append({"metadata": {"uid": uid, "matched_at": f"2026-11-16T14:38:{event_index:02d}Z"}})
+            item = {"metadata": {"uid": uid, "matched_at": f"2026-11-16T14:38:{event_index:02d}Z"}}
+            if uid in (identifiers or {}):
+                item["identifiers"] = identifiers[uid]
+            items.append(item)
             details[uid] = _response(404) if event is None else _response(200, event)
         scroll_pages.append(_response(200, {"items": items, "next": next_cursor}))
 
@@ -125,6 +130,19 @@ def test_next_batch_adds_match_date(mock_sleep, data_storage):
     }
     assert pushed[1]["metadata"] == {"matched_at": "2026-11-16T14:38:01Z"}
     assert pushed[2]["metadata"] == {"matched_at": "2026-11-16T14:38:02Z"}
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_adds_matched_identifiers(mock_sleep, data_storage):
+    trigger = _build_trigger(data_storage)
+    matched = [{"id": 101, "name": "Example identifier"}]
+    pages = [([_event("evt-1"), _event("evt-2"), _event("evt-3")], "cursor-1")]
+    fake_client = _fake_client(pages, identifiers={"uid-0-0": matched, "uid-0-1": []})
+    _run_next_batch(trigger, fake_client)
+    pushed = [json.loads(e) for e in trigger.push_events_to_intakes.call_args.kwargs["events"]]
+    assert pushed[0]["identifiers"] == matched
+    assert "identifiers" not in pushed[1]
+    assert "identifiers" not in pushed[2]
 
 
 @patch("flareio_modules.trigger_flare_events.time.sleep")
