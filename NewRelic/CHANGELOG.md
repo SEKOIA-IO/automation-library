@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade to Python 3.14.
 - Declare the dependencies imported directly by the module.
 
+### Fixed
+
+- Update typing to make Mypy happy.
+
 ## [1.1.2] - 2026-12-14
 
 ### Changed
