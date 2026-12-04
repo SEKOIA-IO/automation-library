@@ -151,6 +151,10 @@
     {
 			"name": "Office365",
 			"path": "Office365"
+		},
+		{
+			"name": "DarkEye",
+			"path": "DarkEye"
 		}
 	],
 	"settings": {

@@ -1,0 +1,30 @@
+{
+  "configuration": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "DarkEye",
+    "type": "object",
+    "properties": {
+      "hibr_api_key": {
+        "type": "string",
+        "description": "HaveIBeenRansom API key. Leave it empty to skip HaveIBeenRansom."
+      },
+      "breach_house_api_key": {
+        "type": "string",
+        "description": "Breach House API key. Leave it empty to skip Breach House."
+      }
+    },
+    "required": [],
+    "secrets": [
+      "hibr_api_key",
+      "breach_house_api_key"
+    ]
+  },
+  "description": "DarkEye (darkeye.io) exposure lookups. Search a domain or an email address in HaveIBeenRansom (ransomware leaks, data breaches and leaks) and Breach House (ransomware victims, breaches, leads and stealer logs). Each product has its own optional API key; set at least one.",
+  "name": "DarkEye",
+  "uuid": "cdb5e3b8-913a-4d27-90b0-2fd403a9e512",
+  "slug": "darkeye",
+  "version": "1.0.0",
+  "categories": [
+    "Threat Intelligence"
+  ]
+}
