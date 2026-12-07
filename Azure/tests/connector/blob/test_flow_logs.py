@@ -336,25 +336,62 @@ async def test_flow_logs_blob_missed_by_a_previous_listing_is_read_entirely(
     connector: AzureFlowLogsConnector, storage
 ):
     """
-    Once the context holds reading states, a blob without state was never read, even if it was created before the
-    checkpoint (e.g. added to a page of the listing already read, while a later page held a more recent blob): all
-    its records are forwarded.
+    A blob without reading state, modified after the records cutoff, was never read, even if the checkpoint moved
+    past its creation or its last modification (e.g. modified on a page of the listing already read, while a later
+    page held a more recent blob): all its records are forwarded.
     """
-    checkpoint = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=10)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     with connector.context as cache:
-        cache["last_event_date"] = checkpoint.isoformat()
+        cache["last_event_date"] = (now - timedelta(minutes=5)).isoformat()
+        cache["records_cutoff"] = (now - timedelta(minutes=40)).isoformat()
         cache["blobs"] = {}
 
     storage.write(
         BLOB,
-        document(
-            flow_record(0, checkpoint - timedelta(minutes=2)), flow_record(1, checkpoint + timedelta(seconds=30))
-        ),
-        created_at=checkpoint - timedelta(minutes=3),
-        modified_at=checkpoint + timedelta(minutes=1),
+        document(flow_record(0, now - timedelta(minutes=32)), flow_record(1, now - timedelta(minutes=12))),
+        created_at=now - timedelta(minutes=33),
+        modified_at=now - timedelta(minutes=10),
+    )
+    # Read entirely by a previous version of the connector
+    storage.write(
+        "old/PT1H.json",
+        document(flow_record(2, now - timedelta(minutes=50))),
+        created_at=now - timedelta(minutes=55),
+        modified_at=now - timedelta(minutes=45),
     )
 
     assert flow_tuples(await collect(connector)) == ["0-0", "1-0"]
+
+    # Not downloaded again until modified
+    storage.downloads.clear()
+    assert await collect(connector) == []
+    assert storage.downloads == []
+
+
+@pytest.mark.asyncio
+async def test_flow_logs_migration_cutoff_is_kept_after_the_first_cycle(connector: AzureFlowLogsConnector, storage):
+    """
+    A blob of the previous version of the connector first listed after the first cycle (e.g. not modified since
+    the checkpoint, then appended) only forwards its records newer than the checkpoint of the previous version.
+    """
+    checkpoint = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=10)
+    with connector.context as cache:
+        cache["last_event_date"] = checkpoint.isoformat()
+
+    old_records = [
+        flow_record(0, checkpoint - timedelta(minutes=20)),
+        flow_record(1, checkpoint - timedelta(minutes=8)),
+    ]
+    storage.write(
+        "old/PT1H.json",
+        document(*old_records),
+        created_at=checkpoint - timedelta(minutes=25),
+        modified_at=checkpoint - timedelta(minutes=5),
+    )
+    assert await collect(connector) == []
+
+    storage.write("old/PT1H.json", document(*old_records, flow_record(2, checkpoint + timedelta(minutes=1))))
+    assert flow_tuples(await collect(connector)) == ["2-0"]
 
 
 @pytest.mark.asyncio

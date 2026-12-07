@@ -4,7 +4,7 @@ import gzip
 import hashlib
 import zlib
 from abc import ABCMeta, abstractmethod
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, AsyncGenerator
 
 import orjson
@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     _Base = AzureBlobConnector
 else:
     _Base = object
+
+# Blobs never read and modified during this period are listed (the checkpoint is never older)
+LOOKBACK = timedelta(hours=1)
 
 # Errors raised when formatting a record that is not in the expected format (missing key, wrong type, invalid time)
 INVALID_RECORD_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError)
@@ -151,33 +154,58 @@ class JsonRecordsBlobMixin(_Base, metaclass=ABCMeta):
             "last_modified": modified,
         }
 
-    # Whether the context of the connector holds no reading state of blobs: it is a first run, or the context was
-    # saved by a previous version of the connector, that forwarded the records more recent than the checkpoint
-    _context_without_blob_states: bool = False
+    # Key of the context holding the checkpoint at which the connector started saving the reading states of blobs:
+    # the previous versions of the connector forwarded the records of the blobs modified before it
+    RECORDS_CUTOFF_KEY = "records_cutoff"
+
+    _records_cutoff: datetime | None = None
 
     async def get_most_recent_blobs(self, lower_bound: datetime) -> AsyncGenerator[BlobProperties, None]:
-        with self.context as cache:
-            self._context_without_blob_states = "blobs" not in cache
+        """
+        Return the blobs modified during the lookback period.
 
-        async for blob in super().get_most_recent_blobs(lower_bound):
+        A blob modified before the checkpoint may not have been read since (e.g. modified on a page of the listing
+        already read, while a later page held a more recent blob, so that the checkpoint moved past it): its reading
+        state tells whether it is downloaded. A blob without reading state modified before the records cutoff was
+        read entirely by a previous version of the connector (or is older than the first run lookback): it is
+        skipped.
+        """
+        records_cutoff = self.last_event_date
+        with self.context as cache:
+            # First run, or context saved by a previous version of the connector. The cutoff is kept for good: a
+            # blob first listed later (e.g. appended after an interrupted cycle) is not forwarded again
+            if "blobs" not in cache and self.RECORDS_CUTOFF_KEY not in cache:
+                cache[self.RECORDS_CUTOFF_KEY] = records_cutoff.isoformat()
+            cutoff = cache.get(self.RECORDS_CUTOFF_KEY)
+
+        self._records_cutoff = isoparse(cutoff) if cutoff else None
+        lookback = (datetime.now(timezone.utc) - LOOKBACK).replace(microsecond=0)
+
+        async for blob in super().get_most_recent_blobs(min(lower_bound, lookback)):
+            # A blob read since its last modification is not downloaded again (see read_blob), a blob without
+            # reading state modified before the records cutoff is skipped
+            if (
+                blob.name not in self._blob_states
+                and self._records_cutoff is not None
+                and blob.last_modified < self._records_cutoff
+            ):
+                continue
+
             yield blob
 
     def _first_state(self, blob: BlobProperties, created: str | None, modified: str) -> dict[str, Any]:
         """
         Return the reading state of a blob without one.
 
-        When the context holds no reading state of blobs (first run, or context saved by a previous version of the
-        connector), a blob that already existed at the checkpoint was probably forwarded in part: its records older
-        than the checkpoint are skipped, until it is read entirely once. Otherwise, a blob without reading state was
-        never read (e.g. added to a page of the listing already read, while a later page held a more recent blob,
-        so that the checkpoint moved past its creation): all its records are forwarded.
+        A blob that already existed at the records cutoff (first run, or context saved by a previous version of the
+        connector) was probably forwarded in part: its records older than the cutoff are skipped, until it is read
+        entirely once. Otherwise, a blob without reading state was never read: all its records are forwarded.
         """
         state = self._new_state(created, modified)
 
-        if self._context_without_blob_states:
-            checkpoint = self.last_event_date
-            if blob.creation_time is None or blob.creation_time <= checkpoint:
-                state["skip_before"] = checkpoint.isoformat()
+        cutoff = self._records_cutoff
+        if cutoff is not None and (blob.creation_time is None or blob.creation_time <= cutoff):
+            state["skip_before"] = cutoff.isoformat()
 
         return state
 
