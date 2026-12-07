@@ -196,6 +196,7 @@ async def test_blob_that_cannot_be_read_is_skipped(connector, storage):
         HttpResponseError("server busy"),
         aiohttp.ClientPayloadError("response payload is not completed"),
         TimeoutError(),
+        MemoryError(),
     ],
 )
 async def test_transient_error_while_reading_a_blob_fails_the_cycle(connector, storage, error):

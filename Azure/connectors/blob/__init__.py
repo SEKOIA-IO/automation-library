@@ -29,8 +29,9 @@ from connectors.metrics import EVENTS_LAG, FORWARD_EVENTS_DURATION, OUTCOMING_EV
 BLOB_STATE_RETENTION = timedelta(days=7)
 
 # Errors raised while reading a blob that may not happen again: they fail the cycle, retried after a pause,
-# instead of skipping the blob (`BadGzipFile` is an `OSError` but comes from the content of the blob)
-TRANSIENT_ERRORS: tuple[type[Exception], ...] = (AzureError, aiohttp.ClientError, OSError)
+# instead of skipping the blob (`BadGzipFile` is an `OSError` but comes from the content of the blob). A
+# MemoryError is not caused by the content of the blob either: skipping the blob would lose its events
+TRANSIENT_ERRORS: tuple[type[Exception], ...] = (AzureError, aiohttp.ClientError, OSError, MemoryError)
 
 
 class AzureBlobConnectorConfig(DefaultConnectorConfiguration):
