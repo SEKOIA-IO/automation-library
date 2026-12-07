@@ -560,6 +560,36 @@ def test_alert_updated_trigger_filter_by_changed_fields(
         assert event["changed_fields"] == expected_changed_fields
 
 
+@pytest.mark.parametrize(
+    ("notified_assignee", "triggered"),
+    [(ASSIGNEE_UUID, True), (OTHER_USER_UUID, False)],
+    ids=["assigned_to_the_user", "assigned_to_someone_else"],
+)
+def test_alert_updated_trigger_filters_on_the_notified_assignee(
+    module_configuration, symphony_storage, sample_sicalertapi, samplenotif_alert_updated, notified_assignee, triggered
+):
+    # The alert has been reassigned by the time the trigger fetches it
+    other_assignee = OTHER_USER_UUID if notified_assignee == ASSIGNEE_UUID else ASSIGNEE_UUID
+    notification = {
+        **samplenotif_alert_updated,
+        "attributes": {**samplenotif_alert_updated["attributes"], "updated": {"assignee": notified_assignee}},
+    }
+
+    _, event = run_trigger(
+        AlertUpdatedTrigger,
+        {"assignees_filter": [ASSIGNEE_UUID]},
+        notification,
+        {**sample_sicalertapi, "assignee": other_assignee},
+        module_configuration,
+        symphony_storage,
+    )
+
+    if triggered:
+        assert event["assignee"] == ASSIGNEE_UUID
+    else:
+        assert event is None
+
+
 def test_comment_trigger_filter_notification_function(
     alert_created_trigger,
     sample_sicalertapi,

@@ -71,7 +71,8 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
         ] not in rule_names_filter:
             return
 
-        if not self._filter_by_assignees(alert):
+        assignee = self._get_assignee(message, alert)
+        if not self._filter_by_assignees(assignee):
             return
 
         work_dir = self._data_path.joinpath("sekoiaio_securityalerts").joinpath(str(uuid.uuid4()))
@@ -113,7 +114,7 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
             "rule": {"name": alert.get("rule", {}).get("name"), "uuid": alert.get("rule", {}).get("uuid")},
             "last_seen_at": alert.get("last_seen_at"),
             "first_seen_at": alert.get("first_seen_at"),
-            "assignee": alert.get("assignee"),
+            "assignee": assignee,
         }
         event.update(self._extra_event_fields(message))
 
@@ -130,10 +131,16 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
     def _extra_event_fields(self, message) -> dict[str, Any]:
         return {}
 
-    def _filter_by_assignees(self, alert) -> bool:
+    def _get_assignee(self, message, alert) -> str | None:
+        # An assignment notification carries the assignee it set. Prefer it to the alert fetched
+        # afterwards, which may already have been reassigned.
+        updated = message.get("attributes", {}).get("updated") or {}
+        return updated["assignee"] if "assignee" in updated else alert.get("assignee")
+
+    def _filter_by_assignees(self, assignee: str | None) -> bool:
         # An alert has a single assignee (a user UUID), or none
         assignees_filter = self.configuration.get("assignees_filter")
-        return not assignees_filter or alert.get("assignee") in assignees_filter
+        return not assignees_filter or assignee in assignees_filter
 
     @retry(
         reraise=True,
@@ -276,7 +283,7 @@ class AlertCommentCreatedTrigger(SecurityAlertsTrigger):
         ] not in rule_names_filter:
             return
 
-        if not self._filter_by_assignees(alert):
+        if not self._filter_by_assignees(alert.get("assignee")):
             return
 
         work_dir = self._data_path.joinpath("sekoiaio_securityalerts").joinpath(str(uuid.uuid4()))
