@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-02 - 1.25.22
+
+### Fixed
+
+- Asset connectors: retry pushes rejected by the rate limit (HTTP 429), honouring the
+  `Retry-After` header (60 seconds when absent, at most 1 hour of waiting per batch)
+- Users asset connector: the checkpoint is no longer advanced when a push failed or the
+  connector stopped before every user was pushed
+
+### Changed
+
+- Upgrade sekoia-automation-sdk to 1.29.0
+- Asset connectors: wait 1 second between two batch pushes by default (new `batch_push_interval` setting)
+- Asset connectors: set the default frequency to 3 hours
+- Asset connectors: when the field mapping changes, the checkpoint is reset and every asset is
+  collected again, after a random delay of up to 3 hours
+
+## 2026-11-24 - 1.25.21
+
+### Fixed
+
+- User assets: send the login of a user in `user.name`, the `samAccountName` of its Active Directory account, else its first email, else its display name, instead of always its display name
+- User assets: send only an account SID in `user.account.uid`, never the objectGuid or the entity ID
+- The checkpoint is renamed, so the next run fetches all the users again
+- User assets: read the login, domain and SID from the Active Directory account of the user, not always from its first account
+- Use sekoia-automation-models 1.7.0
+
 ## 2026-09-01 - 1.25.20
 
 ### Fixed
