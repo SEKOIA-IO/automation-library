@@ -242,7 +242,8 @@ class EsetDeviceAssetConnector(AssetConnector):
             is_managed=True,
             model=model,
             vendor_name=manufacturer,
-            domain=domain or eset_device.managementDomain,
+            # `managementDomain` is the ESET tenant binding, not a network domain
+            domain=domain,
             groups=ocsf_groups,
         )
 
@@ -398,7 +399,7 @@ class EsetDeviceAssetConnector(AssetConnector):
         """
         return {
             "uuid": "device.uid",
-            "systemHostname": "device.hostname",
+            "systemHostname": "device.hostname / device.domain",
             "displayName": "device.name",
             "description": "device.desc",
             "deviceType": "device.type",
@@ -411,7 +412,6 @@ class EsetDeviceAssetConnector(AssetConnector):
             "hardwareProfiles.networkAdapters.caption": "device.network_interfaces.name",
             "hardwareProfiles.manufacturer": "device.vendor_name",
             "hardwareProfiles.model": "device.model",
-            "managementDomain": "device.domain",
             "lastSyncTime": "device.last_seen_time",
             "parentGroupUuid": "device.groups",
         }

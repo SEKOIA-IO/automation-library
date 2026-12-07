@@ -109,10 +109,12 @@ mapping:
         originalDisplayName and uuid are never used as hostname.
       description: "Device hostname as reported by the operating system"
 
-    - source: "systemHostname / managementDomain"
+    - source: "systemHostname"
       target: "device.domain"
       type: "string"
-      logic: "split_hostname(systemHostname): remainder of a fully qualified hostname; falls back to managementDomain"
+      logic: >-
+        split_hostname(systemHostname): remainder of a fully qualified hostname, else unset.
+        managementDomain is not used: it is the ESET tenant binding, not a network domain.
       description: "Device domain"
 
     - source: "displayName"
@@ -165,12 +167,6 @@ mapping:
         publicIpAddress (if different from primaryLocalIpAddress) is added as a separate
         NetworkInterface with type=Unknown.
       description: "List of OCSF network interfaces"
-
-    - source: "managementDomain"
-      target: "device.domain"
-      type: "string"
-      logic: "Direct mapping"
-      description: "Management domain of the device"
 
     - source: "hardwareProfiles[0].manufacturer"
       target: "device.vendor_name"
@@ -257,7 +253,6 @@ mapping:
             "ip": "192.168.1.42",
             "model": "Latitude 5520",
             "vendor_name": "Dell Inc.",
-            "domain": "eu.automation.eset.systems",
             "is_managed": true,
             "last_seen_time": 1747821600.0,
             "os": {

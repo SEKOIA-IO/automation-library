@@ -355,7 +355,7 @@ def test_build_device_basic(test_connector, sample_device, sample_group):
     assert device.ip == "192.168.1.42"
     assert device.model == "Latitude 5520"
     assert device.vendor_name == "Dell Inc."
-    assert device.domain == "eu.automation.eset.systems"
+    assert device.domain is None
     assert device.is_managed is True
     assert device.groups is not None
     assert device.groups[0].name == "Finance Department"
@@ -384,14 +384,9 @@ def test_build_device_vendor_name_none_without_hardware_profile(test_connector):
     assert result.vendor_name is None
 
 
-def test_build_device_domain_from_management_domain(test_connector):
+def test_build_device_management_domain_is_not_a_network_domain(test_connector):
+    """`managementDomain` is the ESET tenant binding: it is never used as device.domain."""
     device = EsetDevice(uuid="abc", systemHostname="PC-01", managementDomain="eu.automation.eset.systems")
-    result = test_connector.build_device(device, [])
-    assert result.domain == "eu.automation.eset.systems"
-
-
-def test_build_device_domain_none_without_management_domain(test_connector):
-    device = EsetDevice(uuid="abc", systemHostname="PC-01")
     result = test_connector.build_device(device, [])
     assert result.domain is None
 
@@ -843,9 +838,10 @@ def test_get_mapped_fields_declares_eset_to_ocsf_mapping(test_connector):
     mapping = test_connector.get_mapped_fields()
 
     assert mapping["uuid"] == "device.uid"
-    assert mapping["systemHostname"] == "device.hostname"
+    assert mapping["systemHostname"] == "device.hostname / device.domain"
     assert mapping["displayName"] == "device.name"
     assert "originalDisplayName" not in mapping
+    assert "managementDomain" not in mapping
     assert mapping["operatingSystem.familyId"] == "device.os.type"
     assert mapping["operatingSystem.displayName"] == "device.os.name"
     assert mapping["hardwareProfiles.networkAdapters.macAddress"] == "device.network_interfaces.mac"

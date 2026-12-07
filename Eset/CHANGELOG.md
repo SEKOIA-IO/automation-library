@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Device and vulnerability asset connectors: use the OS hostname (`systemHostname`) instead of the display name or UUID; skip the asset when there is none
+- Device asset connector: stop mapping `managementDomain` (the ESET tenant binding) to `device.domain`; the domain now comes from a fully qualified `systemHostname`
+- Vulnerability asset connector: fail the cycle when the device list cannot be fetched instead of skipping every finding, and log one warning per device without hostname
 
 ### Changed
 
