@@ -30,26 +30,40 @@
         "type": "string"
       },
       "host_key_fingerprint": {
-        "description": "Expected SHA256 fingerprint of the server's host key, as printed by `ssh-keygen -lf` (e.g. SHA256:abc...). Separate several fingerprints with commas when the actions target several hosts. Required unless accept_unknown_host_keys is enabled; if it is missing, the action fails and its error shows the server's fingerprint.",
+        "description": "Expected SHA256 fingerprint of the host key of the account's host, as printed by `ssh-keygen -lf` (e.g. SHA256:abc...). Separate several fingerprints with commas (e.g. one per key type). Required unless accept_unknown_host_keys is enabled; if it is missing, the action fails and its error shows the server's fingerprint.",
         "type": "string"
       },
       "accept_unknown_host_keys": {
-        "description": "Accept any host key when no fingerprint is set. Insecure: an attacker able to intercept the connection could impersonate the server. Use only for testing.",
+        "description": "Accept any host key for a host with no pinned fingerprint. Insecure: an attacker able to intercept the connection could impersonate the server. Use only for testing.",
         "type": "boolean",
         "default": false
       },
       "allowed_hosts": {
-        "description": "Other hosts the actions may target through their host argument. Overrides to hosts outside this list (and the account's host) are refused.",
+        "description": "Other hosts the actions may target through their host argument, each with the fingerprint(s) of its own host key. Overrides to hosts outside this list (and the account's host) are refused. A fingerprint is only accepted for the host it is set on.",
         "type": "array",
         "items": {
-          "type": "string"
+          "type": "object",
+          "properties": {
+            "host": {
+              "description": "Hostname or IP address, compared case-insensitively with the action's host argument",
+              "type": "string"
+            },
+            "host_key_fingerprint": {
+              "description": "Expected SHA256 fingerprint of this host's key, as printed by `ssh-keygen -lf`. Separate several fingerprints with commas. Required unless accept_unknown_host_keys is enabled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "host"
+          ]
         },
         "default": []
       },
       "connect_timeout": {
         "description": "Connection timeout, in seconds",
         "type": "integer",
-        "default": 15
+        "default": 15,
+        "minimum": 1
       }
     },
     "required": [
@@ -78,7 +92,7 @@
   "name": "SSH Remote Execution",
   "slug": "ssh-remote-execution",
   "uuid": "3fb9e929-626c-4e9c-9d88-a56737222519",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "categories": [
     "Applicative"
   ]

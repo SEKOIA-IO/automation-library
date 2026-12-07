@@ -1,5 +1,6 @@
 {
   "name": "Run SSH script",
+  "slug": "run_ssh_script",
   "description": "Run a multi-line script on a remote host over SSH. The script is sent on the standard input of the interpreter, so nothing is written to the remote disk.",
   "uuid": "33e96d05-4c68-4a53-97b6-f557244f50fa",
   "docker_parameters": "run_ssh_script",
@@ -20,7 +21,7 @@
         "type": "string"
       },
       "timeout": {
-        "description": "Maximum execution time, in seconds (from 1 to 3600)",
+        "description": "Maximum execution time, in seconds (from 1 to 3600). When it expires, the action closes the SSH connection and fails, but this does not necessarily stop the remote command: one started without a terminal and not writing to its output keeps running on the host until it ends. To make sure a long command is killed, wrap it on the remote side, e.g. `timeout 600 <command>`",
         "type": "integer",
         "default": 300,
         "minimum": 1,

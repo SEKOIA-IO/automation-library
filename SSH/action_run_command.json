@@ -1,5 +1,6 @@
 {
   "name": "Run SSH command",
+  "slug": "run_ssh_command",
   "description": "Run a command line on a remote host over SSH and return its output and exit code",
   "uuid": "8cfb10e0-87b4-4df0-b6c7-8dc0e8861ed8",
   "docker_parameters": "run_ssh_command",
@@ -15,7 +16,7 @@
         "type": "string"
       },
       "timeout": {
-        "description": "Maximum execution time, in seconds (from 1 to 3600)",
+        "description": "Maximum execution time, in seconds (from 1 to 3600). When it expires, the action closes the SSH connection and fails, but this does not necessarily stop the remote command: one started without a terminal and not writing to its output keeps running on the host until it ends. To make sure a long command is killed, wrap it on the remote side, e.g. `timeout 600 <command>`",
         "type": "integer",
         "default": 300,
         "minimum": 1,

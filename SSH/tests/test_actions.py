@@ -1,11 +1,13 @@
 import socket
+import threading
 import time
 from unittest.mock import MagicMock
 
 import paramiko
 import pytest
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import dsa, rsa
+from cryptography.hazmat.primitives.asymmetric import dsa, ec, rsa
+from pydantic import ValidationError
 
 from ssh_remote import SSHModule, client
 from ssh_remote.actions import RunSSHCommand, RunSSHScript, parse_timeout
@@ -121,7 +123,7 @@ def test_timeout(ssh_server, data_storage):
 
 
 def test_host_override_unreachable(ssh_server, data_storage):
-    config = _config(ssh_server, connect_timeout=2, allowed_hosts=["127.0.0.2"])
+    config = _config(ssh_server, connect_timeout=2, allowed_hosts=[{"host": "127.0.0.2"}])
     action = _action(RunSSHCommand, data_storage, **config)
     assert action.run({"command": "true", "host": "127.0.0.2"}) is None
     assert "Unable to connect to 127.0.0.2" in action.error_message
@@ -201,8 +203,11 @@ def test_host_override_refused_when_not_allowed(ssh_server, data_storage):
 
 def test_host_override_allowed(ssh_server, data_storage):
     # The account host is unreachable; the allowed override points at the test server
+    allowed = [{"host": ssh_server["host"], "host_key_fingerprint": ssh_server["host_key_fingerprint"]}]
     action = _action(
-        RunSSHCommand, data_storage, **_config(ssh_server, host="127.0.0.2", allowed_hosts=[ssh_server["host"]])
+        RunSSHCommand,
+        data_storage,
+        **_config(ssh_server, host="127.0.0.2", host_key_fingerprint="SHA256:accounthost", allowed_hosts=allowed),
     )
     result = action.run({"command": "echo ok", "host": ssh_server["host"]})
     assert result["stdout"] == "ok\n"
@@ -333,3 +338,159 @@ def test_closed_transport(ssh_server, data_storage, monkeypatch):
     action = _action(RunSSHCommand, data_storage, **_config(ssh_server))
     assert action.run({"command": "true"}) is None
     assert "was closed" in action.error_message
+
+
+def test_fingerprint_of_another_host_rejected(ssh_server, data_storage):
+    # Host B (the test server) presents the key pinned for host A: fingerprints are bound to their host,
+    # so the key of A must not be accepted for B
+    allowed = [
+        {"host": "host-a.example", "host_key_fingerprint": ssh_server["host_key_fingerprint"]},
+        {"host": ssh_server["host"], "host_key_fingerprint": "SHA256:keyofhostb"},
+    ]
+    action = _action(
+        RunSSHCommand,
+        data_storage,
+        **_config(
+            ssh_server,
+            host="host-a.example",
+            host_key_fingerprint=ssh_server["host_key_fingerprint"],
+            allowed_hosts=allowed,
+        ),
+    )
+    assert action.run({"command": "true", "host": ssh_server["host"]}) is None
+    assert f"Host key mismatch for {ssh_server['host']}" in action.error_message
+
+
+def test_account_fingerprint_not_used_for_allowed_host(ssh_server, data_storage):
+    # The allowed host has no fingerprint of its own: the account host's one doesn't apply to it
+    action = _action(
+        RunSSHCommand,
+        data_storage,
+        **_config(ssh_server, host="host-a.example", allowed_hosts=[{"host": ssh_server["host"]}]),
+    )
+    assert action.run({"command": "true", "host": ssh_server["host"]}) is None
+    assert f"The host key of {ssh_server['host']} is not pinned" in action.error_message
+
+
+def test_allowed_host_case_insensitive(ssh_server, data_storage):
+    allowed = [{"host": "LOCALHOST", "host_key_fingerprint": ssh_server["host_key_fingerprint"]}]
+    action = _action(RunSSHCommand, data_storage, **_config(ssh_server, host="127.0.0.2", allowed_hosts=allowed))
+    result = action.run({"command": "echo ok", "host": " localhost "})
+    assert action.error_message is None
+    assert result["host"] == "localhost"
+
+
+def test_account_host_is_stripped(ssh_server, data_storage):
+    action = _action(RunSSHCommand, data_storage, **_config(ssh_server, host=f" {ssh_server['host']} "))
+    result = action.run({"command": "true"})
+    assert result["host"] == ssh_server["host"]
+
+
+@pytest.mark.parametrize("connect_timeout", [0, -1])
+def test_invalid_connect_timeout(connect_timeout):
+    with pytest.raises(ValidationError):
+        SSHModuleConfiguration(host="h", username="u", password="x", connect_timeout=connect_timeout)
+
+
+def _resolve_to(monkeypatch, *ips):
+    def getaddrinfo(host, port, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in ips]
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
+def test_next_address_tried_when_first_unreachable(ssh_server, data_storage, monkeypatch):
+    # 127.0.0.2 refuses the connection (the server listens on 127.0.0.1 only), the duplicate is tried once
+    _resolve_to(monkeypatch, "127.0.0.2", "127.0.0.2", ssh_server["host"])
+    action = _action(RunSSHCommand, data_storage, **_config(ssh_server, host="multi.example"))
+    result = action.run({"command": "echo ok"})
+    assert action.error_message is None
+    assert result["stdout"] == "ok\n"
+    assert result["host"] == "multi.example"
+
+
+def _blackhole(monkeypatch, delay=None):
+    """Make connections to 10.x addresses hang until their timeout (or for a fixed delay), like dropped packets."""
+    connect = socket.socket.connect
+
+    def fake_connect(sock, address):
+        if address[0].startswith("10."):
+            time.sleep(delay if delay is not None else sock.gettimeout())
+            raise TimeoutError("timed out")
+        return connect(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", fake_connect)
+
+
+def test_unresponsive_addresses_share_the_timeout(ssh_server, data_storage, monkeypatch):
+    # Each address gets its share of the timeout, so the third one is still tried in time
+    _blackhole(monkeypatch)
+    _resolve_to(monkeypatch, "10.0.0.1", "10.0.0.2", ssh_server["host"])
+    action = _action(RunSSHCommand, data_storage, **_config(ssh_server, host="multi.example", connect_timeout=3))
+    started = time.monotonic()
+    assert action.run({"command": "echo ok"})["stdout"] == "ok\n"
+    assert time.monotonic() - started < 4
+
+
+def test_all_addresses_unreachable(ssh_server, data_storage, monkeypatch):
+    _blackhole(monkeypatch, delay=1.5)
+    _resolve_to(monkeypatch, "10.0.0.1", "10.0.0.2")
+    action = _action(RunSSHCommand, data_storage, **_config(ssh_server, host="multi.example", connect_timeout=1))
+    assert action.run({"command": "true"}) is None
+    assert "Unable to connect to multi.example" in action.error_message
+    assert "10.0.0.1: timed out" in action.error_message
+    assert "10.0.0.2: not tried, connection timeout reached" in action.error_message
+
+
+def test_no_address_resolved(data_storage, monkeypatch):
+    _resolve_to(monkeypatch)
+    action = _action(RunSSHCommand, data_storage, host="empty.example", password="x")
+    assert action.run({"command": "true"}) is None
+    assert "no address found" in action.error_message
+
+
+@pytest.mark.parametrize("fmt", [serialization.PrivateFormat.OpenSSH, serialization.PrivateFormat.TraditionalOpenSSL])
+def test_ecdsa_p256_key(fmt):
+    pem = (
+        ec.generate_private_key(ec.SECP256R1())
+        .private_bytes(serialization.Encoding.PEM, fmt, serialization.NoEncryption())
+        .decode()
+    )
+    assert isinstance(load_private_key(pem, None), paramiko.ECDSAKey)
+
+
+def test_ecdsa_key_paramiko_cannot_use():
+    # cryptography loads a secp256k1 key but can't encode it in the OpenSSH format
+    pem = (
+        ec.generate_private_key(ec.SECP256K1())
+        .private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        .decode()
+    )
+    with pytest.raises(SSHExecutionError, match="Unable to load the private key"):
+        load_private_key(pem, None)
+
+
+def test_not_an_ssh_server(data_storage):
+    # The TCP connection succeeds but the peer closes it without an SSH banner
+    server = socket.create_server(("127.0.0.1", 0))
+
+    def accept_and_close():
+        conn, _ = server.accept()
+        conn.close()
+
+    thread = threading.Thread(target=accept_and_close, daemon=True)
+    thread.start()
+    try:
+        action = _action(
+            RunSSHCommand,
+            data_storage,
+            host="127.0.0.1",
+            port=server.getsockname()[1],
+            password="x",
+            connect_timeout=2,
+        )
+        assert action.run({"command": "true"}) is None
+        assert f"Unable to connect to 127.0.0.1:{server.getsockname()[1]}" in action.error_message
+    finally:
+        thread.join(5)
+        server.close()

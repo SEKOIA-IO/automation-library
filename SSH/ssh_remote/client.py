@@ -5,6 +5,7 @@ import re
 import select
 import socket
 import threading
+import time
 from dataclasses import dataclass
 
 import paramiko
@@ -69,26 +70,27 @@ def load_private_key(data: str, passphrase: str | None) -> paramiko.PKey:
             if password is None:
                 raise SSHExecutionError("The private key is encrypted: set its passphrase in the account")
             key = loader(raw, None)
+
+        key_class: type[paramiko.PKey]
+        if isinstance(key, ed25519.Ed25519PrivateKey):
+            key_class = paramiko.Ed25519Key
+        elif isinstance(key, ec.EllipticCurvePrivateKey):
+            key_class = paramiko.ECDSAKey
+        elif isinstance(key, rsa.RSAPrivateKey):
+            key_class = paramiko.RSAKey
+        else:
+            raise SSHExecutionError(f"Unsupported private key type: {type(key).__name__}. Use RSA, ECDSA or Ed25519")
+
+        # Paramiko reads every supported key type in the OpenSSH format. Some keys that cryptography loads
+        # can't be encoded in it (e.g. EC keys on curves other than NIST P-256/384/521)
+        openssh = key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH, serialization.NoEncryption()
+        )
+        return key_class.from_private_key(io.StringIO(openssh.decode()))
     except SSHExecutionError:
         raise
     except Exception as exc:
         raise SSHExecutionError(f"Unable to load the private key (wrong passphrase or unsupported format): {exc}")
-
-    key_class: type[paramiko.PKey]
-    if isinstance(key, ed25519.Ed25519PrivateKey):
-        key_class = paramiko.Ed25519Key
-    elif isinstance(key, ec.EllipticCurvePrivateKey):
-        key_class = paramiko.ECDSAKey
-    elif isinstance(key, rsa.RSAPrivateKey):
-        key_class = paramiko.RSAKey
-    else:
-        raise SSHExecutionError(f"Unsupported private key type: {type(key).__name__}. Use RSA, ECDSA or Ed25519")
-
-    # Paramiko reads every supported key type in the OpenSSH format
-    openssh = key.private_bytes(
-        serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH, serialization.NoEncryption()
-    )
-    return key_class.from_private_key(io.StringIO(openssh.decode()))
 
 
 def _normalise_fingerprint(value: str) -> str:
@@ -103,35 +105,45 @@ def parse_fingerprints(value: str | None) -> set[str]:
 
 
 class _FingerprintPolicy(paramiko.MissingHostKeyPolicy):
-    """Accept the host key only if it matches a pinned fingerprint, unless explicitly told to accept any key."""
+    """Accept the host key only if it matches a fingerprint pinned for the targeted host, unless explicitly told
+    to accept any key for a host with no pinned fingerprint."""
 
-    def __init__(self, expected: set[str], accept_unknown: bool):
+    def __init__(self, host: str, expected: set[str], accept_unknown: bool):
+        # The host as configured: paramiko is given an IP address, which the error messages shouldn't show alone
+        self.host = host
         self.expected = expected
         self.accept_unknown = accept_unknown
         self.observed: str | None = None
 
-    def missing_host_key(self, _client, hostname, key):
+    def missing_host_key(self, _client, _hostname, key):
         self.observed = fingerprint(key)
         if self.expected:
             if self.observed not in self.expected:
                 raise SSHExecutionError(
-                    f"Host key mismatch for {hostname}: got {self.observed}, "
-                    f"which is not one of the pinned fingerprints"
+                    f"Host key mismatch for {self.host}: got {self.observed}, "
+                    f"which is not one of the fingerprints pinned for this host"
                 )
         elif not self.accept_unknown:
             raise SSHExecutionError(
-                f"The host key of {hostname} is not pinned. If {self.observed} is the expected fingerprint, "
-                f"set it in the account's host key fingerprints (or enable accept_unknown_host_keys)"
+                f"The host key of {self.host} is not pinned. If {self.observed} is the expected fingerprint, "
+                f"set it as this host's fingerprint in the account (or enable accept_unknown_host_keys)"
             )
 
 
-def resolve_host(host: str, port: int, timeout: float) -> str:
-    """Resolve the host to an IP address within the timeout (getaddrinfo itself has no timeout)."""
+Address = tuple[socket.AddressFamily, tuple]
+
+
+def resolve_host(host: str, port: int, timeout: float) -> list[Address]:
+    """Resolve the host to its addresses within the timeout (getaddrinfo itself has no timeout)."""
     result: dict = {}
 
     def lookup():
         try:
-            result["address"] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]
+            addresses: list[Address] = []
+            for family, _type, _proto, _name, sockaddr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+                if (family, sockaddr) not in addresses:
+                    addresses.append((family, sockaddr))
+            result["addresses"] = addresses
         except Exception as exc:
             result["error"] = exc
 
@@ -143,7 +155,36 @@ def resolve_host(host: str, port: int, timeout: float) -> str:
         raise SSHExecutionError(f"Unable to resolve {host}: DNS lookup timed out after {timeout}s")
     if "error" in result:
         raise SSHExecutionError(f"Unable to resolve {host}: {result['error']}")
-    return result["address"]
+    if not result["addresses"]:
+        raise SSHExecutionError(f"Unable to resolve {host}: no address found")
+    return result["addresses"]
+
+
+def open_socket(host: str, port: int, timeout: float) -> socket.socket:
+    """Connect to the first reachable address of the host, like OpenSSH does, within the timeout overall.
+
+    Each address gets an equal share of the time left, so an address that drops packets can't use up the
+    whole timeout before the next ones are tried.
+    """
+    deadline = time.monotonic() + timeout
+    addresses = resolve_host(host, port, timeout)
+    errors = []
+    for index, (family, sockaddr) in enumerate(addresses):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            errors.append(f"{sockaddr[0]}: not tried, connection timeout reached")
+            continue
+        sock = socket.socket(family, socket.SOCK_STREAM)
+        sock.settimeout(remaining / (len(addresses) - index))
+        try:
+            sock.connect(sockaddr)
+        except OSError as exc:
+            sock.close()
+            errors.append(f"{sockaddr[0]}: {exc or type(exc).__name__}")
+            continue
+        sock.settimeout(None)
+        return sock
+    raise SSHExecutionError(f"Unable to connect to {host}:{port}: " + "; ".join(errors))
 
 
 def _append(buffer: bytearray, chunk: bytes) -> bool:
@@ -174,33 +215,46 @@ def _decode(buffer: bytearray, truncated: bool) -> str:
 class SSHRunner:
     def __init__(self, config: SSHModuleConfiguration, host: str | None = None):
         self.config = config
-        self.host = self._check_host(host) if host else config.host
+        self.host = host.strip() if host else config.host.strip()
+        self.expected_fingerprints = self._pinned_fingerprints(self.host)
 
-    def _check_host(self, host: str) -> str:
-        host = host.strip()
-        allowed = {config_host.strip().lower() for config_host in self.config.allowed_hosts}
-        if host.lower() != self.config.host.strip().lower() and host.lower() not in allowed:
+    def _pinned_fingerprints(self, host: str) -> set[str]:
+        """Return the fingerprints pinned for this host, or raise if the account doesn't allow it.
+
+        Fingerprints are bound to their host, like in known_hosts: a key pinned for one host is never accepted
+        for another one, so whoever controls one allowed host can't impersonate the others.
+        """
+        target = host.lower()
+        allowed = False
+        fingerprints: set[str] = set()
+        if target == self.config.host.strip().lower():
+            allowed = True
+            fingerprints |= parse_fingerprints(self.config.host_key_fingerprint)
+        for entry in self.config.allowed_hosts:
+            if entry.host.strip().lower() == target:
+                allowed = True
+                fingerprints |= parse_fingerprints(entry.host_key_fingerprint)
+        if not allowed:
             raise SSHExecutionError(
                 f"The host {host} is not allowed: add it to the account's allowed hosts to run actions on it"
             )
-        return host
+        return fingerprints
 
     def _connect(self) -> tuple[paramiko.SSHClient, _FingerprintPolicy]:
         if not self.config.private_key and not self.config.password:
             raise SSHExecutionError("Set either a private key or a password in the account")
 
         pkey = load_private_key(self.config.private_key, self.config.passphrase) if self.config.private_key else None
-        address = resolve_host(self.host, self.config.port, self.config.connect_timeout)
+        sock = open_socket(self.host, self.config.port, self.config.connect_timeout)
 
-        policy = _FingerprintPolicy(
-            parse_fingerprints(self.config.host_key_fingerprint), self.config.accept_unknown_host_keys
-        )
+        policy = _FingerprintPolicy(self.host, self.expected_fingerprints, self.config.accept_unknown_host_keys)
         client = paramiko.SSHClient()
         client.set_missing_host_key_policy(policy)
         try:
             client.connect(
-                hostname=address,
+                hostname=self.host,
                 port=self.config.port,
+                sock=sock,
                 username=self.config.username,
                 pkey=pkey,
                 password=None if pkey else self.config.password,
@@ -213,12 +267,15 @@ class SSHRunner:
             )
         except SSHExecutionError:
             client.close()
+            sock.close()
             raise
         except paramiko.AuthenticationException as exc:
             client.close()
+            sock.close()
             raise SSHExecutionError(f"Authentication failed for {self.config.username}@{self.host}: {exc}")
         except Exception as exc:
             client.close()
+            sock.close()
             raise SSHExecutionError(f"Unable to connect to {self.host}:{self.config.port}: {exc}")
         return client, policy
 
