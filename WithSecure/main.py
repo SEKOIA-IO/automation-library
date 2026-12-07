@@ -11,7 +11,8 @@ from withsecure.scan_device_for_malware import ScanDeviceForMalware
 from withsecure.security_events_connector import SecurityEventsConnector
 from withsecure.update_incident_status import UpdateStatusIncident
 
-if __name__ == "__main__":
+
+def main() -> None:
     module = WithSecureModule()
     module.register(SecurityEventsConnector, "security_events_connector")
     module.register(IsolateDeviceFromNetworkAction, "isolate_device_from_network")
@@ -26,3 +27,12 @@ if __name__ == "__main__":
     module.register(KillProcess, "kill_process")
 
     module.run()
+
+
+def fission_main() -> str:
+    main()
+    return "ok"
+
+
+if __name__ == "__main__":
+    main()
