@@ -71,6 +71,9 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
         ] not in rule_names_filter:
             return
 
+        if not self._filter_by_assignees(alert):
+            return
+
         work_dir = self._data_path.joinpath("sekoiaio_securityalerts").joinpath(str(uuid.uuid4()))
         alert_path = work_dir.joinpath("alert.json")
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -110,7 +113,9 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
             "rule": {"name": alert.get("rule", {}).get("name"), "uuid": alert.get("rule", {}).get("uuid")},
             "last_seen_at": alert.get("last_seen_at"),
             "first_seen_at": alert.get("first_seen_at"),
+            "assignee": alert.get("assignee"),
         }
+        event.update(self._extra_event_fields(message))
 
         self.send_event(
             event_name=f"Sekoia.io Alert: {alert_short_id}",
@@ -121,6 +126,14 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
 
     def _filter_notifications(self, message) -> bool:
         return True
+
+    def _extra_event_fields(self, message) -> dict[str, Any]:
+        return {}
+
+    def _filter_by_assignees(self, alert) -> bool:
+        # An alert has a single assignee (a user UUID), or none
+        assignees_filter = self.configuration.get("assignees_filter")
+        return not assignees_filter or alert.get("assignee") in assignees_filter
 
     @retry(
         reraise=True,
@@ -175,6 +188,31 @@ class AlertCreatedTrigger(SecurityAlertsTrigger):
 class AlertUpdatedTrigger(SecurityAlertsTrigger):
     # List of alert types we can handle.
     HANDLED_EVENT_SUB_TYPES: ClassVar[list[tuple[str, str]]] = [("alert", "updated")]
+
+    # Field of the `changed_fields` output -> keys of `updated` in the notification that announce its change
+    CHANGED_FIELDS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "title": ("title",),
+        "description": ("details",),
+        "alert_type": ("alert_type_value", "alert_type_category"),
+        "urgency": ("dynamic_urgency_value",),
+        "kill_chain": ("kill_chain_short_id",),
+        "assignee": ("assignee",),
+        "status": ("status", "custom_status_uuid", "custom_status_stage"),
+        "verdict": ("verdict_uuid", "verdict_analysis", "verdict_confidence"),
+        "custom_fields": ("custom_fields",),
+    }
+
+    def _get_changed_fields(self, message) -> list[str]:
+        updated = message.get("attributes", {}).get("updated") or {}
+        return [field for field, keys in self.CHANGED_FIELDS.items() if any(key in updated for key in keys)]
+
+    def _filter_notifications(self, message) -> bool:
+        # Filter on the changed fields first, to skip the call to the Alert API
+        changed_fields_filter = self.configuration.get("changed_fields_filter")
+        return not changed_fields_filter or bool(set(self._get_changed_fields(message)) & set(changed_fields_filter))
+
+    def _extra_event_fields(self, message) -> dict[str, Any]:
+        return {"changed_fields": self._get_changed_fields(message)}
 
 
 class AlertStatusChangedTrigger(SecurityAlertsTrigger):
@@ -238,6 +276,9 @@ class AlertCommentCreatedTrigger(SecurityAlertsTrigger):
         ] not in rule_names_filter:
             return
 
+        if not self._filter_by_assignees(alert):
+            return
+
         work_dir = self._data_path.joinpath("sekoiaio_securityalerts").joinpath(str(uuid.uuid4()))
         alert_path = work_dir.joinpath("alert.json")
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -271,6 +312,7 @@ class AlertCommentCreatedTrigger(SecurityAlertsTrigger):
             "rule": {"name": alert.get("rule", {}).get("name"), "uuid": alert.get("rule", {}).get("uuid")},
             "last_seen_at": alert.get("last_seen_at"),
             "first_seen_at": alert.get("first_seen_at"),
+            "assignee": alert.get("assignee"),
         }
 
         self.send_event(

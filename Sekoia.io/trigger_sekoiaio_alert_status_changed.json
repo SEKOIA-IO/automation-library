@@ -12,6 +12,13 @@
           "type": "string"
         },
         "description": "Create a run only for alerts matching a list of rule name"
+      },
+      "assignees_filter": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Create a run only for alerts assigned to one of these users (UUIDs)"
       }
     },
     "type": "object",
@@ -77,6 +84,13 @@
       "last_seen_at": {
         "type": "string",
         "format": "date-time"
+      },
+      "assignee": {
+        "description": "UUID of the user assigned to the Alert, or null when the Alert is not assigned.",
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [

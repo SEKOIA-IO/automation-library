@@ -448,6 +448,234 @@ def test_comment_trigger_filter_by_rule(
         trigger.send_event.assert_called_once()
 
 
+ASSIGNEE_UUID = "2f8e0a3c-6b1d-4c8e-9f3a-7d5b2e1c4a90"
+OTHER_USER_UUID = "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+
+
+@pytest.mark.parametrize(
+    ("assignee", "assignees_filter", "triggered"),
+    [
+        (ASSIGNEE_UUID, None, True),
+        (None, None, True),
+        (ASSIGNEE_UUID, [], True),
+        (ASSIGNEE_UUID, [OTHER_USER_UUID, ASSIGNEE_UUID], True),
+        (ASSIGNEE_UUID, [OTHER_USER_UUID], False),
+        (None, [ASSIGNEE_UUID], False),
+    ],
+    ids=["no_filter", "unassigned_no_filter", "empty_filter", "match", "no_match", "unassigned_with_filter"],
+)
+@pytest.mark.parametrize(
+    ("trigger_class", "notification_fixture"),
+    [
+        (SecurityAlertsTrigger, "samplenotif_alert_created"),
+        (AlertCreatedTrigger, "samplenotif_alert_created"),
+        (AlertUpdatedTrigger, "samplenotif_alert_updated"),
+        (AlertStatusChangedTrigger, "samplenotif_alert_status_changed"),
+    ],
+)
+def test_alert_trigger_filter_by_assignees(
+    request,
+    module_configuration,
+    symphony_storage,
+    sample_sicalertapi,
+    requests_mock,
+    trigger_class,
+    notification_fixture,
+    assignee,
+    assignees_filter,
+    triggered,
+):
+    notification = request.getfixturevalue(notification_fixture)
+    alert = {**sample_sicalertapi, "assignee": assignee}
+    requests_mock.get(f"http://fake.url/api/v1/sic/alerts/{notification['attributes']['uuid']}", json=alert)
+
+    trigger = trigger_class()
+    trigger.configuration = {"assignees_filter": assignees_filter} if assignees_filter is not None else {}
+    trigger._data_path = symphony_storage
+    trigger.module.configuration = module_configuration
+    trigger.module._community_uuid = "cc93fe3f-c26b-4eb1-82f7-082209cf1892"
+    trigger.send_event = MagicMock()
+
+    trigger.handle_event(notification)
+
+    if triggered:
+        trigger.send_event.assert_called_once()
+        assert trigger.send_event.call_args.kwargs["event"]["assignee"] == assignee
+    else:
+        trigger.send_event.assert_not_called()
+
+
+def test_alert_trigger_outputs_no_assignee_when_absent_from_the_api(
+    alert_created_trigger, sample_sicalertapi_mock, samplenotif_alert_created
+):
+    alert_created_trigger.send_event = MagicMock()
+
+    with sample_sicalertapi_mock:
+        alert_created_trigger.handle_event(samplenotif_alert_created)
+
+    alert_created_trigger.send_event.assert_called_once()
+    assert alert_created_trigger.send_event.call_args.kwargs["event"]["assignee"] is None
+
+
+@pytest.mark.parametrize(
+    ("updated", "changed_fields_filter", "expected_changed_fields"),
+    [
+        ({"dynamic_urgency_value": 20}, None, ["urgency"]),
+        ({"dynamic_urgency_value": 20}, [], ["urgency"]),
+        ({"assignee": ASSIGNEE_UUID}, ["assignee"], ["assignee"]),
+        ({"assignee": None}, ["assignee"], ["assignee"]),
+        ({"custom_status_uuid": "s", "custom_status_stage": "Closed"}, ["assignee", "status"], ["status"]),
+        ({"verdict_uuid": "v", "title": "t", "custom_fields": {}}, ["verdict"], ["title", "verdict", "custom_fields"]),
+        ({"dynamic_urgency_value": 20}, ["assignee"], None),
+        ({}, ["assignee"], None),
+    ],
+    ids=[
+        "no_filter",
+        "empty_filter",
+        "assigned",
+        "unassigned",
+        "one_of_the_fields",
+        "several_changed_fields",
+        "other_field_changed",
+        "nothing_changed",
+    ],
+)
+def test_alert_updated_trigger_filter_by_changed_fields(
+    module_configuration,
+    symphony_storage,
+    sample_sicalertapi,
+    samplenotif_alert_updated,
+    requests_mock,
+    updated,
+    changed_fields_filter,
+    expected_changed_fields,
+):
+    notification = {
+        **samplenotif_alert_updated,
+        "attributes": {**samplenotif_alert_updated["attributes"], "updated": updated},
+    }
+    api_mock = requests_mock.get(
+        f"http://fake.url/api/v1/sic/alerts/{notification['attributes']['uuid']}", json=sample_sicalertapi
+    )
+
+    trigger = AlertUpdatedTrigger()
+    trigger.configuration = (
+        {"changed_fields_filter": changed_fields_filter} if changed_fields_filter is not None else {}
+    )
+    trigger._data_path = symphony_storage
+    trigger.module.configuration = module_configuration
+    trigger.module._community_uuid = "cc93fe3f-c26b-4eb1-82f7-082209cf1892"
+    trigger.send_event = MagicMock()
+
+    trigger.handle_event(notification)
+
+    if expected_changed_fields is None:
+        trigger.send_event.assert_not_called()
+        # The changed fields are filtered before the call to the Alert API
+        assert api_mock.call_count == 0
+    else:
+        trigger.send_event.assert_called_once()
+        assert trigger.send_event.call_args.kwargs["event"]["changed_fields"] == expected_changed_fields
+
+
+@pytest.mark.parametrize(
+    ("assignee", "triggered"),
+    [(ASSIGNEE_UUID, True), (OTHER_USER_UUID, False)],
+    ids=["assigned_to_the_user", "assigned_to_someone_else"],
+)
+def test_alert_updated_trigger_on_assignment_to_a_user(
+    module_configuration,
+    symphony_storage,
+    sample_sicalertapi,
+    samplenotif_alert_updated,
+    requests_mock,
+    assignee,
+    triggered,
+):
+    notification = {
+        **samplenotif_alert_updated,
+        "attributes": {**samplenotif_alert_updated["attributes"], "updated": {"assignee": assignee}},
+    }
+    requests_mock.get(
+        f"http://fake.url/api/v1/sic/alerts/{notification['attributes']['uuid']}",
+        json={**sample_sicalertapi, "assignee": assignee},
+    )
+
+    trigger = AlertUpdatedTrigger()
+    trigger.configuration = {"changed_fields_filter": ["assignee"], "assignees_filter": [ASSIGNEE_UUID]}
+    trigger._data_path = symphony_storage
+    trigger.module.configuration = module_configuration
+    trigger.module._community_uuid = "cc93fe3f-c26b-4eb1-82f7-082209cf1892"
+    trigger.send_event = MagicMock()
+
+    trigger.handle_event(notification)
+
+    if triggered:
+        trigger.send_event.assert_called_once()
+        event = trigger.send_event.call_args.kwargs["event"]
+        assert event["assignee"] == ASSIGNEE_UUID
+        assert event["changed_fields"] == ["assignee"]
+    else:
+        trigger.send_event.assert_not_called()
+
+
+def test_only_alert_updated_trigger_outputs_changed_fields(
+    alert_created_trigger, sample_sicalertapi_mock, samplenotif_alert_created
+):
+    alert_created_trigger.send_event = MagicMock()
+
+    with sample_sicalertapi_mock:
+        alert_created_trigger.handle_event(samplenotif_alert_created)
+
+    assert "changed_fields" not in alert_created_trigger.send_event.call_args.kwargs["event"]
+
+
+@pytest.mark.parametrize(
+    ("assignee", "assignees_filter", "triggered"),
+    [
+        (ASSIGNEE_UUID, None, True),
+        (ASSIGNEE_UUID, [OTHER_USER_UUID, ASSIGNEE_UUID], True),
+        (ASSIGNEE_UUID, [OTHER_USER_UUID], False),
+        (None, [ASSIGNEE_UUID], False),
+    ],
+    ids=["no_filter", "match", "no_match", "unassigned_with_filter"],
+)
+def test_comment_trigger_filter_by_assignees(
+    module_configuration,
+    symphony_storage,
+    sample_sicalertapi,
+    samplenotif_alert_comment_created,
+    requests_mock,
+    assignee,
+    assignees_filter,
+    triggered,
+):
+    alert_uuid = samplenotif_alert_comment_created["attributes"]["alert_uuid"]
+    comment_uuid = samplenotif_alert_comment_created["attributes"]["uuid"]
+    requests_mock.get(
+        f"http://fake.url/api/v1/sic/alerts/{alert_uuid}", json={**sample_sicalertapi, "assignee": assignee}
+    )
+    requests_mock.get(
+        f"http://fake.url/api/v1/sic/alerts/{alert_uuid}/comments/{comment_uuid}",
+        json={"uuid": comment_uuid, "content": "string", "created_by": "string", "date": 0},
+    )
+
+    trigger = AlertCommentCreatedTrigger()
+    trigger.configuration = {"assignees_filter": assignees_filter} if assignees_filter is not None else {}
+    trigger._data_path = symphony_storage
+    trigger.module.configuration = module_configuration
+    trigger.module._community_uuid = "cc93fe3f-c26b-4eb1-82f7-082209cf1892"
+    trigger.send_event = MagicMock()
+
+    trigger.handle_event(samplenotif_alert_comment_created)
+
+    if triggered:
+        trigger.send_event.assert_called_once()
+        assert trigger.send_event.call_args.kwargs["event"]["assignee"] == assignee
+    else:
+        trigger.send_event.assert_not_called()
+
+
 def test_comment_trigger_filter_notification_function(
     alert_created_trigger,
     sample_sicalertapi,
