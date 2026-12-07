@@ -292,8 +292,15 @@ def test_run_pauses_after_a_failed_cycle_then_retries(connector, storage):
         else:
             connector._stop_event.set()
 
-    with patch("connectors.blob.time.sleep", side_effect=sleep) as mocked_sleep:
-        connector.run()
+    # run() uses the event loop of the thread, as when the connector is started
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        with patch("connectors.blob.time.sleep", side_effect=sleep) as mocked_sleep:
+            connector.run()
+    finally:
+        asyncio.set_event_loop(None)
+        loop.close()
 
     connector.log_exception.assert_called_once_with(error, message="Failed to collect the Azure blobs")
     frequency = connector.configuration.frequency
