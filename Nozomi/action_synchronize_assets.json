@@ -61,11 +61,11 @@
         "type": "integer"
       },
       "failed_batches": {
-        "description": "Number of asset batches that could not be pushed to Sekoia.io. The cycle stops at the first failure, the run ends in error and the next scheduled run restarts from the previous checkpoint",
+        "description": "Number of asset batches that could not be pushed to Sekoia.io. The cycle stops at the first failure, the run ends in error and the next scheduled run resumes from the last pushed batch",
         "type": "integer"
       },
       "has_more": {
-        "description": "Whether the cycle was interrupted before its end and the action should run again to resume. Always false: an interrupted cycle restarts from the previous checkpoint on the next scheduled run",
+        "description": "Whether the cycle was stopped (time limit or stop) after pushing at least one batch, so the action should run again to resume from the last pushed batch",
         "type": "boolean"
       }
     }

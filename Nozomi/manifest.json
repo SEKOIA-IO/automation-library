@@ -15,6 +15,11 @@
       "base_url": {
         "description": "Base URL of the Nozomi Networks instance: Vantage for the Vantage intake, Guardian or CMC for the Nozomi Devices asset connector",
         "type": "string"
+      },
+      "verify_certificate": {
+        "description": "Verify the TLS certificate of the Guardian or CMC. Disable it only for a self-signed certificate",
+        "type": "boolean",
+        "default": true
       }
     },
     "required": [

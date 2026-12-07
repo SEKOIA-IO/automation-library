@@ -1,3 +1,4 @@
+import requests
 from sekoia_automation.exceptions import AutomationSDKError
 
 # TODO: drop this module and import these exceptions from
@@ -17,3 +18,7 @@ class AssetConnectorPushError(AutomationSDKError):
 
     def __init__(self) -> None:
         super().__init__("Unable to push a batch of assets to Sekoia.io")
+
+
+class RetryableStatusError(requests.HTTPError):
+    """A transient error answer from Sekoia.io, retried like a connection error."""

@@ -78,7 +78,11 @@ class SynchronizeAssetsAction(Action):
         """
         run_id = str(uuid4())
         lock_path = data_path / self.LOCK_FILE
-        current = json.loads(lock_path.read_text()) if lock_path.is_file() else {}
+        try:
+            current = json.loads(lock_path.read_text()) if lock_path.is_file() else {}
+        except ValueError:
+            # Left empty or truncated by a run killed while writing it: no run holds it
+            current = {}
         acquired = not current.get("run_id") or current.get("expires_at", 0) <= time.time()
         if acquired:
             # Only the run taking the lock writes it: a skipped run never writes back a released lock
@@ -118,7 +122,7 @@ class SynchronizeAssetsAction(Action):
         connector = self.connector_class(module=self.module, data_path=data_path)
         connector.configuration = configuration
         connector._token = arguments.connector_configuration_token
-        base_url = arguments.sekoia_base_url.rstrip("/")
+        base_url = (arguments.sekoia_base_url or connector.production_base_url).rstrip("/")
         connector.logs_url = f"{base_url}/api/v1/symphony/connector-configurations/{asset_connector_uuid}/logs"
 
         time_limit_reached = Event()
@@ -128,6 +132,7 @@ class SynchronizeAssetsAction(Action):
         connector._logs_timer.start()
 
         stats: Counter[str] = Counter()
+        has_more = False
         try:
             with self._run_lock(data_path) as acquired:
                 if acquired:
@@ -143,16 +148,18 @@ class SynchronizeAssetsAction(Action):
             else:
                 reason = "was stopped"
             connector.log(
-                message=f"The fetch cycle {reason} before reading every asset: the checkpoint was not "
-                "advanced and the next run restarts from the previous checkpoint",
+                message=f"The fetch cycle {reason} before reading every asset: "
+                "the next run resumes from the last pushed batch",
                 level="warning",
             )
+            # The checkpoint moved with each pushed batch: an immediate re-run goes on from there
+            has_more = connector.cycle_stats["pushed_batches"] > 0
         except AssetConnectorPushError:
             # Fail the run without raising, so the counters are still returned
             self.error("A batch of assets could not be pushed to Sekoia.io")
             connector.log(
-                message="A batch of assets could not be pushed to Sekoia.io: the checkpoint was not "
-                "advanced and the next scheduled run restarts from the previous checkpoint",
+                message="A batch of assets could not be pushed to Sekoia.io: "
+                "the next scheduled run resumes from the last pushed batch",
                 level="warning",
             )
         except Exception as error:
@@ -177,6 +184,5 @@ class SynchronizeAssetsAction(Action):
             "fetched": stats["fetched"],
             "pushed_batches": stats["pushed_batches"],
             "failed_batches": stats["failed_batches"],
-            # The checkpoint only moves at the end of a complete cycle: an immediate re-run would redo the same work
-            "has_more": False,
+            "has_more": has_more,
         }

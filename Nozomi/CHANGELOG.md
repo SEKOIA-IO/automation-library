@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add the on-premise execution mode to the Nozomi device asset connector
+- Add the on-premise execution mode to the Nozomi device asset connector. An interrupted run resumes from the last pushed batch, and transient Sekoia.io errors (408, 429, 5xx) are retried
+- Add the `verify_certificate` option to accept the self-signed certificate of a Guardian or CMC
 
 ### Changed
 
