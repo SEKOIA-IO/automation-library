@@ -318,7 +318,7 @@ class AbstractAzureBlobConnector(AsyncConnector, metaclass=ABCMeta):
 
         return forwarded
 
-    def run(self) -> None:  # pragma: no cover
+    def run(self) -> None:
         """Runs Azure Blob Storage."""
         while self.running:
             try:

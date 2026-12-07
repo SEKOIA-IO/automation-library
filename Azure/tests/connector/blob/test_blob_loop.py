@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from gzip import BadGzipFile
 from typing import AsyncGenerator
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import aiohttp
@@ -274,3 +274,31 @@ async def test_azure_blob_pending_blob_lag_is_not_capped_to_one_hour(symphony_st
 
     assert await collect(connector) == ["line 2"]
     assert lag_of(intake_key) == pytest.approx(3 * 3600, abs=TOLERANCE)
+
+
+def test_run_pauses_after_a_failed_cycle_then_retries(connector, storage):
+    """
+    A failed cycle is logged to the API and retried after the polling interval (not in a busy loop): the events
+    of the blob are forwarded by the next cycle.
+    """
+    storage.write("blob.log", b"a1\n", age=timedelta(minutes=20))
+    error = ServiceResponseError("connection reset")
+    storage.errors["blob.log"] = error
+
+    def sleep(seconds: float) -> None:
+        # The error is gone after the pause, the connector stops at the first idle cycle
+        if "blob.log" in storage.errors:
+            del storage.errors["blob.log"]
+        else:
+            connector._stop_event.set()
+
+    with patch("connectors.blob.time.sleep", side_effect=sleep) as mocked_sleep:
+        connector.run()
+
+    connector.log_exception.assert_called_once_with(error, message="Failed to collect the Azure blobs")
+    frequency = connector.configuration.frequency
+    # After the failed cycle, then after the idle cycle that follows the successful one
+    assert [call.args for call in mocked_sleep.call_args_list] == [(frequency,), (frequency,)]
+    assert [event for call in connector.push_data_to_intakes.call_args_list for event in call.kwargs["events"]] == [
+        "a1"
+    ]
