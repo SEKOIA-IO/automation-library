@@ -397,6 +397,31 @@ def test_next_batch_redacts_nested_passwords(mock_sleep, data_storage):
 
 
 @patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_nested_cookies(mock_sleep, data_storage):
+    trigger = _build_trigger(data_storage)
+    event = _event("evt-1", event_type="stealer_log")
+    event["activity"]["header"]["duplicates"] = [
+        {"uid": "dup-1", "data": {"cookies": [{"name": "sid", "value": "dup-cookie-1"}, "not-an-object"]}}
+    ]
+    event["activity"]["duplicates"] = [
+        {"data": {"cookies": [{"name": "sid", "value": "dup-cookie-2"}, {"name": "empty", "value": ""}]}}
+    ]
+    event["activity"]["data"] = {"access_types": [{"value": "IdP"}], "cookies": [{"name": "sid", "value": "cookie"}]}
+    _run_next_batch(trigger, _fake_client([([event], "cursor-1")]))
+    serialized = trigger.push_events_to_intakes.call_args.kwargs["events"][0]
+    pushed = json.loads(serialized)
+    assert pushed["header"]["duplicates"] == [
+        {"uid": "dup-1", "data": {"cookies": [{"name": "sid", "value": "REDACTED"}, "not-an-object"]}}
+    ]
+    assert pushed["duplicates"] == [
+        {"data": {"cookies": [{"name": "sid", "value": "REDACTED"}, {"name": "empty", "value": ""}]}}
+    ]
+    assert pushed["data"] == {"access_types": [{"value": "IdP"}], "cookies": [{"name": "sid", "value": "REDACTED"}]}
+    for secret in ("dup-cookie-1", "dup-cookie-2"):
+        assert secret not in serialized
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
 def test_next_batch_redacts_before_cutting(mock_sleep, data_storage):
     # "x" grows by 7 bytes once redacted: the size must be measured after the redaction
     credentials = [{"url": "https://example.com", "username": "u", "password": "x"}]

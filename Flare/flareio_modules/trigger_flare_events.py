@@ -151,23 +151,24 @@ class FlareEventsConnector(Connector):
 
     @staticmethod
     def _redact_secrets(activity: dict[str, Any]) -> None:
-        def redact_passwords(node: Any) -> None:
+        # At any depth, e.g. in the events Flare embeds in `duplicates`. Only the `value` of the items of `cookies`
+        # lists is redacted: elsewhere, `value` keys are labels (e.g. `access_types[].value`)
+        def redact(node: Any) -> None:
             if isinstance(node, dict):
                 for key, value in node.items():
                     if key == "password" and value:
                         node[key] = REDACTED
-                    else:
-                        redact_passwords(value)
+                        continue
+                    if key == "cookies" and isinstance(value, list):
+                        for cookie in value:
+                            if isinstance(cookie, dict) and cookie.get("value"):
+                                cookie["value"] = REDACTED
+                    redact(value)
             elif isinstance(node, list):
                 for item in node:
-                    redact_passwords(item)
+                    redact(item)
 
-        redact_passwords(activity)
-        data = activity.get("data")
-        cookies = data.get("cookies") if isinstance(data, dict) else None
-        for cookie in cookies if isinstance(cookies, list) else []:
-            if isinstance(cookie, dict) and cookie.get("value"):
-                cookie["value"] = REDACTED
+        redact(activity)
 
     @staticmethod
     def _serialize(event: dict[str, Any]) -> SerializedEvent:

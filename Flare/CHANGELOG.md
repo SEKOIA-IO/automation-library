@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Replace the passwords, wherever they are in an event, and the values of stealer log cookies with `REDACTED` before forwarding the events: they were kept in the events' raw message
+- Replace the passwords and the cookie values, wherever they are in an event, with `REDACTED` before forwarding the events: they were kept in the events' raw message
 
 ### Fixed
 
