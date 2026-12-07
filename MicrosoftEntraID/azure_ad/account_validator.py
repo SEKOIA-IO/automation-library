@@ -59,11 +59,17 @@ class AzureADAccountValidator(AccountValidator):
             return True
 
         per_user_checks = [
-            ("List user group memberships (Directory.Read.All)", self._check_user_member_of(user_id)),
-            ("List user admin roles (Directory.Read.All)", self._check_user_admin_roles(user_id)),
+            (
+                "List user group memberships (Directory.Read.All). Without it, users are sent without their groups",
+                self._check_user_member_of(user_id),
+            ),
+            (
+                "List user admin roles (Directory.Read.All). Without it, users are sent without their type",
+                self._check_user_admin_roles(user_id),
+            ),
             (
                 "List user authentication methods (UserAuthenticationMethod.Read.All). "
-,
+                "Without it, users are sent without their MFA status",
                 self._check_user_auth_methods(user_id),
             ),
         ]
