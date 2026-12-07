@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-04 - 2.9.9
+
+### Fixed
+
+- Azure Key Vault: read blobs incrementally: events are forwarded once instead of on every blob update, blobs are downloaded by chunks, and blobs holding a single event are no longer ignored
+
 ## 2026-11-20 - 2.9.6
 
 ### Fixed
