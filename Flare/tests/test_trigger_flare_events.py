@@ -3,6 +3,7 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import orjson
@@ -48,10 +49,11 @@ def _response(status_code, body=None):
     return response
 
 
-def _fake_client(pages):
+def _fake_client(pages, identifiers: dict[str, list[dict[str, Any]]] | None = None):
     """Build a Flare client whose feed returns `pages`, a list of `(events, next_cursor)`.
 
-    An event set to `None` has its details answered with a 404.
+    An event set to `None` has its details answered with a 404. `identifiers` maps feed uids (such as
+    `"uid-0-0"`) to the identifiers the feed reports for that item.
     """
     details = {}
     scroll_pages = []
@@ -59,7 +61,10 @@ def _fake_client(pages):
         items = []
         for event_index, event in enumerate(events):
             uid = f"uid-{page_index}-{event_index}"
-            items.append({"metadata": {"uid": uid, "matched_at": f"2026-11-16T14:38:{event_index:02d}Z"}})
+            item = {"metadata": {"uid": uid, "matched_at": f"2026-11-16T14:38:{event_index:02d}Z"}}
+            if uid in (identifiers or {}):
+                item["identifiers"] = identifiers[uid]
+            items.append(item)
             details[uid] = _response(404) if event is None else _response(200, event)
         scroll_pages.append(_response(200, {"items": items, "next": next_cursor}))
 
@@ -125,6 +130,19 @@ def test_next_batch_adds_match_date(mock_sleep, data_storage):
     }
     assert pushed[1]["metadata"] == {"matched_at": "2026-11-16T14:38:01Z"}
     assert pushed[2]["metadata"] == {"matched_at": "2026-11-16T14:38:02Z"}
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_adds_matched_identifiers(mock_sleep, data_storage):
+    trigger = _build_trigger(data_storage)
+    matched = [{"id": 101, "name": "Example identifier"}]
+    pages = [([_event("evt-1"), _event("evt-2"), _event("evt-3")], "cursor-1")]
+    fake_client = _fake_client(pages, identifiers={"uid-0-0": matched, "uid-0-1": []})
+    _run_next_batch(trigger, fake_client)
+    pushed = [json.loads(e) for e in trigger.push_events_to_intakes.call_args.kwargs["events"]]
+    assert pushed[0]["identifiers"] == matched
+    assert "identifiers" not in pushed[1]
+    assert "identifiers" not in pushed[2]
 
 
 @patch("flareio_modules.trigger_flare_events.time.sleep")
@@ -313,6 +331,107 @@ def _push_one(data_storage, data: dict, event_type: str = "blog_post") -> str:
     event["activity"]["data"] = data
     _run_next_batch(trigger, _fake_client([([event], "cursor-1")]))
     return trigger.push_events_to_intakes.call_args.kwargs["events"][0]
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_stealer_log_secrets(mock_sleep, data_storage):
+    data = {
+        "credentials": [
+            {
+                "url": "https://login.example.com",
+                "username": "jdoe@example.com",
+                "password": "raf*********",
+                "application": "Chrome",
+            },
+            {"url": "https://other.example.com", "username": "jdoe", "password": ""},
+            "not-an-object",
+        ],
+        "cookies": [{"host_key": ".example.com", "name": "session", "value": "s3cr3t-cookie"}],
+    }
+    serialized = _push_one(data_storage, data, event_type="stealer_log")
+    pushed = json.loads(serialized)["data"]
+    assert pushed["credentials"] == [
+        {
+            "url": "https://login.example.com",
+            "username": "jdoe@example.com",
+            "password": "REDACTED",
+            "application": "Chrome",
+        },
+        {"url": "https://other.example.com", "username": "jdoe", "password": ""},
+        "not-an-object",
+    ]
+    assert pushed["cookies"] == [{"host_key": ".example.com", "name": "session", "value": "REDACTED"}]
+    assert "raf*" not in serialized and "s3cr3t-cookie" not in serialized
+
+
+@pytest.mark.parametrize("data", [{"identity_name": "jdoe@example.com", "password": "hunter2"}, None])
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_leaked_credential_passwords(mock_sleep, data_storage, data):
+    trigger = _build_trigger(data_storage)
+    event = _event("evt-1", event_type="leaked_credential")
+    event["activity"]["header"]["password"] = "hunter2"
+    event["activity"]["data"] = data
+    _run_next_batch(trigger, _fake_client([([event], "cursor-1")]))
+    serialized = trigger.push_events_to_intakes.call_args.kwargs["events"][0]
+    pushed = json.loads(serialized)
+    assert pushed["header"]["password"] == "REDACTED"
+    assert pushed["data"] == (None if data is None else {"identity_name": "jdoe@example.com", "password": "REDACTED"})
+    assert "hunter2" not in serialized
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_nested_passwords(mock_sleep, data_storage):
+    trigger = _build_trigger(data_storage)
+    event = _event("evt-1", event_type="leaked_credential")
+    event["activity"]["header"]["duplicates"] = [{"uid": "dup-1", "password": "dup-secret-1"}]
+    event["activity"]["duplicates"] = [{"header": {"password": "dup-secret-2"}, "data": {"password": ""}}]
+    event["activity"]["data"] = {"access_types": [{"value": "IdP"}], "password": "hunter2"}
+    _run_next_batch(trigger, _fake_client([([event], "cursor-1")]))
+    serialized = trigger.push_events_to_intakes.call_args.kwargs["events"][0]
+    pushed = json.loads(serialized)
+    assert pushed["header"]["duplicates"] == [{"uid": "dup-1", "password": "REDACTED"}]
+    assert pushed["duplicates"] == [{"header": {"password": "REDACTED"}, "data": {"password": ""}}]
+    assert pushed["data"] == {"access_types": [{"value": "IdP"}], "password": "REDACTED"}
+    for secret in ("dup-secret-1", "dup-secret-2", "hunter2"):
+        assert secret not in serialized
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_nested_cookies(mock_sleep, data_storage):
+    trigger = _build_trigger(data_storage)
+    event = _event("evt-1", event_type="stealer_log")
+    event["activity"]["header"]["duplicates"] = [
+        {"uid": "dup-1", "data": {"cookies": [{"name": "sid", "value": "dup-cookie-1"}, "not-an-object"]}}
+    ]
+    event["activity"]["duplicates"] = [
+        {"data": {"cookies": [{"name": "sid", "value": "dup-cookie-2"}, {"name": "empty", "value": ""}]}}
+    ]
+    event["activity"]["data"] = {"access_types": [{"value": "IdP"}], "cookies": [{"name": "sid", "value": "cookie"}]}
+    _run_next_batch(trigger, _fake_client([([event], "cursor-1")]))
+    serialized = trigger.push_events_to_intakes.call_args.kwargs["events"][0]
+    pushed = json.loads(serialized)
+    assert pushed["header"]["duplicates"] == [
+        {"uid": "dup-1", "data": {"cookies": [{"name": "sid", "value": "REDACTED"}, "not-an-object"]}}
+    ]
+    assert pushed["duplicates"] == [
+        {"data": {"cookies": [{"name": "sid", "value": "REDACTED"}, {"name": "empty", "value": ""}]}}
+    ]
+    assert pushed["data"] == {"access_types": [{"value": "IdP"}], "cookies": [{"name": "sid", "value": "REDACTED"}]}
+    for secret in ("dup-cookie-1", "dup-cookie-2"):
+        assert secret not in serialized
+
+
+@patch("flareio_modules.trigger_flare_events.time.sleep")
+def test_next_batch_redacts_before_cutting(mock_sleep, data_storage):
+    # "x" grows by 7 bytes once redacted: the size must be measured after the redaction
+    credentials = [{"url": "https://example.com", "username": "u", "password": "x"}]
+    serialized = _push_one(
+        data_storage, {"content": "c" * 300_000, "credentials": credentials}, event_type="stealer_log"
+    )
+    pushed = json.loads(serialized)["data"]
+    assert len(serialized.encode("utf-8")) <= EVENT_BYTES_MAX_SIZE
+    assert pushed["truncated_fields"] == ["content"]
+    assert pushed["credentials"] == [{"url": "https://example.com", "username": "u", "password": "REDACTED"}]
 
 
 @pytest.mark.parametrize("content", ["x" * 300_000, "\n" * 200_000, "é" * 300_000])
