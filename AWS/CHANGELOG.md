@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-03 - 1.39.2
+
+### Fixed
+
+- Use the short private DNS name as device hostname, never the public DNS name or the instance ID
+- Skip instances without a usable private DNS name
+
+## 2026-11-27 - 1.39.1
+
+### Fixed
+
+- Fix `Read-only file system: '/tmp/tls'` crash by linking `/tmp/tls` to `/dev/shm`, keeping `/tmp` mountable
+
+
+## 2026-11-12 - 1.39.0
+
+### Changed
+
+- Migrate the module from Poetry to uv, with a `mise.toml` for test/lint/format tasks and Ruff replacing black/isort/autoflake
+- Upgrade to Python 3.14 and `sekoia-automation-sdk` 1.27
+
+## 2026-11-12 - 1.38.12
+
+### Added
+
+- Implement `reset_checkpoint` and `get_mapping_fields` for asset connectors
+
+### Changed
+
+- Upgrade sekoia-automation-sdk dependency
+
 ## 2026-11-10 - 1.38.11
 
 ### Fixed
