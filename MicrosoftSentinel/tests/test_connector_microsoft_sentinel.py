@@ -145,6 +145,9 @@ def test_serialize_incident(trigger, first_incident_item):
     assert serialized_incident["owner"]["assigned_to"] == "Joe Done"
     assert serialized_incident["additional_data"]["alerts_count"] == 3
     assert serialized_incident["labels"][0]["label_name"] == "label_name"
+    assert serialized_incident["created_time_utc"] == "2021-09-01T00:00:00+00:00"
+    assert serialized_incident["first_activity_time_utc"] == "2021-09-01T00:00:01+00:00"
+    assert serialized_incident["last_activity_time_utc"] == "2021-09-01T00:00:02+00:00"
 
 
 def test_get_incidents_without_batch(trigger, incidents_list):
