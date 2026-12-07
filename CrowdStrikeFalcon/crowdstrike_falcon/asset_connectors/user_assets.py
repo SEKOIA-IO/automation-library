@@ -19,7 +19,9 @@ from sekoia_automation.asset_connector.models.ocsf.risk_level import RiskLevelId
 from sekoia_automation.storage import PersistentJSON
 from sekoia_automation_models.sid import normalize_sid
 
+from crowdstrike_falcon import CrowdStrikeFalconModule
 from crowdstrike_falcon.asset_connectors.crowdstrike_user_model import CrowdStrikeUser, CrowdStrikeUserAccount
+from crowdstrike_falcon.asset_connectors.rate_limit import RateLimitedPushMixin
 from crowdstrike_falcon.client import CrowdstrikeFalconClient
 
 IDENTITY_ENTITIES_QUERY = """
@@ -65,7 +67,9 @@ IDENTITY_ENTITIES_QUERY = """
 """
 
 
-class CrowdstrikeUserAssetConnector(AssetConnector):
+class CrowdstrikeUserAssetConnector(RateLimitedPushMixin, AssetConnector):
+    module: CrowdStrikeFalconModule
+
     PRODUCT_NAME: str = "Crowdstrike Falcon"
     PRODUCT_VERSION = "N/A"
     LIMIT: int = 100
@@ -74,11 +78,44 @@ class CrowdstrikeUserAssetConnector(AssetConnector):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.context = PersistentJSON("context.json", self._data_path)
+        self._latest_time: str | None = None
 
     @property
     def most_recent_user_date(self) -> str | None:
         with self.context as cache:
             return cache.get(self.CHECKPOINT_KEY, None)
+
+    def get_mapped_fields(self) -> dict[str, str]:
+        """
+        Return the Identity Protection -> OCSF field mapping used for schema-change
+        fingerprinting.
+
+        Static OCSF constants are excluded: they never depend on the CrowdStrike payload,
+        so they cannot invalidate a checkpoint.
+        """
+        return {
+            "entityId": "user.uid",
+            "primaryDisplayName": "user.name",
+            "secondaryDisplayName": "user.full_name",
+            "emailAddresses": "user.email_addr",
+            "creationTime": "time",
+            "riskScore": "user.risk_score",
+            "riskScoreSeverity": "user.risk_level",
+            "roles.type": "user.type",
+            "accounts.dataSource": "user.account.type",
+            "accounts.domain": "user.domain",
+            "accounts.samAccountName": "user.account.name",
+            "accounts.objectSid": "user.account.uid",
+            "accounts.objectGuid": "user.account.uid",
+            "accounts.enabled": "enrichments.data.is_enabled",
+        }
+
+    def reset_checkpoint(self) -> None:
+        """Clear the checkpoint so every user is collected again on the next cycle."""
+        with self.context as cache:
+            cache.pop(self.CHECKPOINT_KEY, None)
+        self._latest_time = None
+        self.log("Checkpoint reset - a full user re-collection will occur on the next cycle", level="info")
 
     def update_checkpoint(self) -> None:
         """
@@ -86,9 +123,17 @@ class CrowdstrikeUserAssetConnector(AssetConnector):
 
         This method updates the persistent storage with the latest processed date
         to enable incremental data collection.
+
+        The SDK calls it after every successful push, but `_latest_time` is only known once
+        the whole listing was walked, and nothing is committed once a push failed: users
+        collected by an incomplete cycle are collected again by the next one.
         """
         if self._latest_time is None:
-            self.log("Warning: new_most_recent_date is None, skipping checkpoint update", level="warning")
+            self.log("No new user checkpoint to commit, skipping checkpoint update", level="info")
+            return
+
+        if self._push_failed:
+            self.log("A push failed during this cycle, skipping checkpoint update", level="warning")
             return
 
         try:
@@ -254,14 +299,27 @@ class CrowdstrikeUserAssetConnector(AssetConnector):
     def _fetch_identity_entities(self) -> Generator[CrowdStrikeUser, None, None]:
         """
         Fetch identity entities from Crowdstrike with checkpointing.
+
+        The most recent creation time is only remembered once the whole listing was walked,
+        and it is committed by `asset_fetch_cycle` once every batch has been pushed.
         """
         checkpoint = self.most_recent_user_date
         most_recent_date: str | None = checkpoint
+
+        # Nothing is collected yet: the pushes happening during this walk must not commit
+        # a checkpoint.
+        self._latest_time = None
+        self._push_failed = False
 
         if checkpoint:
             self.log(f"Resuming from checkpoint: {checkpoint}", level="info")
 
         for raw_entity in self.client.list_identity_entities(IDENTITY_ENTITIES_QUERY):
+            # Stopped: leave the walk incomplete so no checkpoint is committed
+            if not self.running:
+                self.log("Connector stopped, interrupting the user listing", level="info")
+                return
+
             entity = CrowdStrikeUser.model_validate(raw_entity)
             asset_date = entity.creationTime
 
@@ -272,10 +330,15 @@ class CrowdstrikeUserAssetConnector(AssetConnector):
                 most_recent_date = asset_date
 
             yield entity
+
+        if not self.running:
+            self.log("Connector stopped, interrupting the user listing", level="info")
+            return
+
+        # The whole listing was walked: remember the most recent creation time. It is
+        # committed at the end of the cycle, once every batch has been pushed.
         if most_recent_date and most_recent_date != checkpoint:
             self._latest_time = most_recent_date
-            self.update_checkpoint()
-            self.log(f"Checkpoint updated to: {most_recent_date}", level="info")
 
     def get_assets(self) -> Generator[UserOCSFModel, None, None]:
         """Retrieve user assets from Crowdstrike and map them to OCSF models."""
