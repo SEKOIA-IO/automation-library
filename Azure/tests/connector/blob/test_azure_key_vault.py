@@ -149,6 +149,17 @@ def test_azure_key_vault_decode_line(connector: AzureKeyVaultConnector, line: by
 
 
 @pytest.mark.asyncio
+async def test_azure_key_vault_bom_event_without_newline_is_forwarded_at_once(
+    connector: AzureKeyVaultConnector, storage: FakeBlobStorage
+):
+    """A blob being written holding a single BOM-prefixed event without trailing newline is forwarded at once."""
+    (event,) = audit_events(1)
+    storage.write("PT1H.json", BOM_UTF8 + orjson.dumps(event), modified_at=datetime.now(timezone.utc))
+
+    assert await collect(connector) == serialized(event)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("encode", [lambda content: content, gzip.compress], ids=["plain", "gzip"])
 async def test_azure_key_vault_blob_with_a_records_document(
     connector: AzureKeyVaultConnector, storage: FakeBlobStorage, blob_content: bytes, encode

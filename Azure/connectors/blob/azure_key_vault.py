@@ -57,6 +57,12 @@ class AzureKeyVaultConnector(AzureBlobConnector):
 
         return self._serialize(document)
 
+    def _is_last_line_complete(self, line: bytes | None, blob: BlobProperties) -> bool:
+        """
+        Tell if the last line of a blob, without a trailing newline, is a complete event (a BOM is ignored).
+        """
+        return super()._is_last_line_complete(line.removeprefix(BOM_UTF8) if line is not None else None, blob)
+
     def _decode(self, line: bytes | None, size: int, blob: BlobProperties) -> list[str]:
         """
         Return the Key Vault events of a line of a blob.
