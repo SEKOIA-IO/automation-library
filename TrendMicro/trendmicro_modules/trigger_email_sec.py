@@ -32,6 +32,15 @@ class TrendMicroConnectorConfiguration(DefaultConnectorConfiguration):
 class TrendMicroWorker(Thread):
     API_VERSION = "v1"
 
+    # Maximum duration of the window collected by one run. Each run completes its window and saves the checkpoint,
+    # so a backlog is drained over several runs and the memory used by a run is bounded by the events of a window.
+    MAX_WINDOW_DURATION = 60 * 60  # in seconds
+
+    # Once a window is complete, the checkpoint is moved at least up to this delay before the end of the window,
+    # even without events. A quiet tenant then polls a constant window instead of an ever-growing one, while logs
+    # indexed with a slight delay by the API are still collected by the next run.
+    LATE_EVENTS_DELAY = 5 * 60  # in seconds
+
     def __init__(self, connector: TrendMicroEmailSecurityConnector, log_type: str):
         super().__init__()
 
@@ -160,12 +169,11 @@ class TrendMicroWorker(Thread):
             content = response.json() if len(response.content) > 0 else None
             return content
 
-    def iterate_through_pages(self, from_timestamp: int) -> Generator[list]:
-        timestamp_now = int(time.time())
+    def iterate_through_pages(self, from_timestamp: int, to_timestamp: int) -> Generator[list]:
         params = {
             "type": self.log_type,
             "start": unixtime_to_iso8601(from_timestamp),
-            "end": unixtime_to_iso8601(timestamp_now),
+            "end": unixtime_to_iso8601(to_timestamp),
             "limit": self.connector.configuration.batch_size,
         }
         self.all_pages_fetched = False
@@ -194,11 +202,6 @@ class TrendMicroWorker(Thread):
                     return
 
                 self.all_pages_fetched = True
-                self.log(
-                    message=f"{self.log_type}: No events to forward. Waiting {self.frequency} seconds",
-                    level="info",
-                )
-                time.sleep(self.frequency)
                 return
 
             events = content.get("logs")
@@ -215,8 +218,8 @@ class TrendMicroWorker(Thread):
                 self.all_pages_fetched = True
                 return
 
-    def fetch_events(self, from_timestamp: int) -> Generator[list]:
-        for events in self.iterate_through_pages(from_timestamp):
+    def fetch_events(self, from_timestamp: int, to_timestamp: int) -> Generator[list]:
+        for events in self.iterate_through_pages(from_timestamp, to_timestamp):
             if events:
                 yield events
 
@@ -224,6 +227,10 @@ class TrendMicroWorker(Thread):
         batch_start_time = time.time()
 
         previous_timestamp = self.get_last_timestamp()
+        timestamp_now = int(time.time())
+        # bound the window: a backlog is collected over several runs, each one saving its checkpoint
+        window_end = min(timestamp_now, previous_timestamp + self.MAX_WINDOW_DURATION)
+        is_catching_up = window_end < timestamp_now
         # Events cached by previous versions lack recipient and genTime: they never match, so the few events of
         # the boundary second are pushed again once after an upgrade, rather than dropping distinct logs that share
         # the same mail and action
@@ -235,12 +242,9 @@ class TrendMicroWorker(Thread):
         pushed_events: list[tuple[int, dict[str, Any]]] = self.incomplete_window_events
         self.incomplete_window_events = []
         recent_pushed_events.update(self.get_event_key(metadata) for _, metadata in pushed_events)
-        has_fetched_events = False
 
         # Iterate through all the pages of the window and push each page as soon as it is fetched
-        for events in self.fetch_events(previous_timestamp):
-            has_fetched_events = True
-
+        for events in self.fetch_events(previous_timestamp, window_end):
             # skip the events already pushed in the previous run (boundary second) or earlier in this run
             next_events = []
             for event in events:
@@ -276,9 +280,13 @@ class TrendMicroWorker(Thread):
         # than events of the pages not fetched yet. The checkpoint is therefore persisted only once all the pages
         # of the window have been pushed: an interruption between pages leads to the window being collected again
         # (duplicates are possible) instead of skipping unpushed events.
-        if len(pushed_events) > 0 and self.all_pages_fetched:
-            last_event_timestamp = max(gen_time for gen_time, _ in pushed_events)
-            new_timestamp = max(last_event_timestamp, previous_timestamp)
+        if self.all_pages_fetched:
+            # The window is complete: move the checkpoint to the most recent pushed event and at least up to
+            # LATE_EVENTS_DELAY before the end of the window, so that an empty window, or one whose events were all
+            # already pushed, never blocks the collection. No pushed event is newer than this lower bound, so it
+            # doesn't lead to duplicates.
+            last_event_timestamp = max((gen_time for gen_time, _ in pushed_events), default=previous_timestamp)
+            new_timestamp = max(last_event_timestamp, previous_timestamp, window_end - self.LATE_EVENTS_DELAY)
 
             # The next run queries from the checkpoint second, inclusive: only the events of this second
             # have to be remembered to avoid duplicates, which keeps the cache bounded.
@@ -291,19 +299,20 @@ class TrendMicroWorker(Thread):
                 # the checkpoint doesn't move: keep the previous events of this second as well
                 self.set_recent_pushed_events(self.get_recent_pushed_events() + boundary_events)
 
-            events_lag = int(time.time()) - new_timestamp
-            EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.log_type).set(events_lag)
+            if len(pushed_events) > 0:
+                events_lag = int(time.time()) - last_event_timestamp
+                EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.log_type).set(
+                    events_lag
+                )
 
-        elif not self.all_pages_fetched:
+            else:
+                self.log(message=f"{self.log_type}: No events to forward", level="info")
+
+        else:
             # the window will be collected again: remember what was already pushed to avoid duplicating it
             self.incomplete_window_events = pushed_events
-
-        elif has_fetched_events and len(pushed_events) == 0:
-            self.log(
-                message=f"{self.log_type}: No events to forward. Waiting {self.frequency} seconds",
-                level="info",
-            )
-            time.sleep(self.frequency)
+            # a failed window is retried after the batch delay
+            is_catching_up = False
 
         # get the ending time and compute the duration to fetch the events
         batch_end_time = time.time()
@@ -312,6 +321,10 @@ class TrendMicroWorker(Thread):
         FORWARD_EVENTS_DURATION.labels(intake_key=self.connector.configuration.intake_key, type=self.log_type).observe(
             batch_duration
         )
+
+        # the backlog is collected without waiting between windows
+        if is_catching_up:
+            return
 
         # compute the remaining sleeping time. If greater than 0, sleep
         delta_sleep = self.frequency - batch_duration

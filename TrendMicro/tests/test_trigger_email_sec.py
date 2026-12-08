@@ -152,7 +152,7 @@ def test_fetch_event(trigger, response_message):
         requests_mock.Mocker() as mock_requests,
         patch(
             "trendmicro_modules.trigger_email_sec.TrendMicroWorker.get_last_timestamp",
-            return_value=0,
+            return_value=1666711174 - 60,
         ) as mock_get_ts,
         patch("trendmicro_modules.trigger_email_sec.TrendMicroWorker.set_last_timestamp") as mock_set_ts,
         patch("trendmicro_modules.trigger_email_sec.time") as mock_time,
@@ -189,7 +189,7 @@ def test_fetch_empty_content(trigger, response_message_empty):
         requests_mock.Mocker() as mock_requests,
         patch(
             "trendmicro_modules.trigger_email_sec.TrendMicroWorker.get_last_timestamp",
-            return_value=0,
+            return_value=1666711174 - 60,
         ) as mock_get_ts,
         patch("trendmicro_modules.trigger_email_sec.TrendMicroWorker.set_last_timestamp") as mock_set_ts,
         patch("trendmicro_modules.trigger_email_sec.time") as mock_time,
@@ -199,7 +199,7 @@ def test_fetch_empty_content(trigger, response_message_empty):
             [{"status_code": 204, "content": response_message_empty}],
         )
 
-        batch_duration = 60  # because we sleep after receiving no content
+        batch_duration = 0
         start_time = 1666711174.0
         end_time = start_time + batch_duration
         mock_time.time.side_effect = [start_time, start_time, end_time]
@@ -225,7 +225,7 @@ def build_log(mail_id: str, gen_time: int) -> dict:
 @pytest.fixture
 def paginated_responses():
     now = int(time.time())
-    checkpoint = now - 3600
+    checkpoint = now - 200  # within the last LATE_EVENTS_DELAY: the checkpoint follows the events
     max_gen_time = checkpoint + 120
     # logs are deliberately not sorted by genTime: the most recent one is on the first page
     pages = [
@@ -359,7 +359,7 @@ def test_first_window_is_retried_from_the_same_start_when_a_page_fails(trigger):
 
 def test_empty_page_with_next_token_does_not_end_the_window(trigger):
     url = "https://api.tmes.trendmicro.eu/api/v1/log/mailtrackinglog"
-    checkpoint = int(time.time()) - 3600
+    checkpoint = int(time.time()) - 200
     pages = [
         {"nextToken": "token%2Fpage2", "logs": [build_log("mail-1", checkpoint + 100)]},
         {"nextToken": "token%2Fpage3", "logs": []},
@@ -385,7 +385,7 @@ def test_empty_page_with_next_token_does_not_end_the_window(trigger):
 
 def test_logs_of_the_same_mail_are_not_deduplicated(trigger):
     url = "https://api.tmes.trendmicro.eu/api/v1/log/mailtrackinglog"
-    checkpoint = int(time.time()) - 3600
+    checkpoint = int(time.time()) - 200
     deferred_first = build_log("mail-1", checkpoint + 10) | {"action": "Deferred"}
     deferred_again = build_log("mail-1", checkpoint + 70) | {"action": "Deferred"}
     other_recipient = build_log("mail-1", checkpoint + 70) | {"action": "Deferred", "recipient": "other@example.com"}
@@ -412,7 +412,7 @@ def test_logs_of_the_same_mail_are_not_deduplicated(trigger):
 
 def test_legacy_recent_pushed_events_do_not_drop_distinct_logs(trigger):
     url = "https://api.tmes.trendmicro.eu/api/v1/log/mailtrackinglog"
-    checkpoint = int(time.time()) - 3600
+    checkpoint = int(time.time()) - 200
     boundary_log = build_log("mail-1", checkpoint) | {"action": "Deferred"}
     later_deferral = build_log("mail-1", checkpoint + 60) | {"action": "Deferred"}
     other_recipient = later_deferral | {"recipient": "other@example.com"}
@@ -516,7 +516,7 @@ def test_empty_body_behind_a_next_token_does_not_end_the_window(trigger, paginat
 
 def test_first_page_error_does_not_mark_the_window_as_complete(trigger):
     url = "https://api.tmes.trendmicro.eu/api/v1/log/mailtrackinglog"
-    checkpoint = int(time.time()) - 3600
+    checkpoint = int(time.time()) - 200
 
     consumer = TrendMicroWorker(connector=trigger, log_type="accepted_traffic")
     consumer.set_last_timestamp(checkpoint)
@@ -535,3 +535,108 @@ def test_first_page_error_does_not_mark_the_window_as_complete(trigger):
     logged_messages = [call.kwargs["message"] for call in trigger.log.call_args_list]
     assert not any("No events to forward" in message for message in logged_messages)
     mock_sleep.assert_called_once()
+
+
+def test_backlog_is_collected_over_bounded_windows(trigger):
+    url = "https://api.tmes.trendmicro.eu/api/v1/log/mailtrackinglog"
+    now = 1793016000
+    checkpoint = now - 3 * 3300 - 600  # a backlog of almost 3 hours: three bounded windows, then a last one
+    window = TrendMicroWorker.MAX_WINDOW_DURATION
+    delay = TrendMicroWorker.LATE_EVENTS_DELAY
+
+    consumer = TrendMicroWorker(connector=trigger, log_type="accepted_traffic")
+    consumer.set_last_timestamp(checkpoint)
+
+    with (
+        requests_mock.Mocker() as mock_requests,
+        patch("trendmicro_modules.trigger_email_sec.time.time", return_value=now),
+        patch("trendmicro_modules.trigger_email_sec.time.sleep") as mock_sleep,
+    ):
+        # 1st window: bounded to MAX_WINDOW_DURATION, with an event early in the window
+        mock_requests.get(url, status_code=200, json={"logs": [build_log("mail-1", checkpoint + 60)]})
+        consumer.next_batch()
+
+        assert mock_requests.last_request.qs["start"] == [unixtime_to_iso8601(checkpoint).lower()]
+        assert mock_requests.last_request.qs["end"] == [unixtime_to_iso8601(checkpoint + window).lower()]
+        # the checkpoint is saved at the end of the window (minus the delay for late events), not at the event
+        assert consumer.get_last_timestamp() == checkpoint + window - delay
+        assert consumer.get_recent_pushed_events() == []
+        # the backlog is collected without waiting
+        mock_sleep.assert_not_called()
+
+        # 2nd window: empty, the checkpoint still moves forward
+        second_start = checkpoint + window - delay
+        mock_requests.get(url, status_code=200, json={"logs": []})
+        consumer.next_batch()
+
+        assert mock_requests.last_request.qs["start"] == [unixtime_to_iso8601(second_start).lower()]
+        assert consumer.get_last_timestamp() == second_start + window - delay
+        mock_sleep.assert_not_called()
+
+        # 3rd window: its events were all already pushed (boundary second), the checkpoint still moves forward
+        third_start = second_start + window - delay
+        with trigger.context as cache:
+            cache["accepted_traffic"]["recent_pushed_events"] = [
+                TrendMicroWorker.get_event_metadata(build_log("mail-2", third_start))
+            ]
+        mock_requests.get(url, status_code=200, json={"logs": [build_log("mail-2", third_start)]})
+        consumer.next_batch()
+
+        assert consumer.get_last_timestamp() == third_start + window - delay
+        mock_sleep.assert_not_called()
+
+        # last window: it reaches now, the backlog is drained and the connector waits for the next batch
+        last_start = third_start + window - delay
+        assert last_start + window > now
+        mock_requests.get(url, status_code=200, json={"logs": []})
+        consumer.next_batch()
+
+        assert mock_requests.last_request.qs["end"] == [unixtime_to_iso8601(now).lower()]
+        assert consumer.get_last_timestamp() == now - delay
+        mock_sleep.assert_called_once_with(consumer.frequency)
+
+    assert pushed_mail_ids(trigger) == ["mail-1"]
+
+
+def test_quiet_tenant_polls_a_constant_window(trigger):
+    url = "https://api.tmes.trendmicro.eu/api/v1/log/mailtrackinglog"
+    now = 1793016000
+    delay = TrendMicroWorker.LATE_EVENTS_DELAY
+
+    consumer = TrendMicroWorker(connector=trigger, log_type="accepted_traffic")
+    previous_checkpoint = now - delay  # default lower bound of the first window
+    for elapsed in (0, 600, 1200):
+        with (
+            requests_mock.Mocker() as mock_requests,
+            patch("trendmicro_modules.trigger_email_sec.time.time", return_value=now + elapsed),
+            patch("trendmicro_modules.trigger_email_sec.time.sleep"),
+        ):
+            mock_requests.get(url, status_code=200, content=b"")
+            consumer.next_batch()
+
+            # without events, the window stays LATE_EVENTS_DELAY long instead of growing up to the 72h limit
+            assert mock_requests.last_request.qs["start"] == [unixtime_to_iso8601(previous_checkpoint).lower()]
+            assert consumer.get_last_timestamp() == now + elapsed - delay
+            previous_checkpoint = now + elapsed - delay
+
+    assert trigger.push_events_to_intakes.call_count == 0
+
+
+def test_failed_window_waits_for_the_next_batch_even_when_catching_up(trigger):
+    url = "https://api.tmes.trendmicro.eu/api/v1/log/mailtrackinglog"
+    now = 1793016000
+    checkpoint = now - 3 * 3600
+
+    consumer = TrendMicroWorker(connector=trigger, log_type="accepted_traffic")
+    consumer.set_last_timestamp(checkpoint)
+
+    with (
+        requests_mock.Mocker() as mock_requests,
+        patch("trendmicro_modules.trigger_email_sec.time.time", return_value=now),
+        patch("trendmicro_modules.trigger_email_sec.time.sleep") as mock_sleep,
+    ):
+        mock_requests.get(url, status_code=500, text="Internal Server Error")
+        consumer.next_batch()
+
+        assert consumer.get_last_timestamp() == checkpoint
+        mock_sleep.assert_called_once_with(consumer.frequency)
