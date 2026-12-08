@@ -26,6 +26,7 @@ class NozomiAccountValidator(AccountValidator):
             key_token=self.module.configuration.key_token,
             base_url=base_url,
             timeout=self.TIMEOUT,
+            verify=self.module.configuration.verify_certificate,
         )
         try:
             client.refresh_authorization()

@@ -157,7 +157,8 @@ class NozomiVantageConnector(AsyncConnector):
                 "nn-app-version": self._version,
             }
             self._nozomi_client = NozomiClient(
-                **self.module.configuration.dict(),
+                # Vantage is a SaaS with a trusted certificate: the option is for a Guardian or CMC
+                **self.module.configuration.dict(exclude={"verify_certificate"}),
                 page_size=self.configuration.page_size,
                 default_headers=default_headers,
             )

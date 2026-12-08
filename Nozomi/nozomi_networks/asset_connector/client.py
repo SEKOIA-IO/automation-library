@@ -1,4 +1,4 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from typing import Any
 
 import requests
@@ -14,6 +14,13 @@ class NozomiQueryError(Exception):
     def __init__(self, status_code: int, message: str) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+class NozomiQueryStoppedError(Exception):
+    """Raised when the client is asked to stop before sending its next request."""
+
+    def __init__(self) -> None:
+        super().__init__("The Nozomi query was stopped before its next request")
 
 
 class NozomiQueryClient:
@@ -37,14 +44,20 @@ class NozomiQueryClient:
         page_size: int = 1000,
         default_headers: dict[str, str] | None = None,
         timeout: int = 60,
+        verify: bool = True,
+        should_stop: Callable[[], bool] | None = None,
     ) -> None:
         self.key_name = key_name
         self.key_token = key_token
         self.base_url = base_url.rstrip("/")
         self.page_size = page_size
         self.timeout = timeout
+        # Checked before each query, so a long pagination stops between two requests
+        self.should_stop = should_stop
         self._authorization: str | None = None
         self._session = requests.Session()
+        # A Guardian or CMC uses a self-signed certificate until the customer replaces it
+        self._session.verify = verify
         if default_headers:
             self._session.headers.update(default_headers)
 
@@ -135,6 +148,8 @@ class NozomiQueryClient:
         return data
 
     def _query_assets(self, query: str) -> list[NozomiAsset]:
+        if self.should_stop is not None and self.should_stop():
+            raise NozomiQueryStoppedError()
         logger.info("Querying Nozomi assets: {query}", query=query)
         try:
             raw = self._do_query(query)
