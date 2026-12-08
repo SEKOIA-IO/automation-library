@@ -1,8 +1,19 @@
+import logging
 from datetime import datetime
 from typing import Any, cast
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    ValidationInfo,
+    ValidatorFunctionWrapHandler,
+    field_validator,
+    model_validator,
+)
 from pydantic.fields import FieldInfo
+
+logger = logging.getLogger(__name__)
 
 
 class WithSecureModel(BaseModel):
@@ -82,3 +93,19 @@ class WithSecureDevice(WithSecureModel):
     discEncryptionEnabled: bool | None = None
     encryptedDrives: list[WithSecureEncryptedDrive] = []
     vmRiskScore: float | None = None
+    businessContext: str | None = None
+
+    @field_validator("registrationTimestamp", "statusUpdateTimestamp", "lastRestartTime", mode="wrap")
+    @classmethod
+    def _invalid_date_to_none(
+        cls, value: Any, handler: ValidatorFunctionWrapHandler, info: ValidationInfo
+    ) -> datetime | None:
+        """
+        The API returns some dates as a millisecond epoch read as seconds (e.g. year 57778):
+        the date is dropped, not the device.
+        """
+        try:
+            return cast(datetime | None, handler(value))
+        except ValidationError:
+            logger.warning("Ignoring invalid %s %r", info.field_name, value)
+            return None

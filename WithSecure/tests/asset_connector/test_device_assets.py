@@ -1,3 +1,4 @@
+import ipaddress
 import json
 from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock
@@ -43,6 +44,7 @@ SERVER_DEVICE = {
     "registrationTimestamp": "2023-05-17T06:42:03.062Z",
     "lastRestartTime": "2023-05-19T08:00:00Z",
     "vmRiskScore": 42,
+    "businessContext": "Public web server",
     "online": True,
 }
 
@@ -125,6 +127,7 @@ def test_map_server(connector):
     assert asset.time == device.last_seen_time
     assert device.uid == SERVER_DEVICE["id"]
     assert device.hostname == device.name == "SRV-WEB-01"
+    assert device.desc == "Public web server"
     assert device.type_id == DeviceTypeId.SERVER
     assert device.os.name == "Windows Server 2022 21H2"
     assert device.os.type_id == OSTypeId.WINDOWS
@@ -199,6 +202,31 @@ def test_map_relay(connector):
     assert asset.enrichments is None
 
 
+@pytest.mark.parametrize(
+    "ips,macs,expected",
+    [
+        (["192.0.2.10/24"], "00-00-5E-00-53-01", [("192.0.2.10", "00:00:5E:00:53:01", "host")]),
+        (
+            ["192.0.2.10/24", "198.51.100.4/24"],
+            "00-00-5E-00-53-01",
+            [
+                ("192.0.2.10", None, "host"),
+                ("198.51.100.4", None, None),
+                (None, "00:00:5E:00:53:01", None),
+            ],
+        ),
+        ([], None, None),
+    ],
+)
+def test_get_network_interfaces(ips, macs, expected):
+    device = WithSecureDevice.model_validate({"id": "x", "name": "host", "macAddresses": macs})
+    interfaces = WithSecureDeviceAssetConnector._get_network_interfaces(
+        device, [ipaddress.ip_interface(ip) for ip in ips]
+    )
+
+    assert (None if interfaces is None else [(i.ip, i.mac, i.hostname) for i in interfaces]) == expected
+
+
 def test_get_storage_encryption_skips_unknown_status():
     device = WithSecureDevice.model_validate(
         {"id": "x", "encryptedDrives": [{"drive": "C:"}], "discEncryptionEnabled": True}
@@ -225,6 +253,16 @@ def test_map_tolerates_nulls_and_float_risk_score(connector):
     assert asset.device.risk_score == 42
 
 
+def test_get_assets_ignores_invalid_date(connector, api):
+    # millisecond epoch formatted as seconds by the API
+    api.get(API_LIST_DEVICES_URL, json={"items": [{**SERVER_DEVICE, "lastRestartTime": "+57778-02-14T04:40:00Z"}]})
+
+    [asset] = connector.get_assets()
+
+    assert asset.device.boot_time is None
+    assert asset.device.last_seen_time == 1684588516.55
+
+
 def test_map_minimal_device(connector):
     asset = map_device(connector, {"id": "only-id", "ipAddresses": "not-an-ip"})
 
@@ -234,6 +272,7 @@ def test_map_minimal_device(connector):
     assert asset.device.network_interfaces is None
     assert asset.device.org is None
     assert asset.device.groups is None
+    assert asset.device.desc is None
     assert asset.enrichments is None
     assert asset.time > 0
 
@@ -330,6 +369,16 @@ def test_checkpoint_skips_devices_not_updated(connector, api):
 
     connector.update_checkpoint()
     assert connector.most_recent_date_seen == "2023-05-21T10:00:00+00:00"
+
+
+def test_checkpoint_resends_device_updated_during_listing(connector, api):
+    # the device was read before its 09:30 update, while a later page moved the checkpoint to 10:00
+    with connector.context as cache:
+        cache["most_recent_date_seen"] = "2023-05-21T10:00:00+00:00"
+    updated = {**MOBILE_DEVICE, "statusUpdateTimestamp": "2023-05-21T09:30:00Z"}
+    api.get(API_LIST_DEVICES_URL, json={"items": [SERVER_DEVICE, updated]})
+
+    assert [asset.device.uid for asset in connector.get_assets()] == [MOBILE_DEVICE["id"]]
 
 
 def test_checkpoint_unchanged_without_newer_device(connector, api):

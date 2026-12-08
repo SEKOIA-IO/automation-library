@@ -47,6 +47,7 @@ mapping:
           "registrationTimestamp": "2023-05-17T06:42:03.062Z",
           "lastRestartTime": "2023-05-19T08:00:00Z",
           "vmRiskScore": 42,
+          "businessContext": "Public web server",
           "online": true
         }
 
@@ -143,6 +144,12 @@ mapping:
       logic: "Direct mapping"
       description: "Device name"
 
+    - source: "businessContext"
+      target: "device.desc"
+      type: "string"
+      logic: "Direct mapping, not set when empty"
+      description: "Context of the device set by the administrator"
+
     - source: "serialNumber"
       target: "device.uid_alt"
       type: "string"
@@ -227,7 +234,7 @@ mapping:
     - source: "lastRestartTime"
       target: "device.boot_time"
       type: "timestamp"
-      logic: "ISO 8601 to Unix epoch"
+      logic: "ISO 8601 to Unix epoch, not set when the date is invalid"
       description: "Last boot time"
 
     # ORGANIZATION AND GROUPS
@@ -302,22 +309,6 @@ mapping:
       logic: "Set only when the DNS name contains a dot"
       description: "Fully qualified domain name"
 
-  not_mapped:
-    - field: "publicIpAddress"
-      reason: "NAT egress address shared by every device behind the same gateway: not an interface of the device"
-    - field: "vendor_name"
-      reason: "WithSecure does not expose the hardware manufacturer"
-    - field: "domain"
-      reason: "WithSecure does not expose the device domain"
-    - field: "hypervisor"
-      reason: "Not exposed by the WithSecure devices API"
-    - field: "os_machine_uuid"
-      reason: "Not exposed by the WithSecure devices API"
-    - field: "is_trusted"
-      reason: "No trust signal in the WithSecure devices API"
-    - field: "location"
-      reason: "Not exposed by the WithSecure devices API"
-
   ocsf_samples:
     - name: "Device Inventory Info – WithSecure Elements"
       description: "Transformed WithSecure device to OCSF Device Inventory Info"
@@ -353,6 +344,7 @@ mapping:
             "hostname": "SRV-WEB-01",
             "boot_time": 1684483200.0,
             "created_time": 1684305723.062,
+            "desc": "Public web server",
             "first_seen_time": 1684305723.062,
             "groups": [
               {

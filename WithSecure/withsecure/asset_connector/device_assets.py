@@ -1,7 +1,7 @@
 import ipaddress
 from collections import Counter
 from collections.abc import Generator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any, ClassVar, Literal
 
@@ -86,6 +86,10 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         "disabled": "Disabled",
         "disabledByGpo": "Disabled",
     }
+
+    # a device updated while the listing runs may be read before its update and stay older than
+    # the checkpoint set from a later page: devices this close to the checkpoint are re-sent
+    CHECKPOINT_MARGIN: timedelta = timedelta(hours=1)
 
     COMPLIANCE_STATES: ClassVar[dict[str, bool]] = {
         "allOk": True,
@@ -236,6 +240,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
             uid=device.id,
             hostname=device.name or device.dnsAddress or device.id,
             name=device.name,
+            desc=device.businessContext or None,
             os=self._get_os(device),
             ip=primary_ip,
             subnet=subnet,
@@ -311,13 +316,14 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         """
         checkpoint = datetime.fromisoformat(self.most_recent_date_seen) if self.most_recent_date_seen else None
         max_date = checkpoint
+        threshold = checkpoint - self.CHECKPOINT_MARGIN if checkpoint else None
 
         for device in self._fetch_devices():
             updated_at = device.statusUpdateTimestamp
             if updated_at:
                 if max_date is None or updated_at > max_date:
                     max_date = updated_at
-                if checkpoint and updated_at < checkpoint:
+                if threshold and updated_at < threshold:
                     self._skipped["not_updated"] += 1
                     continue
             yield device
@@ -330,6 +336,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         return {
             "id": "device.uid",
             "name": "device.name",
+            "businessContext": "device.desc",
             "dnsAddress": "enrichments.data.Full_qualified_domain_name",
             "type": "device.type_id",
             "subscription.productVariant": "device.type_id",
