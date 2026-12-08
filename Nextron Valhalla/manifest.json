@@ -1,0 +1,46 @@
+{
+  "configuration": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Nextron Valhalla",
+    "type": "object",
+    "properties": {
+      "valhalla_api_key": {
+        "type": "string",
+        "title": "Valhalla API key",
+        "description": "API key from valhalla.nextron-systems.com. The default is the public demo key, which only grants the community feed. Stored as a secret: masked once the account is saved.",
+        "default": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "sekoia_api_key": {
+        "type": "string",
+        "title": "Sekoia API key",
+        "description": "Bearer token from Sekoia (Settings \u2192 Workspace \u2192 API Keys). Used to push rules into the Sekoia Rules Catalog. Stored as a secret: masked once the account is saved."
+      },
+      "sekoia_base_url": {
+        "type": "string",
+        "title": "Sekoia API base URL",
+        "description": "Region-specific base URL. Default https://api.sekoia.io covers FRA1. For FRA2/MCO1/UAE1 use https://app.<region>.sekoia.io/api.",
+        "default": "https://api.sekoia.io"
+      },
+      "community_uuid": {
+        "type": "string",
+        "title": "Sekoia community UUID",
+        "description": "Optional. Only needed when the API key has access to several communities (e.g. MSSP keys): the sync then only reads and writes rules of this community. To find the UUID, open the community in Sekoia, go to Settings > General and copy the part of the URL between /communities/ and /community-details."
+      }
+    },
+    "required": [
+      "sekoia_api_key"
+    ],
+    "secrets": [
+      "valhalla_api_key",
+      "sekoia_api_key"
+    ]
+  },
+  "description": "Nextron Valhalla is the rule feed of Nextron Systems, offering more than 24,000 YARA and more than 4,000 Sigma rules, curated and regularly updated by Nextron's threat researchers. This integration brings Valhalla's Sigma rules into the Sekoia Rules Catalog and keeps them up to date automatically, so new and improved detections reach your environment without manual work. You choose whether imported rules arrive enabled or disabled, so you stay in control of which detections run. Valhalla customers receive the full feed; without a subscription, the free community feed is available.",
+  "name": "Nextron Valhalla",
+  "slug": "nextron-valhalla",
+  "categories": [
+    "Threat Intelligence"
+  ],
+  "uuid": "a81edea4-3259-4c20-b68d-0bdc923349d7",
+  "version": "1.0.1"
+}

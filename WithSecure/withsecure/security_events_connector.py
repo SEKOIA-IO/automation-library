@@ -47,7 +47,7 @@ class SecurityEventsConnector(Connector):
 
     def __init__(self, *args: Any, **kwargs: Any | None) -> None:
         super().__init__(*args, **kwargs)
-        self.context = PersistentJSON("context.json", self._data_path)
+        self.context = PersistentJSON("context.json", self.data_path)
         self.from_date = self.most_recent_date_seen
 
     @property

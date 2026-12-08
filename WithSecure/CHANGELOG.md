@@ -6,11 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
-## 2026-10-09 - 2.18.0
+## 2026-12-07 - 2.19.0
 
 ### Added
 
 - Add the device asset connector
+
+## 2026-12-02 - 2.18.0
+
+### Added
+
+- Add support for Fission execution engine.
+
+### Changed
+
+- Use the same Docker image (Python 3.14 on Debian bookworm) and development tooling as the other modules.
+- Remove unused dependencies.
+- Declare the dependencies imported directly by the module.
+- Upgrade sekoia-automation-sdk to 1.29.0.
+
+### Fixed
+
+- Use the public `data_path` of sekoia-automation-sdk instead of its private `_data_path` attribute.
 
 ## 2026-09-15 - 2.17.1
 

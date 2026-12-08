@@ -15,7 +15,8 @@
       },
       "frequency": {
           "type": "integer",
-          "description": "Batch frequency in seconds"
+          "description": "Batch frequency in seconds",
+          "default": 10800
       },
       "sekoia_api_key": {
           "description": "API key to use from sekoia.io",
@@ -24,10 +25,16 @@
       "batch_size": {
           "description": "Batch size for each request",
           "type": "integer"
+      },
+      "batch_push_interval": {
+          "type": "number",
+          "description": "Delay in seconds between two batch pushes, to stay under the asset management API rate limit",
+          "minimum": 0,
+          "default": 1
       }
     },
     "required": ["sekoia_api_key"],
     "secrets": ["sekoia_api_key"],
-    "internal": ["sekoia_base_url", "sekoia_api_key", "frequency", "batch_size"]
+    "internal": ["sekoia_base_url", "sekoia_api_key", "frequency", "batch_size", "batch_push_interval"]
   }
 }
