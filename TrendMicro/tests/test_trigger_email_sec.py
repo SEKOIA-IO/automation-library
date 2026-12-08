@@ -362,12 +362,24 @@ def test_logs_beyond_the_window_end_do_not_move_the_checkpoint_past_it(trigger, 
     # it is remembered, so that it isn't pushed again when its window is collected
     assert recent_mail_ids(consumer) == ["mail-2"]
 
+    # an empty window before the one of this log doesn't forget it
+    clock.now = NOW + 60
+    with requests_mock.Mocker() as mock_requests:
+        mock_requests.get(URL, status_code=200, json={"logs": []})
+        consumer.next_batch()
+
+    assert consumer.get_last_timestamp() == NOW + 60 - DELAY
+    assert recent_mail_ids(consumer) == ["mail-2"]
+
     clock.now = NOW + DELAY
     with requests_mock.Mocker() as mock_requests:
         mock_requests.get(URL, status_code=200, json={"logs": [newer_log]})
         consumer.next_batch()
 
     assert pushed_mail_ids(trigger) == ["mail-1", "mail-2"]
+    # once behind the checkpoint, it is forgotten
+    assert consumer.get_last_timestamp() == NOW
+    assert consumer.get_recent_pushed_events() == []
 
 
 def test_logs_without_a_valid_gen_time_are_pushed_once(trigger, clock):

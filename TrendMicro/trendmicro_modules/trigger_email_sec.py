@@ -290,8 +290,14 @@ class TrendMicroWorker(Thread):
             self.set_last_timestamp(window_end)
             # The next run queries from the checkpoint second, inclusive: only the events of this second (or later,
             # if the API returned any) have to be remembered to avoid duplicates, which keeps the cache bounded.
+            # The events remembered by previous runs are kept as long as they are not behind the new checkpoint.
             self.set_recent_pushed_events(
-                [metadata for gen_time, metadata in pushed_events if gen_time is not None and gen_time >= window_end]
+                [
+                    metadata
+                    for metadata in self.get_recent_pushed_events()
+                    if (gen_time := self.get_event_timestamp(metadata)) is not None and gen_time >= window_end
+                ]
+                + [metadata for gen_time, metadata in pushed_events if gen_time is not None and gen_time >= window_end]
             )
             # the window is committed: its events no longer need to be remembered
             self.incomplete_window_events = []

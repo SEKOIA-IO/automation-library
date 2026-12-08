@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trend Micro Email Security: accept event dates with fractional seconds
 - Trend Micro Email Security: bound each collected window to one hour so that a backlog is drained over several runs, each one saving its checkpoint
 - Trend Micro Email Security: collect up to 5 minutes before now and move the checkpoint to the end of each complete window, so that logs indexed late by the API are not skipped and a quiet tenant no longer polls an ever-growing window
-- Trend Micro Email Security: remember pushed events even when their `genTime` is missing or invalid, and always release the context lock on errors
+- Trend Micro Email Security: remember pushed events even when their `genTime` is missing or invalid, keep remembering the events newer than the checkpoint, and always release the context lock on errors
 - Fix the type annotation of `intake_key` in the development runner for Pydantic v2
 
 ## 2026-11-05 - 1.7.1
