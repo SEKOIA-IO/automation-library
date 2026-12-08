@@ -36,9 +36,9 @@ class TrendMicroWorker(Thread):
     # so a backlog is drained over several runs and the memory used by a run is bounded by the events of a window.
     MAX_WINDOW_DURATION = 60 * 60  # in seconds
 
-    # Once a window is complete, the checkpoint is moved at least up to this delay before the end of the window,
-    # even without events. A quiet tenant then polls a constant window instead of an ever-growing one, while logs
-    # indexed with a slight delay by the API are still collected by the next run.
+    # Logs can be indexed by the API some time after their genTime. A window ends this delay before now, and the
+    # checkpoint moves to the end of the window once it is complete: a log indexed within this delay is collected,
+    # whatever the genTime of the other logs, and a quiet tenant polls a constant window.
     LATE_EVENTS_DELAY = 5 * 60  # in seconds
 
     def __init__(self, connector: TrendMicroEmailSecurityConnector, log_type: str):
@@ -60,7 +60,7 @@ class TrendMicroWorker(Thread):
         # genTime and metadata of the events already pushed from a window whose pages could not all be fetched.
         # The checkpoint isn't saved for such a window, so it is collected again on the next run: these events are
         # kept in memory until the window is complete so that each retry doesn't push them again.
-        self.incomplete_window_events: list[tuple[int, dict[str, Any]]] = []
+        self.incomplete_window_events: list[tuple[int | None, dict[str, Any]]] = []
 
     def stop(self):
         self._stop_event.set()
@@ -80,16 +80,14 @@ class TrendMicroWorker(Thread):
     def get_last_timestamp(self) -> int:
         now = int(time.time())  # in seconds
 
-        self.connector.context_lock.acquire()
-        with self.connector.context as cache:
+        with self.connector.context_lock, self.connector.context as cache:
             most_recent_ts_seen = cache.get(self.log_type, {}).get("last_timestamp")
-        self.connector.context_lock.release()
 
-        # if undefined, retrieve events from the last 5 minutes.
+        # if undefined, retrieve the events of the 5 minutes before the delay for late events.
         # This lower bound is persisted: if the first window is interrupted, the next run must restart from it
         # instead of computing a later one, otherwise the events of the unread pages would be skipped.
         if most_recent_ts_seen is None:
-            most_recent_ts_seen = now - 5 * 60
+            most_recent_ts_seen = now - self.LATE_EVENTS_DELAY - 5 * 60
             self.set_last_timestamp(most_recent_ts_seen)
             return most_recent_ts_seen
 
@@ -101,23 +99,14 @@ class TrendMicroWorker(Thread):
         return most_recent_ts_seen
 
     def get_recent_pushed_events(self) -> list[Any]:
-        self.connector.context_lock.acquire()
-        with self.connector.context as cache:
+        with self.connector.context_lock, self.connector.context as cache:
             result = cache.get(self.log_type, {}).get("recent_pushed_events", [])
-        self.connector.context_lock.release()
 
         return result
 
     def set_last_timestamp(self, last_timestamp: int) -> None:
-        self.connector.context_lock.acquire()
-
-        with self.connector.context as cache:
-            if self.log_type not in cache.keys():
-                cache[self.log_type] = {}
-
-            cache[self.log_type]["last_timestamp"] = last_timestamp
-
-        self.connector.context_lock.release()
+        with self.connector.context_lock, self.connector.context as cache:
+            cache.setdefault(self.log_type, {})["last_timestamp"] = last_timestamp
 
     # Several logs can share the same mail and action (e.g. one per recipient, or successive deferrals):
     # the recipient and the generation time are part of the identity of a log
@@ -134,15 +123,18 @@ class TrendMicroWorker(Thread):
         )
 
     def set_recent_pushed_events(self, events: list[Any]) -> None:
-        self.connector.context_lock.acquire()
+        with self.connector.context_lock, self.connector.context as cache:
+            cache.setdefault(self.log_type, {})["recent_pushed_events"] = [
+                self.get_event_metadata(event) for event in events
+            ]
 
-        with self.connector.context as cache:
-            if self.log_type not in cache.keys():
-                cache[self.log_type] = {}
+    @staticmethod
+    def get_event_timestamp(event: dict[str, Any]) -> int | None:
+        try:
+            return iso8601_to_timestamp(event["genTime"])
 
-            cache[self.log_type]["recent_pushed_events"] = [self.get_event_metadata(event) for event in events]
-
-        self.connector.context_lock.release()
+        except KeyError, TypeError, ValueError:
+            return None
 
     def log(self, *args, **kwargs):
         self.connector.log(*args, **kwargs)
@@ -227,10 +219,18 @@ class TrendMicroWorker(Thread):
         batch_start_time = time.time()
 
         previous_timestamp = self.get_last_timestamp()
-        timestamp_now = int(time.time())
-        # bound the window: a backlog is collected over several runs, each one saving its checkpoint
-        window_end = min(timestamp_now, previous_timestamp + self.MAX_WINDOW_DURATION)
-        is_catching_up = window_end < timestamp_now
+        # the window ends LATE_EVENTS_DELAY before now, so that logs indexed late are collected, and is bounded:
+        # a backlog is collected over several runs, each one saving its checkpoint
+        collection_limit = int(time.time()) - self.LATE_EVENTS_DELAY
+        window_end = min(collection_limit, previous_timestamp + self.MAX_WINDOW_DURATION)
+        is_catching_up = window_end < collection_limit
+
+        if window_end <= previous_timestamp:
+            # the checkpoint is already at the collection limit: wait for the next batch
+            self.log(message=f"{self.log_type}: No events to forward", level="info")
+            time.sleep(self.frequency)
+            return
+
         # Events cached by previous versions lack recipient and genTime: they never match, so the few events of
         # the boundary second are pushed again once after an upgrade, rather than dropping distinct logs that share
         # the same mail and action
@@ -242,7 +242,7 @@ class TrendMicroWorker(Thread):
         # the worker's own and is extended in place after each successful push: if this attempt is interrupted by
         # an exception (request timeout, intake failure...), the retry still knows what was already forwarded.
         # It is cleared only once the complete window is committed.
-        pushed_events: list[tuple[int, dict[str, Any]]] = self.incomplete_window_events
+        pushed_events: list[tuple[int | None, dict[str, Any]]] = self.incomplete_window_events
         recent_pushed_events.update(self.get_event_key(metadata) for _, metadata in pushed_events)
 
         # Iterate through all the pages of the window and push each page as soon as it is fetched
@@ -256,6 +256,10 @@ class TrendMicroWorker(Thread):
                     next_events.append(event)
 
             if len(next_events) > 0:
+                # computed before the push: a failure here must not leave pushed events unremembered
+                next_pushed_events = [
+                    (self.get_event_timestamp(event), self.get_event_metadata(event)) for event in next_events
+                ]
                 batch_of_events = [orjson.dumps(event).decode("utf-8") for event in next_events]
                 self.log(
                     message=f"{self.log_type}: Forwarded {len(next_events)} events to the intake",
@@ -266,10 +270,7 @@ class TrendMicroWorker(Thread):
                 )
 
                 self.connector.push_events_to_intakes(events=batch_of_events)
-                pushed_events.extend(
-                    (iso8601_to_timestamp(event.get("genTime")), self.get_event_metadata(event))
-                    for event in next_events
-                )
+                pushed_events.extend(next_pushed_events)
 
                 OUTCOMING_EVENTS.labels(intake_key=self.connector.configuration.intake_key, type=self.log_type).inc(
                     len(batch_of_events)
@@ -283,34 +284,26 @@ class TrendMicroWorker(Thread):
         # of the window have been pushed: an interruption between pages leads to the window being collected again
         # (duplicates are possible) instead of skipping unpushed events.
         if self.all_pages_fetched:
-            # The window is complete: move the checkpoint to the most recent pushed event and at least up to
-            # LATE_EVENTS_DELAY before the end of the window, so that an empty window, or one whose events were all
-            # already pushed, never blocks the collection. No pushed event is newer than this lower bound, so it
-            # doesn't lead to duplicates.
-            last_event_timestamp = max((gen_time for gen_time, _ in pushed_events), default=previous_timestamp)
-            new_timestamp = max(last_event_timestamp, previous_timestamp, window_end - self.LATE_EVENTS_DELAY)
-
-            # The next run queries from the checkpoint second, inclusive: only the events of this second
-            # have to be remembered to avoid duplicates, which keeps the cache bounded.
-            boundary_events = [metadata for gen_time, metadata in pushed_events if gen_time == new_timestamp]
-            if new_timestamp > previous_timestamp:
-                self.set_last_timestamp(new_timestamp)
-                self.set_recent_pushed_events(boundary_events)
-
-            elif len(boundary_events) > 0:
-                # the checkpoint doesn't move: keep the previous events of this second as well
-                self.set_recent_pushed_events(self.get_recent_pushed_events() + boundary_events)
-
+            # The window is complete: the checkpoint moves to its end. It doesn't depend on the genTime of the
+            # returned logs, so a log generated before the end of the window but indexed late, within
+            # LATE_EVENTS_DELAY, is still in the next window.
+            self.set_last_timestamp(window_end)
+            # The next run queries from the checkpoint second, inclusive: only the events of this second (or later,
+            # if the API returned any) have to be remembered to avoid duplicates, which keeps the cache bounded.
+            self.set_recent_pushed_events(
+                [metadata for gen_time, metadata in pushed_events if gen_time is not None and gen_time >= window_end]
+            )
             # the window is committed: its events no longer need to be remembered
             self.incomplete_window_events = []
 
-            if len(pushed_events) > 0:
-                events_lag = int(time.time()) - last_event_timestamp
+            gen_times = [gen_time for gen_time, _ in pushed_events if gen_time is not None]
+            if len(gen_times) > 0:
+                events_lag = int(time.time()) - max(gen_times)
                 EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.log_type).set(
                     events_lag
                 )
 
-            else:
+            if len(pushed_events) == 0:
                 self.log(message=f"{self.log_type}: No events to forward", level="info")
 
         else:
