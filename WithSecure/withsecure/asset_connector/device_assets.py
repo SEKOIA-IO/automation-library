@@ -95,7 +95,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.context = PersistentJSON("device_context.json", self._data_path)
+        self.context = PersistentJSON("device_context.json", self.data_path)
         self._latest_time: str | None = None
         self._skipped: Counter[str] = Counter()
         self._listing_complete = False
@@ -287,6 +287,10 @@ class WithSecureDeviceAssetConnector(AssetConnector):
                 # the API may return empty objects
                 if not item:
                     continue
+                if not isinstance(item, dict):
+                    self._skipped["invalid"] += 1
+                    self.log(f"Skipping invalid device item: {item!r}", level="warning")
+                    continue
                 try:
                     yield WithSecureDevice.model_validate(item)
                 except ValidationError as error:
@@ -304,12 +308,9 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         Yield the devices updated since the checkpoint.
         The new checkpoint is computed only once the whole listing is read: the listing is not
         ordered, so an intermediate checkpoint would skip the devices of the next pages.
-        The last device is held back until the checkpoint is set: the SDK saves the checkpoint
-        after each pushed batch, and the last batch may be pushed before this generator ends.
         """
         checkpoint = datetime.fromisoformat(self.most_recent_date_seen) if self.most_recent_date_seen else None
         max_date = checkpoint
-        pending: WithSecureDevice | None = None
 
         for device in self._fetch_devices():
             updated_at = device.statusUpdateTimestamp
@@ -319,15 +320,10 @@ class WithSecureDeviceAssetConnector(AssetConnector):
                 if checkpoint and updated_at < checkpoint:
                     self._skipped["not_updated"] += 1
                     continue
-            if pending is not None:
-                yield pending
-            pending = device
+            yield device
 
         if self._listing_complete and max_date and max_date != checkpoint:
             self._latest_time = max_date.isoformat()
-
-        if pending is not None:
-            yield pending
 
     def get_mapped_fields(self) -> dict[str, str]:
         """Return the WithSecure -> OCSF field mapping, mirroring device_mapping.yml."""
@@ -373,10 +369,16 @@ class WithSecureDeviceAssetConnector(AssetConnector):
             self.log(f"Checkpoint updated to {self._latest_time}", level="debug")
 
     def get_assets(self) -> Generator[DeviceOCSFModel]:
+        """
+        The last asset is held back until the listing is over and the checkpoint is set: the SDK
+        saves the checkpoint after each pushed batch, and the last batch may be pushed before this
+        generator ends.
+        """
         self.log("Starting WithSecure device asset collection", level="info")
         self._latest_time = None
         self._skipped.clear()
         total = 0
+        pending: DeviceOCSFModel | None = None
 
         try:
             for device in self.iterate_devices():
@@ -387,10 +389,15 @@ class WithSecureDeviceAssetConnector(AssetConnector):
                     self.log(f"Skipping device {device.id}: {error}", level="warning")
                     continue
                 total += 1
-                yield asset
+                if pending is not None:
+                    yield pending
+                pending = asset
         except Exception as error:
             self.log(f"Failed to collect WithSecure devices: {human_readable_api_exception(error)}", level="error")
             raise
+
+        if pending is not None:
+            yield pending
 
         self.log(
             f"WithSecure device asset collection complete - {total} devices collected, skipped: "

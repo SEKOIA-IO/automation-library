@@ -21,6 +21,7 @@ dev = [
     "pytest-cov",
     "requests-mock",
     "pytest-mock>=3.10.0",
+    "pyyaml>=6",
 ]
 lint = [
     "ruff>=0.14",

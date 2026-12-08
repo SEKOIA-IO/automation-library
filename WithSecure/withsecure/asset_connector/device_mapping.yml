@@ -37,11 +37,11 @@ mapping:
           "dnsAddress": "SRV-WEB-01",
           "firewallState": "enabled",
           "protectionStatusOverview": "allOk",
-          "macAddresses": "0E-E3-1C-E3-00-00",
+          "macAddresses": "00-00-5E-00-53-01",
           "ipAddresses": "172.31.40.211/20",
           "publicIpAddress": "203.0.113.73",
-          "computerModel": "t3.large",
-          "serialNumber": "ec298270-651b-f728-d6be-000000000000",
+          "computerModel": "Standard VM",
+          "serialNumber": "00000000-0000-0000-0000-000000000001",
           "discEncryptionEnabled": false,
           "statusUpdateTimestamp": "2023-05-20T13:15:16.550Z",
           "registrationTimestamp": "2023-05-17T06:42:03.062Z",
@@ -364,13 +364,13 @@ mapping:
             "is_compliant": true,
             "is_managed": true,
             "last_seen_time": 1684588516.55,
-            "model": "t3.large",
+            "model": "Standard VM",
             "name": "SRV-WEB-01",
             "network_interfaces": [
               {
                 "hostname": "SRV-WEB-01",
                 "ip": "172.31.40.211",
-                "mac": "0E:E3:1C:E3:00:00"
+                "mac": "00:00:5E:00:53:01"
               }
             ],
             "org": {
@@ -379,7 +379,7 @@ mapping:
             },
             "risk_score": 42,
             "subnet": "172.31.32.0/20",
-            "uid_alt": "ec298270-651b-f728-d6be-000000000000"
+            "uid_alt": "00000000-0000-0000-0000-000000000001"
           },
           "enrichments": [
             {

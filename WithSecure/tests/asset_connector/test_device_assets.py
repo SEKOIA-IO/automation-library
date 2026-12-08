@@ -33,11 +33,11 @@ SERVER_DEVICE = {
     "dnsAddress": "SRV-WEB-01",
     "firewallState": "disabledByGpoOk",
     "protectionStatusOverview": "allOk",
-    "macAddresses": "0E-E3-1C-E3-00-00",
+    "macAddresses": "00-00-5E-00-53-01",
     "ipAddresses": "172.31.40.211/20",
     "publicIpAddress": "203.0.113.73",
-    "computerModel": "t3.large",
-    "serialNumber": "ec298270-651b-f728-d6be-000000000000",
+    "computerModel": "Standard VM",
+    "serialNumber": "00000000-0000-0000-0000-000000000001",
     "discEncryptionEnabled": False,
     "statusUpdateTimestamp": "2023-05-20T13:15:16.550Z",
     "registrationTimestamp": "2023-05-17T06:42:03.062Z",
@@ -131,9 +131,9 @@ def test_map_server(connector):
     assert device.ip == "172.31.40.211"
     assert device.subnet == "172.31.32.0/20"
     assert [(i.ip, i.mac, i.hostname) for i in device.network_interfaces] == [
-        ("172.31.40.211", "0E:E3:1C:E3:00:00", "SRV-WEB-01"),
+        ("172.31.40.211", "00:00:5E:00:53:01", "SRV-WEB-01"),
     ]
-    assert device.model == "t3.large"
+    assert device.model == "Standard VM"
     assert device.vendor_name is None
     assert device.uid_alt == SERVER_DEVICE["serialNumber"]
     assert device.created_time == device.first_seen_time == 1684305723.062
@@ -267,7 +267,7 @@ def test_get_assets_paginates_and_skips_invalid_items(connector, api):
     api.get(
         API_LIST_DEVICES_URL,
         [
-            {"json": {"items": [SERVER_DEVICE, {}, {"name": "no id"}], "nextAnchor": "page-2"}},
+            {"json": {"items": [SERVER_DEVICE, {}, {"name": "no id"}, "not a device"], "nextAnchor": "page-2"}},
             {"json": {"items": [DESKTOP_DEVICE, MOBILE_DEVICE, RELAY_DEVICE]}},
         ],
     )
@@ -287,7 +287,7 @@ def test_get_assets_paginates_and_skips_invalid_items(connector, api):
     assert connector._latest_time == "2023-05-21T10:00:00+00:00"
     connector.log.assert_any_call(
         "WithSecure device asset collection complete - 4 devices collected, skipped: "
-        "1 invalid, 0 unmappable, 0 not updated since the checkpoint",
+        "2 invalid, 0 unmappable, 0 not updated since the checkpoint",
         level="info",
     )
 
@@ -397,3 +397,15 @@ def test_get_assets_skips_unmappable_device(connector, api, mocker):
     assets = list(connector.get_assets())
 
     assert [asset.device.uid for asset in assets] == [DESKTOP_DEVICE["id"]]
+
+
+def test_checkpoint_set_before_last_asset_when_last_device_is_unmappable(connector, api, mocker):
+    # the last mapped asset, not the last device, is held back until the checkpoint is set
+    with pytest.raises(ValidationError) as error:
+        WithSecureDevice.model_validate({})
+    mocker.patch.object(connector, "map_fields", side_effect=[map_device(connector, SERVER_DEVICE), error.value])
+    api.get(API_LIST_DEVICES_URL, json={"items": [SERVER_DEVICE, DESKTOP_DEVICE]})
+
+    latest_times = [connector._latest_time for _ in connector.get_assets()]
+
+    assert latest_times == ["2023-05-21T10:00:00+00:00"]
