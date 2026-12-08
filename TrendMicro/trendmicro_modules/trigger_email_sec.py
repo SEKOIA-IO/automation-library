@@ -238,9 +238,11 @@ class TrendMicroWorker(Thread):
 
         # keep only the genTime and the metadata of the pushed events, not their payloads,
         # to bound the memory used by a large catch-up window.
-        # Start from the events already pushed by the previous, incomplete, attempts of this window.
+        # Start from the events already pushed by the previous, incomplete, attempts of this window. The list is
+        # the worker's own and is extended in place after each successful push: if this attempt is interrupted by
+        # an exception (request timeout, intake failure...), the retry still knows what was already forwarded.
+        # It is cleared only once the complete window is committed.
         pushed_events: list[tuple[int, dict[str, Any]]] = self.incomplete_window_events
-        self.incomplete_window_events = []
         recent_pushed_events.update(self.get_event_key(metadata) for _, metadata in pushed_events)
 
         # Iterate through all the pages of the window and push each page as soon as it is fetched
@@ -299,6 +301,9 @@ class TrendMicroWorker(Thread):
                 # the checkpoint doesn't move: keep the previous events of this second as well
                 self.set_recent_pushed_events(self.get_recent_pushed_events() + boundary_events)
 
+            # the window is committed: its events no longer need to be remembered
+            self.incomplete_window_events = []
+
             if len(pushed_events) > 0:
                 events_lag = int(time.time()) - last_event_timestamp
                 EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.log_type).set(
@@ -309,8 +314,7 @@ class TrendMicroWorker(Thread):
                 self.log(message=f"{self.log_type}: No events to forward", level="info")
 
         else:
-            # the window will be collected again: remember what was already pushed to avoid duplicating it
-            self.incomplete_window_events = pushed_events
+            # the window will be collected again: self.incomplete_window_events keeps what was already pushed
             # a failed window is retried after the batch delay
             is_catching_up = False
 

@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import orjson
 import pytest
+import requests
 import requests_mock
 
 from trendmicro_modules import TrendMicroModule
@@ -640,3 +641,39 @@ def test_failed_window_waits_for_the_next_batch_even_when_catching_up(trigger):
 
         assert consumer.get_last_timestamp() == checkpoint
         mock_sleep.assert_called_once_with(consumer.frequency)
+
+
+@pytest.mark.parametrize("failure", ["request_exception", "push_failure"])
+def test_retry_cache_survives_an_exception_during_the_window(trigger, paginated_responses, failure):
+    checkpoint, max_gen_time, pages = paginated_responses
+    url = "https://api.tmes.trendmicro.eu/api/v1/log/mailtrackinglog"
+
+    consumer = TrendMicroWorker(connector=trigger, log_type="accepted_traffic")
+    consumer.set_last_timestamp(checkpoint)
+
+    with requests_mock.Mocker() as mock_requests, patch("trendmicro_modules.trigger_email_sec.time.sleep"):
+        if failure == "request_exception":
+            # the second page times out: the exception escapes next_batch, as it would in run()
+            mock_requests.get(url, [{"status_code": 200, "json": pages[0]}, {"exc": requests.exceptions.ReadTimeout}])
+            expected_error: type[Exception] = requests.exceptions.ReadTimeout
+        else:
+            # the intake rejects the second page
+            mock_requests.get(url, [{"status_code": 200, "json": page} for page in pages])
+            trigger.push_events_to_intakes.side_effect = [None, RuntimeError("intake unavailable")]
+            expected_error = RuntimeError
+
+        with pytest.raises(expected_error):
+            consumer.next_batch()
+
+    assert consumer.get_last_timestamp() == checkpoint
+    assert sorted(metadata["mailID"] for _, metadata in consumer.incomplete_window_events) == ["mail-1", "mail-2"]
+
+    # the retry doesn't push the first page again
+    trigger.push_events_to_intakes.reset_mock(side_effect=True)
+    with requests_mock.Mocker() as mock_requests, patch("trendmicro_modules.trigger_email_sec.time.sleep"):
+        mock_requests.get(url, [{"status_code": 200, "json": page} for page in pages])
+        consumer.next_batch()
+
+    assert pushed_mail_ids(trigger) == ["mail-3", "mail-4", "mail-5", "mail-6"]
+    assert consumer.get_last_timestamp() == max_gen_time
+    assert consumer.incomplete_window_events == []
