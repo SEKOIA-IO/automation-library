@@ -106,15 +106,6 @@ def connection(root: str, nodes: list[dict], has_next: bool = False, end_cursor:
     }
 
 
-def allowed_markings(ids: list[str]) -> dict:
-    """GraphQL body of the `me { allowed_marking }` query."""
-    return {"data": {"me": {"allowed_marking": [{"id": marking_id} for marking_id in ids]}}}
-
-
-def is_allowed_markings_query(request) -> bool:
-    return "allowed_marking" in request.json()["query"]
-
-
 def graphql_error(name: str, message: str, http_status: int = 200) -> dict:
     return {
         "errors": [

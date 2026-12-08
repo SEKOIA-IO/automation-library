@@ -7,18 +7,21 @@ from opencti_modules.pagination import DEFAULT_LIMIT, MAX_LIMIT
 INVALID_FILTERS_MESSAGE = "Invalid filters: expected an OpenCTI FilterGroup {mode, filters, filterGroups}"
 FILTER_MODES = {"and", "or"}
 FILTER_FIELDS = {"key", "values", "operator", "mode"}
-# Deeper groups are not a real use case and would only exhaust the recursion
-MAX_FILTER_DEPTH = 10
+GROUP_FIELDS = {"mode", "filters", "filterGroups"}
+# Levels of nested filterGroups below the root group: deeper is not a real use case and would exhaust the recursion
+MAX_NESTED_GROUPS = 10
 
 
 def validate_user_filters(filters: Any) -> dict[str, Any] | None:
     """Check the shape of the advanced `filters` argument, nested groups included.
 
-    Only the structure is checked: keys, operators and values are validated by the platform.
+    Only the structure is checked: filter keys, operators and values are validated by the platform.
+    Unknown fields are rejected here: the platform would answer "Field ... is not defined by type", which reads as an
+    incompatible server. `{}` (an untouched object argument) means no filter, like None.
     """
-    if filters is None:
+    if filters is None or filters == {}:
         return None
-    if not _is_filter_group(filters, depth=1):
+    if not _is_filter_group(filters, depth=0):
         raise ArgumentError(INVALID_FILTERS_MESSAGE)
     return filters
 
@@ -31,8 +34,9 @@ def _is_mode(value: Any) -> bool:
 def _is_filter_group(group: Any, depth: int) -> bool:
     """FilterGroup {mode: FilterMode!, filters: [Filter!]!, filterGroups: [FilterGroup!]!}."""
     return (
-        depth <= MAX_FILTER_DEPTH
+        depth <= MAX_NESTED_GROUPS
         and isinstance(group, dict)
+        and set(group) <= GROUP_FIELDS
         and _is_mode(group.get("mode"))
         and isinstance(group.get("filters"), list)
         and isinstance(group.get("filterGroups"), list)
@@ -91,18 +95,13 @@ def get_string(arguments: dict[str, Any], name: str, required: bool = False) -> 
     return value.strip()
 
 
-def get_string_list(arguments: dict[str, Any], name: str, allowed: set[str] | None = None) -> list[str] | None:
+def get_string_list(arguments: dict[str, Any], name: str) -> list[str] | None:
     value = arguments.get(name)
     if value is None or value == []:
         return None
     if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
         raise ArgumentError(f"{name} must be a list of non-empty strings")
-    values = [item.strip() for item in value]
-    if allowed is not None:
-        unknown = sorted(set(values) - allowed)
-        if unknown:
-            raise ArgumentError(f"{name}: unsupported value(s) {', '.join(unknown)}")
-    return values
+    return [item.strip() for item in value]
 
 
 def get_enum(arguments: dict[str, Any], name: str, allowed: tuple[str, ...], default: str) -> str:

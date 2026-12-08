@@ -180,6 +180,41 @@ def test_get_entity_found_on_x_opencti_aliases(make_action, requests_mock):
     assert result["x_opencti_aliases"] == ["EXCERT"]
 
 
+def test_get_entity_any_sdo_type(make_action, requests_mock):
+    """Types outside the historical list (Report, Grouping, Case-*...) are accepted and come back named."""
+    report = sdo(
+        id="report-1",
+        standard_id="report--1",
+        entity_type="Report",
+        representative={"main": "Example campaign", "secondary": None},
+        name="Example campaign",
+        description="Campaign report",
+        report_types=["threat-report"],
+        published="2026-10-20T00:00:00.000Z",
+    )
+    requests_mock.post(GRAPHQL_URL, json=connection("stixDomainObjects", [report]))
+    result = make_action(GetEntityByNameOrAlias).run({"name": "EXAMPLE CAMPAIGN", "types": ["Report"]})
+
+    request = requests_mock.last_request
+    assert variables(request)["types"] == ["Report"]
+    assert "... on Report { name description report_types published }" in request.json()["query"]
+    assert result["found"] is True
+    assert result["matched_on"] == "name"
+    assert (result["entity_type"], result["name"], result["report_types"]) == (
+        "Report",
+        "Example campaign",
+        ["threat-report"],
+    )
+
+
+def test_get_entity_matched_on_uses_the_representative_name(make_action, requests_mock):
+    # Without `name` in the answer (e.g. a type whose fragment lacks it), matched_on still says "name"
+    entity = sdo(entity_type="Case-Incident", representative={"main": "Example Group", "secondary": None})
+    requests_mock.post(GRAPHQL_URL, json=connection("stixDomainObjects", [entity]))
+    result = make_action(GetEntityByNameOrAlias).run({"name": "example group"})
+    assert result["matched_on"] == "name"
+
+
 def test_get_entity_not_found(make_action, requests_mock):
     requests_mock.post(GRAPHQL_URL, json=EMPTY_SDO)
     assert make_action(GetEntityByNameOrAlias).run({"name": "nothing"}) == {"found": False}
@@ -191,7 +226,6 @@ def test_get_entity_not_found(make_action, requests_mock):
     [
         ({}, "name is required"),
         ({"name": ""}, "name is required"),
-        ({"name": "x", "types": ["Report"]}, "types: unsupported value(s) Report"),
         ({"name": "x", "types": "Malware"}, "types must be a list of non-empty strings"),
     ],
 )
@@ -268,6 +302,21 @@ def test_get_observable_explicit_match_key(make_action, requests_mock):
 
 
 @pytest.mark.parametrize(
+    ("arguments", "key", "value"),
+    [
+        ({"value": "64496", "match_key": "number"}, "number", "64496"),  # Autonomous-System
+        ({"value": "jdoe", "match_key": " account_login "}, "account_login", "jdoe"),  # User-Account
+        ({"value": "C:\\Temp", "match_key": "path"}, "path", "C:\\Temp"),  # Directory
+        ({"value": "198.51.100.7", "match_key": "  "}, "value", "198.51.100.7"),  # blank: auto
+    ],
+)
+def test_get_observable_any_match_key(make_action, requests_mock, arguments, key, value):
+    requests_mock.post(GRAPHQL_URL, json=connection("stixCyberObservables", []))
+    assert make_action(GetObservableExactMatch).run(arguments) == {"found": False}
+    assert filter_values(requests_mock.last_request) == [(key, [value])]
+
+
+@pytest.mark.parametrize(
     ("value", "key"),
     [
         ("d41d8cd98f00b204e9800998ecf8427e", "hashes.MD5"),
@@ -288,7 +337,7 @@ def test_detect_match_key(value, key):
     ("arguments", "message"),
     [
         ({}, "value is required"),
-        ({"value": "x", "match_key": "hashes.SHA-3"}, "match_key must be one of"),
+        ({"value": "x", "match_key": 1}, "match_key must be a string"),
         ({"value": "x", "observable_types": [""]}, "observable_types must be a list of non-empty strings"),
     ],
 )

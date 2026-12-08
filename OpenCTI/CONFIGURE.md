@@ -68,7 +68,8 @@ the markings of the data the playbooks need:
   connector is marked with the *"Copyright … The MITRE Corporation"* statement, not with a TLP: without it, *Get attack
   pattern by MITRE ID* never finds anything and MITRE threat actors, malware and tools are not found either.
 
-*List marking definitions* only returns the markings allowed to the user (its `allowed_marking` in OpenCTI).
+*List marking definitions* returns every marking definition of the platform, as the OpenCTI API does, including
+those the user is not allowed to see on objects.
 
 ### Account fields
 
@@ -95,6 +96,14 @@ the markings of the data the playbooks need:
   return `found` plus, when found, the fields of the object at the top level (raw OpenCTI field names such as
   `x_opencti_score`, `objectMarking`, `createdBy`). When nothing matches, the result is exactly `{"found": false}`.
 - *Get observable exact match* returns **one** observable; *Search observables* returns **several**.
+- When several objects match a Get action, the **first** one is returned, without ordering (as pycti `read()`): e.g.
+  *APT28* as both an Intrusion-Set and a Threat-Actor-Group, or a value shared by a Domain-Name and a Hostname.
+  Restrict `types` / `observable_types` to choose.
+- Types (`types`, `observable_types`) are exact OpenCTI entity types (`StixFile`, not `File`). OpenCTI silently ignores
+  unknown observable types: a typo gives `found: false`, or a search over every observable type.
+- *Get observable exact match* matches on `value` (IP, domain, URL, email…), `name` (file name) or a hash by default
+  (`match_key: auto`), and accepts any other observable attribute as `match_key`, e.g. `number` (Autonomous-System),
+  `account_login` (User-Account), `path` (Directory).
 
 ### Advanced `filters` argument
 
@@ -134,9 +143,12 @@ enabled:
 }
 ```
 
-Errors: a malformed object, at any nesting level (up to 10 levels of `filterGroups`), fails before any request with
-*Invalid filters: expected an OpenCTI FilterGroup {mode, filters, filterGroups}*; an unknown key or operator fails
-with the OpenCTI message (e.g. `OpenCTI API error FUNCTIONAL_ERROR: …`).
+An empty object `{}` means no filter. Up to 10 levels of nested `filterGroups` are accepted below the root group.
+
+Errors: a malformed object at any level, including a field other than `mode` / `filters` / `filterGroups` in a group
+or `key` / `values` / `operator` / `mode` in a filter, fails before any request with *Invalid filters: expected an
+OpenCTI FilterGroup {mode, filters, filterGroups}*; an unknown filter key or operator fails with the OpenCTI message
+(e.g. `OpenCTI API error FUNCTIONAL_ERROR: …`).
 
 Reference: <https://docs.opencti.io/latest/reference/filters/>
 
@@ -144,7 +156,7 @@ Reference: <https://docs.opencti.io/latest/reference/filters/>
 
 | Error | Fix |
 | --- | --- |
-| *Authentication to OpenCTI failed: check the API token and that the user's role allows API token usage* | The token is invalid, expired or revoked: copy it again from *Profile → API access*. On recent 7.x, also check that the user's role has **Allow token usage** |
+| *Authentication to OpenCTI failed: check the API token and that the user's role allows API token usage* | The token is invalid, expired or revoked: generate a new token for the user (open the user → *API Tokens* → **+ Generate Token**, see step 4; a token is shown only once), or copy it from *Profile → API access* for a regular user. On recent 7.x, also check that the user's role has **Allow token usage** |
 | *The OpenCTI user is not allowed to perform this request* | Give the user a role with the **Access knowledge** capability |
 | *TLS verification failed for …* | Paste the CA certificate in `ca_certificate`, or (tests only) disable `verify_certificate` |
 | *Unable to reach OpenCTI at …* | Check the URL and that the platform is reachable from Sekoia.io |

@@ -15,7 +15,7 @@
         "minLength": 1
       },
       "observable_types": {
-        "description": "Restrict to these observable types (e.g. IPv4-Addr, IPv6-Addr, Domain-Name, Hostname, Url, Email-Addr, Mac-Addr, StixFile, Artifact, Autonomous-System, User-Agent, Cryptocurrency-Wallet)",
+        "description": "Restrict to these exact OpenCTI observable types, e.g. IPv4-Addr, IPv6-Addr, Domain-Name, Hostname, Url, Email-Addr, Mac-Addr, StixFile (not File), Artifact, Autonomous-System, User-Agent, Cryptocurrency-Wallet. Unknown types are ignored by OpenCTI, which then searches every observable type",
         "type": "array",
         "items": {
           "type": "string"

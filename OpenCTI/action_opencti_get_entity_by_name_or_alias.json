@@ -1,7 +1,7 @@
 {
   "uuid": "19590171-1a4d-416b-bc98-b120a8a424f1",
   "name": "Get entity by name or alias",
-  "description": "Get the OpenCTI entity (threat actor, intrusion set, malware, tool, organization, sector, country...) whose name or one of its aliases equals the value (case-insensitive). Returns found: false when unknown.",
+  "description": "Get the OpenCTI entity (threat actor, intrusion set, malware, tool, report, organization, sector, country... any STIX domain object) whose name or one of its aliases equals the value (case-insensitive). When several entities match, the first one is returned (no ordering): restrict types to choose. Returns found: false when unknown.",
   "docker_parameters": "opencti_get_entity_by_name_or_alias",
   "slug": "get_entity_by_name_or_alias",
   "arguments": {
@@ -15,35 +15,10 @@
         "minLength": 1
       },
       "types": {
-        "description": "Restrict to these entity types",
+        "description": "Restrict to these exact OpenCTI entity types (default: every STIX domain object type), e.g. Intrusion-Set, Threat-Actor-Group, Malware, Tool, Campaign, Report, Organization, Sector, Country, Vulnerability. Restrict them when a name exists under several types (e.g. an Intrusion-Set and a Threat-Actor-Group)",
         "type": "array",
         "items": {
-          "type": "string",
-          "enum": [
-            "Attack-Pattern",
-            "Campaign",
-            "Channel",
-            "Course-Of-Action",
-            "Event",
-            "Incident",
-            "Infrastructure",
-            "Intrusion-Set",
-            "Malware",
-            "Narrative",
-            "Threat-Actor-Group",
-            "Threat-Actor-Individual",
-            "Tool",
-            "Vulnerability",
-            "Organization",
-            "Individual",
-            "Sector",
-            "System",
-            "Country",
-            "Region",
-            "City",
-            "Administrative-Area",
-            "Position"
-          ]
+          "type": "string"
         }
       }
     },
@@ -61,7 +36,7 @@
         "type": "boolean"
       },
       "matched_on": {
-        "description": "Field that matched: name, aliases or x_opencti_aliases",
+        "description": "Field that matched: name (representative name of the entity), aliases or x_opencti_aliases",
         "type": "string",
         "enum": [
           "name",
@@ -96,7 +71,7 @@
           "string",
           "null"
         ],
-        "description": "Name (file name for StixFile observables)"
+        "description": "Name (absent for notes, opinions and observed data)"
       },
       "description": {
         "type": [
@@ -135,6 +110,117 @@
           "string",
           "null"
         ]
+      },
+      "report_types": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Report types (reports)"
+      },
+      "published": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Publication date (reports)"
+      },
+      "context": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Context (groupings)"
+      },
+      "attribute_abstract": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Abstract (notes)"
+      },
+      "content": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Content (notes)"
+      },
+      "note_types": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Note types (notes)"
+      },
+      "opinion": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Opinion (opinions)"
+      },
+      "explanation": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Explanation (opinions)"
+      },
+      "first_observed": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "First observation (observed data)"
+      },
+      "last_observed": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Last observation (observed data)"
+      },
+      "number_observed": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Number of observations (observed data)"
+      },
+      "pattern_type": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Pattern type (indicators)"
+      },
+      "pattern": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Pattern (indicators)"
+      },
+      "result_name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Result name (malware analyses)"
+      },
+      "product": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Analysis product (malware analyses)"
       },
       "confidence": {
         "type": [

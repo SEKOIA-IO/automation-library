@@ -1,7 +1,7 @@
 {
   "uuid": "17e8eb34-823c-4f4c-a1e7-4e1d062ffa0d",
   "name": "List marking definitions",
-  "description": "List the OpenCTI marking definitions (TLP, PAP, statements...) the configured user is allowed to see, with their ids, e.g. to use them in filters.",
+  "description": "List the OpenCTI marking definitions (TLP, PAP, statements...) with their ids, e.g. to use them in filters.",
   "docker_parameters": "opencti_list_marking_definitions",
   "slug": "list_marking_definitions",
   "arguments": {
@@ -36,7 +36,7 @@
     "type": "object",
     "properties": {
       "items": {
-        "description": "Marking definitions allowed to the configured user",
+        "description": "Marking definitions",
         "type": "array",
         "items": {
           "type": "object",
@@ -100,7 +100,7 @@
         }
       },
       "total": {
-        "description": "Number of matches in OpenCTI among the markings allowed to the user (not only those returned)",
+        "description": "Number of matches in OpenCTI (not only those returned)",
         "type": [
           "integer",
           "null"

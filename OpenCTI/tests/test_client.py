@@ -14,6 +14,7 @@ from opencti_modules.client import (
     build_client,
     build_retry,
     module_version,
+    normalize_base_url,
     resolve_ssl_verify,
     write_ca_bundle,
 )
@@ -81,7 +82,7 @@ def test_build_client_parameters():
         client = build_client(configuration())
 
     constructor.assert_called_once_with(
-        url="https://opencti.example.com/",
+        url="https://opencti.example.com",  # trailing "/" removed
         token="token",
         ssl_verify=True,
         log_level="error",
@@ -92,7 +93,7 @@ def test_build_client_parameters():
     )
     assert client.api_url == "https://opencti.example.com/graphql"
     assert client.session_requests_timeout == (10, 60)
-    assert PROVIDER == "SekoiaIO/1.0.0"
+    assert PROVIDER == f"SekoiaIO/{module_version()}"
 
 
 def test_build_client_silences_pycti_info_logs():
@@ -112,6 +113,7 @@ def test_build_client_mounts_retry_adapter(scheme):
     assert retry.allowed_methods == frozenset({"POST"})
     assert retry.raise_on_status is False
     assert retry.read == 0  # a timed out query is not replayed
+    assert retry.other == 0  # nor a TLS error
     assert retry.respect_retry_after_header is True
     assert retry.retry_after_max == 10
 
@@ -151,3 +153,26 @@ def test_long_retry_after_is_capped():
     retry = build_retry()
     assert retry.parse_retry_after("3600") == 10
     assert retry.parse_retry_after("2") == 2
+
+
+@pytest.mark.parametrize(
+    ("base_url", "expected"),
+    [
+        ("https://opencti.example.com", "https://opencti.example.com"),
+        ("  https://opencti.example.com/  ", "https://opencti.example.com"),
+        ("https://opencti.example.com/graphql", "https://opencti.example.com"),
+        ("https://opencti.example.com/GraphQL/", "https://opencti.example.com"),
+        ("https://example.com/opencti/graphql", "https://example.com/opencti"),
+        ("https://example.com/graphql-proxy", "https://example.com/graphql-proxy"),
+        ("https://graphql", "https://graphql"),  # a host named graphql is kept
+        ("https://graphql/", "https://graphql"),
+        ("https://graphql:4000/graphql", "https://graphql:4000"),
+    ],
+)
+def test_normalize_base_url(base_url, expected):
+    assert normalize_base_url(base_url) == expected
+
+
+def test_build_client_uses_the_normalized_url():
+    client = build_client(OpenCTIModuleConfiguration(base_url=" https://opencti.example.com/graphql ", api_token="t"))
+    assert client.api_url == "https://opencti.example.com/graphql"

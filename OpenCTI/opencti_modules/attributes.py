@@ -45,6 +45,8 @@ killChainPhases { id kill_chain_name phase_name x_opencti_order }
     + EXTERNAL_REFERENCES
 )
 
+# Every Stix-Domain-Object type (the lookup searches them all by default): one fragment per type or interface,
+# with the identifying fields of pycti StixDomainObject.properties. Case covers Case-Incident / Rfi / Rft / Feedback.
 SDO_ATTRIBUTES = (
     """
 id standard_id entity_type parent_types representative { main secondary }
@@ -68,6 +70,16 @@ confidence revoked created modified created_at updated_at
 ... on Vulnerability { name description x_opencti_aliases }
 ... on Identity { name description x_opencti_aliases identity_class }
 ... on Location { name description x_opencti_aliases }
+... on Report { name description report_types published }
+... on Grouping { name description context }
+... on Note { attribute_abstract content note_types }
+... on Opinion { opinion explanation }
+... on ObservedData { first_observed last_observed number_observed }
+... on Indicator { name description pattern_type pattern }
+... on DataComponent { name description }
+... on DataSource { name description }
+... on MalwareAnalysis { result_name product }
+... on Case { name description }
 """
 )
 
@@ -88,6 +100,3 @@ MARKING_ATTRIBUTES = """
 id standard_id entity_type definition_type definition x_opencti_order x_opencti_color
 created modified created_at updated_at
 """
-
-# Current user (pycti User.me): only the ids of the markings it may see, to restrict List marking definitions
-ALLOWED_MARKING_ATTRIBUTES = "allowed_marking { id }"

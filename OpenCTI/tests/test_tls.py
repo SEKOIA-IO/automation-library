@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from ipaddress import IPv4Address
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from cryptography import x509
@@ -97,8 +98,11 @@ def https_server(private_ca) -> Iterator[str]:
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    yield f"https://127.0.0.1:{server.server_port}"
-    server.shutdown()
+    try:
+        yield f"https://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_query_succeeds_with_private_ca(https_server, private_ca):
@@ -111,5 +115,6 @@ def test_query_succeeds_with_private_ca(https_server, private_ca):
 def test_query_fails_without_private_ca(https_server):
     client = build_client(OpenCTIModuleConfiguration(base_url=https_server, api_token="token"))
 
-    with pytest.raises(Exception, match="CERTIFICATE_VERIFY_FAILED"):
+    with patch("urllib3.util.retry.time.sleep") as sleep, pytest.raises(Exception, match="CERTIFICATE_VERIFY_FAILED"):
         client.query("query { me { id } }")
+    sleep.assert_not_called()  # a TLS error is reported at once, never retried

@@ -14,8 +14,9 @@ class OpenCTIAccountValidator(AccountValidator):
     def validate(self) -> bool:
         try:
             client = make_client(self.module, lambda message, level: self.log(message, level=level))  # type: ignore[arg-type]
-            # Cheapest authenticated call: any user can run it, and it raises with the real reason
-            # (unlike client.health_check(), which logs and returns False)
+            # Cheapest authenticated call, and it raises with the real reason (unlike client.health_check(), which logs
+            # and returns False). It needs Access knowledge (or the marking / access settings capabilities): a user
+            # without it is rejected here, as it would be by every action
             client.marking_definition.list(first=1, customAttributes="id")
             return True
         except Exception as exc:

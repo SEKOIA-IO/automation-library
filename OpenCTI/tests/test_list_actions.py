@@ -8,7 +8,6 @@ from opencti_modules.action_list_marking_definitions import ListMarkingDefinitio
 from opencti_modules.action_list_reports import ListReports
 from opencti_modules.action_observables import SearchObservables
 from opencti_modules.attributes import (
-    ALLOWED_MARKING_ATTRIBUTES,
     INDICATOR_ATTRIBUTES,
     MARKING_ATTRIBUTES,
     REPORT_ATTRIBUTES,
@@ -18,10 +17,8 @@ from opencti_modules.filters import INVALID_FILTERS_MESSAGE
 from tests.conftest import (
     GRAPHQL_URL,
     TOKEN,
-    allowed_markings,
     connection,
     external_references,
-    is_allowed_markings_query,
     meta,
 )
 
@@ -327,14 +324,44 @@ def test_invalid_nested_filters_are_rejected_before_any_request(make_action, req
     assert requests_mock.call_count == 0
 
 
-def test_too_deep_filter_groups_are_rejected(make_action, requests_mock):
+def nested(levels: int) -> dict:
     filters = group()
-    for _ in range(10):
+    for _ in range(levels):
         filters = group(groups=[filters])
+    return filters
+
+
+def test_too_deep_filter_groups_are_rejected(make_action, requests_mock):
+    action = make_action(ListIndicators)
+    assert action.run({"filters": nested(11)}) is None
+    action.error.assert_called_once_with(INVALID_FILTERS_MESSAGE)
+    assert requests_mock.call_count == 0
+
+
+def test_ten_nested_filter_groups_are_accepted(make_action, requests_mock):
+    requests_mock.post(GRAPHQL_URL, json=connection("indicators", []))
+    assert make_action(ListIndicators).run({"filters": nested(10)}) is not None
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"mode": "and", "filters": [], "filterGroups": [], "foo": 1},  # root group
+        group(groups=[{"mode": "or", "filters": [], "filterGroups": [], "filtergroups": []}]),  # nested group
+    ],
+)
+def test_unknown_group_fields_are_rejected(make_action, requests_mock, filters):
+    """Otherwise the platform answers 'Field ... is not defined by type', reported as an incompatible version."""
     action = make_action(ListIndicators)
     assert action.run({"filters": filters}) is None
     action.error.assert_called_once_with(INVALID_FILTERS_MESSAGE)
     assert requests_mock.call_count == 0
+
+
+def test_empty_filters_object_means_no_filter(make_action, requests_mock):
+    requests_mock.post(GRAPHQL_URL, json=connection("indicators", []))
+    assert make_action(ListIndicators).run({"filters": {}, "include_revoked": True}) is not None
+    assert variables(requests_mock.last_request)["filters"] is None
 
 
 def test_valid_nested_filters_are_sent_unchanged(make_action, requests_mock):
@@ -362,47 +389,28 @@ def marking(i: int, definition_type: str = "TLP") -> dict:
     }
 
 
-ALLOWED_IDS = ["marking-1", "marking-2"]
-ALLOWED_FILTER = {"key": "id", "values": ALLOWED_IDS, "operator": "eq", "mode": "or"}
-
-
-def mock_allowed_markings(requests_mock, ids: list[str]) -> None:
-    """Registered last: requests_mock tries it before the list responses."""
-    requests_mock.post(GRAPHQL_URL, json=allowed_markings(ids), additional_matcher=is_allowed_markings_query)
-
-
-def list_requests(requests_mock) -> list:
-    return [r for r in requests_mock.request_history if not is_allowed_markings_query(r)]
-
-
 def test_list_marking_definitions_success(make_action, requests_mock):
-    requests_mock.post(GRAPHQL_URL, json=connection("markingDefinitions", [marking(1), marking(2)], total=2))
-    mock_allowed_markings(requests_mock, ALLOWED_IDS)
+    requests_mock.post(GRAPHQL_URL, json=connection("markingDefinitions", [marking(1), marking(2)], total=9))
     action = make_action(ListMarkingDefinitions)
 
-    with (
-        patch.object(action.client.user, "me", wraps=action.client.user.me) as me_method,
-        patch.object(
-            action.client.marking_definition, "list", wraps=action.client.marking_definition.list
-        ) as list_method,
-    ):
+    with patch.object(
+        action.client.marking_definition, "list", wraps=action.client.marking_definition.list
+    ) as list_method:
         result = action.run({})
-
-    me_method.assert_called_once_with(customAttributes=ALLOWED_MARKING_ATTRIBUTES)
 
     list_method.assert_called_once_with(
         first=500,
         after=None,
         withPagination=True,
-        filters={"mode": "and", "filters": [ALLOWED_FILTER], "filterGroups": []},
+        filters=None,
         orderBy="definition_type",
         orderMode="asc",
         customAttributes=MARKING_ATTRIBUTES,
     )
-    assert is_allowed_markings_query(requests_mock.request_history[0])
+    assert requests_mock.call_count == 1  # no extra request: same answer as marking_definition.list()
     assert set(result) == LIST_KEYS
     assert [m["definition"] for m in result["items"]] == ["TLP:1", "TLP:2"]
-    assert result["total"] == 2
+    assert result["total"] == 9
 
 
 def test_list_marking_definitions_types_and_limit(make_action, requests_mock):
@@ -413,19 +421,14 @@ def test_list_marking_definitions_types_and_limit(make_action, requests_mock):
             {"json": connection("markingDefinitions", [marking(i) for i in range(500, 600)], True, "c600", 700)},
         ],
     )
-    mock_allowed_markings(requests_mock, ALLOWED_IDS)
     result = make_action(ListMarkingDefinitions).run({"definition_types": ["TLP", "PAP"], "limit": 600})
 
-    first, second = (variables(r) for r in list_requests(requests_mock))
+    first, second = (variables(r) for r in requests_mock.request_history)
     assert first["filters"] == {
         "mode": "and",
-        "filters": [
-            ALLOWED_FILTER,
-            {"key": "definition_type", "values": ["TLP", "PAP"], "operator": "eq", "mode": "or"},
-        ],
+        "filters": [{"key": "definition_type", "values": ["TLP", "PAP"], "operator": "eq", "mode": "or"}],
         "filterGroups": [],
     }
-    assert second["filters"] == first["filters"]
     assert (second["first"], second["after"]) == (100, "c500")
     assert result["has_more"] is True
     assert result["next_cursor"] == "c600"
@@ -439,13 +442,11 @@ def test_list_marking_definitions_resumes_from_after(make_action, requests_mock)
             {"json": connection("markingDefinitions", [marking(i) for i in range(1000, 1200)], False, "c1200", 1200)},
         ],
     )
-    mock_allowed_markings(requests_mock, ALLOWED_IDS)
     result = make_action(ListMarkingDefinitions).run({"limit": 1000, "after": "c500"})
 
-    first, second = (variables(r) for r in list_requests(requests_mock))
+    first, second = (variables(r) for r in requests_mock.request_history)
     assert (first["first"], first["after"]) == (500, "c500")
     assert (second["first"], second["after"]) == (500, "c1000")
-    assert first["filters"]["filters"] == [ALLOWED_FILTER]  # a resumed run stays restricted
     assert result["items"][0]["id"] == "marking-500"
     assert len(result["items"]) == 700
     assert (result["has_more"], result["next_cursor"]) == (False, None)
@@ -456,24 +457,6 @@ def test_list_marking_definitions_invalid_after(make_action, requests_mock):
     assert action.run({"after": 1}) is None
     action.error.assert_called_once_with("after must be a string")
     assert requests_mock.call_count == 0
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        allowed_markings([]),
-        {"data": {"me": {"allowed_marking": None}}},
-        {"data": {"me": None}},
-        {"data": None},
-        {"data": {"me": {"allowed_marking": [{"id": None}, "junk"]}}},
-    ],
-)
-def test_list_marking_definitions_without_allowed_marking_lists_nothing(make_action, requests_mock, body):
-    requests_mock.post(GRAPHQL_URL, json=body)
-    result = make_action(ListMarkingDefinitions).run({})
-
-    assert result == {"items": [], "total": 0, "has_more": False, "next_cursor": None}
-    assert requests_mock.call_count == 1  # only the allowed markings query, never an unrestricted listing
 
 
 def test_list_marking_definitions_invalid_limit(make_action, requests_mock):

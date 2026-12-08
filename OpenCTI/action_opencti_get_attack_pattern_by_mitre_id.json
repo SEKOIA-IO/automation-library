@@ -50,7 +50,7 @@
           "string",
           "null"
         ],
-        "description": "Name (file name for StixFile observables)"
+        "description": "Name"
       },
       "description": {
         "type": [

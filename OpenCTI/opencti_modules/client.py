@@ -6,7 +6,7 @@ import tempfile
 import threading
 from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from pycti import OpenCTIApiClient
 from requests.adapters import HTTPAdapter
@@ -51,12 +51,16 @@ def build_retry() -> Retry:
 
     Every GraphQL request is a POST. The actions of this module only send read queries, so POST is safe to retry.
     `raise_on_status=False` lets pycti turn the last response into its usual `ValueError(text)`.
-    Read errors (timeouts) are not retried: the same query would time out again, 4 x 60 s.
+    Read errors (timeouts) are not retried: the same query would time out again, 4 x 60 s. A 504 from a proxy, which
+    is often the same timeout, is still retried as the spec asks (with the backoff, not the 60 s timeout each time).
+    Other errors (TLS, protocol) are not retried: a certificate problem does not fix itself, it is reported at once.
+    Connection errors are still retried (connect budget: refused, unreachable, DNS, connect timeout).
     A Retry-After header is honored but capped to RETRY_AFTER_MAX seconds.
     """
     return Retry(
         total=RETRY_TOTAL,
         read=0,
+        other=0,
         backoff_factor=1,
         status_forcelist=[429, 502, 503, 504],
         allowed_methods=frozenset({"POST"}),
@@ -101,14 +105,22 @@ def _remove_file(path: str) -> None:
         pass
 
 
-def check_base_url(base_url: str) -> None:
-    """Reject a base URL that would send the API token in cleartext (or that is not a URL at all)."""
+def normalize_base_url(base_url: str) -> str:
+    """The base URL given to pycti: trimmed, without a pasted `/graphql` suffix (pycti appends it) or trailing `/`.
+
+    Raises ValueError for a URL that would send the API token in cleartext (or that is not a URL at all).
+    """
     parts = urlsplit(base_url.strip())
     if parts.scheme.lower() not in ALLOWED_SCHEMES or not parts.netloc:
         raise ValueError(
             f"The base URL must be an HTTPS URL, e.g. https://opencti.example.com (got {base_url!r}). "
             "Plain HTTP is refused because it would expose the API token on the network"
         )
+    # Only the path is trimmed: a host named "graphql" must stay as is
+    path = parts.path.rstrip("/")
+    if path.lower().endswith("/graphql"):
+        path = path[: -len("/graphql")].rstrip("/")
+    return urlunsplit(parts._replace(path=path)).rstrip("/")
 
 
 def resolve_ssl_verify(configuration: OpenCTIModuleConfiguration, log: LogFunction | None = None) -> bool | str:
@@ -131,9 +143,9 @@ def build_client(configuration: OpenCTIModuleConfiguration, log: LogFunction | N
     The init health check is skipped: it swallows the real error and costs one extra request.
     Raises ValueError for a non-HTTPS base URL, before anything is written or sent.
     """
-    check_base_url(configuration.base_url)
+    url = normalize_base_url(configuration.base_url)
     client = OpenCTIApiClient(
-        url=configuration.base_url,
+        url=url,
         token=configuration.api_token,
         ssl_verify=resolve_ssl_verify(configuration, log),
         log_level="error",  # pycti logs every listing with its filters at "info"
