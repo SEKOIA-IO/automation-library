@@ -101,6 +101,7 @@ class NozomiDeviceAssetConnector(AssetConnector):
                 base_url=self.module.configuration.base_url,
                 page_size=self.DEFAULT_PAGE_SIZE,
                 default_headers=default_headers,
+                verify=self.module.configuration.verify_certificate,
             )
         return self._client
 

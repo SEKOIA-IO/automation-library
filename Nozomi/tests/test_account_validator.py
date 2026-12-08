@@ -106,3 +106,13 @@ def test_validate_failure_unexpected_error(validator):
 
     assert result is False
     assert "unexpected error" in validator.error.call_args.args[0]
+
+
+@pytest.mark.parametrize("verify_certificate", [True, False])
+def test_validate_follows_the_verify_certificate_option(validator, verify_certificate):
+    validator.module.configuration.verify_certificate = verify_certificate
+    with requests_mock.Mocker() as m:
+        m.post(SIGN_IN_URL, status_code=200, json={"access_token": "xyz", "token_type": "Bearer"})
+        assert validator.validate() is True
+
+    assert m.last_request.verify is verify_certificate

@@ -5,16 +5,21 @@
     "type": "object",
     "properties": {
       "key_name": {
-        "description": "Nozomi Networks Vantage API key name",
+        "description": "Name of the Nozomi Networks API key, created in the console of the Vantage, Guardian or CMC instance set in the base URL",
         "type": "string"
       },
       "key_token": {
-        "description": "Nozomi Networks Vantage API key token",
+        "description": "Token of the Nozomi Networks API key",
         "type": "string"
       },
       "base_url": {
-        "description": "Base URL for the Nozomi Networks Vantage API",
+        "description": "Base URL of the Nozomi Networks instance: Vantage for the Vantage intake, Guardian or CMC for the Nozomi Devices asset connector",
         "type": "string"
+      },
+      "verify_certificate": {
+        "description": "Verify the TLS certificate of the Guardian or CMC. Disable it only for a self-signed certificate",
+        "type": "boolean",
+        "default": true
       }
     },
     "required": [
@@ -29,7 +34,7 @@
   "description": "Nozomi Networks is a leader in industrial cybersecurity and operational visibility, specializing in protecting critical infrastructure and IoT environments. Their innovative solutions offer real-time threat detection, monitoring, and response, ensuring the security and resilience of operational technology (OT) systems. With a focus on enhancing safety and operational efficiency, Nozomi empowers organizations to safeguard their assets in an increasingly connected world.",
   "name": "Nozomi Networks",
   "uuid": "fca9d3d3-a252-467b-8735-0fd0ff17e07f",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "slug": "nozomi",
   "categories": [
     "Network"
