@@ -16,14 +16,6 @@ NUM_RETRIES = 5
 RATE_LIMIT_REASONS = {"userRateLimitExceeded", "rateLimitExceeded"}
 
 
-def access_hint(*scopes: str) -> str:
-    """How to grant the service account the given scopes."""
-    return (
-        "In the Admin console, under Security > API controls > Domain-wide delegation, authorize the service account "
-        f"client ID for {' and '.join(scopes)}, and set admin_mail to a Google Workspace administrator"
-    )
-
-
 def is_access_denied(error: Exception) -> bool:
     """True for a missing delegation scope or administrator privilege, False for a transient error."""
     if isinstance(error, RefreshError):
@@ -52,7 +44,6 @@ class GoogleWorkspaceAssetConnector(AssetConnector):
     KIND: str
     # Field identifying an asset in the Google response
     ID_FIELD: str
-    ACCESS_HINT: str
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -130,7 +121,7 @@ class GoogleWorkspaceAssetConnector(AssetConnector):
         # The checkpoint stays in merge mode since _listing_complete is still False.
         except Exception as error:
             if is_access_denied(error):
-                self.log(f"Google Workspace {self.KIND}s access denied: {error!r}. {self.ACCESS_HINT}", level="error")
+                self.log(f"Google Workspace {self.KIND}s access denied: {error!r}", level="error")
             else:
                 self.log_exception(error, message=f"Failed to list Google Workspace {self.KIND}s")
 

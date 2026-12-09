@@ -181,12 +181,12 @@ def test_invalid_device_is_skipped(connector):
     assert len(warnings) == 1 and warnings[0].startswith("Skipping Google Workspace device devices/broken: ")
 
 
-def test_access_denied_logs_the_scope(connector):
+def test_access_denied_logs_the_error(connector):
     serve(connector, {"status": 403, "error": {"code": 403, "message": "denied", "status": "PERMISSION_DENIED"}})
 
     assert list(connector.get_assets()) == []
     message = connector.log.call_args_list[0].args[0]
-    assert "devices access denied" in message and DEVICE_SCOPE in message
+    assert message.startswith("Google Workspace devices access denied: <HttpError 403")
     connector.log_exception.assert_not_called()
 
 

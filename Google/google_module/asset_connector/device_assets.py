@@ -5,7 +5,7 @@ from typing import Any
 
 from sekoia_automation.asset_connector.models.ocsf.device import DeviceOCSFModel
 
-from google_module.asset_connector.base import GoogleWorkspaceAssetConnector, access_hint
+from google_module.asset_connector.base import GoogleWorkspaceAssetConnector
 from google_module.asset_connector.mappers import DeviceMapper
 from google_module.asset_connector.models import CloudIdentityDevice, CloudIdentityDeviceUser
 
@@ -17,7 +17,6 @@ class GoogleWorkspaceDeviceAssetConnector(GoogleWorkspaceAssetConnector):
 
     KIND = "device"
     ID_FIELD = "name"
-    ACCESS_HINT = access_hint(DEVICE_SCOPE)
 
     CUSTOMER = "customers/my_customer"
 

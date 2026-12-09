@@ -461,7 +461,7 @@ def test_groups_access_denied_collects_users_without_groups(connector, error):
 
     assert asset.user.groups is None
     message = connector.log.call_args_list[0].args[0]
-    assert "Collecting users without groups" in message and GROUP_SCOPE in message
+    assert message.startswith("Collecting users without groups, groups access denied: ")
     connector.log_exception.assert_not_called()
 
 
@@ -475,12 +475,12 @@ def test_groups_rate_limit_ends_the_cycle(connector):
     connector.log_exception.assert_called_once()
 
 
-def test_users_access_denied_logs_delegation_hint(connector):
+def test_users_access_denied_logs_the_error(connector):
     serve(connector, [RefreshError("unauthorized_client")])
 
     assert list(connector.get_assets()) == []
     message = connector.log.call_args_list[0].args[0]
-    assert "access denied" in message and USER_SCOPE in message and "admin_mail" in message
+    assert "users access denied" in message and "unauthorized_client" in message
     connector.log_exception.assert_not_called()
 
 

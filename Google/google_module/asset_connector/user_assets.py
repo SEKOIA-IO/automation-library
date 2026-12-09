@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from sekoia_automation.asset_connector.models.ocsf.group import Group
 from sekoia_automation.asset_connector.models.ocsf.user import UserOCSFModel
 
-from google_module.asset_connector.base import GoogleWorkspaceAssetConnector, access_hint, is_access_denied
+from google_module.asset_connector.base import GoogleWorkspaceAssetConnector, is_access_denied
 from google_module.asset_connector.mappers import UserMapper
 from google_module.asset_connector.models import DirectoryGroup, DirectoryMember, DirectoryUser
 
@@ -33,7 +33,6 @@ class GoogleWorkspaceUserAssetConnector(GoogleWorkspaceAssetConnector):
 
     KIND = "user"
     ID_FIELD = "id"
-    ACCESS_HINT = access_hint(USER_SCOPE, GROUP_SCOPE)
 
     CUSTOMER = "my_customer"
 
@@ -87,9 +86,7 @@ class GoogleWorkspaceUserAssetConnector(GoogleWorkspaceAssetConnector):
         except Exception as error:
             if not is_access_denied(error):
                 raise
-            self.log(
-                f"Collecting users without groups, groups access denied: {error!r}. {self.ACCESS_HINT}", level="error"
-            )
+            self.log(f"Collecting users without groups, groups access denied: {error!r}", level="error")
             return {}
 
     def _raw_assets(self) -> Generator[dict[str, Any], None, None]:
