@@ -218,6 +218,10 @@ class MicrosoftSentineldConnector(Connector):
 
         The SDK logs and swallows the errors of the intake: if fewer event ids than events sent are returned,
         nothing is marked as forwarded nor checkpointed, and IncidentsForwardError is raised.
+
+        Delivery is at-least-once: the SDK sends a batch in several chunks when it exceeds the intake payload
+        size, and if one chunk fails the chunks already accepted are sent again with the whole batch on the
+        next poll.
         """
         # the SDK silently discards events bigger than EVENT_BYTES_MAX_SIZE (measured on the string length):
         # drop them here, so the number of returned event ids can be compared with the number of events sent

@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Persist the incidents checkpoint so the connector resumes from the last collected incident after a restart
 - Stop losing incidents that share the checkpoint timestamp: the boundary is now inclusive and already forwarded incidents are deduplicated, including after a restart
 - Collect incidents written late: incidents are queried from 5 minutes before the checkpoint and the incidents already forwarded in that window are deduplicated, including after a restart
-- Do not re-collect already forwarded batches when a later batch of the same poll fails
-- Do not advance the checkpoint nor mark incidents as forwarded when the intake did not accept the whole batch (the SDK logs and swallows intake errors); the batch is collected again on the next poll, with a backoff
+- Do not re-collect the batches already accepted by the intake when a later batch of the same poll fails
+- Do not advance the checkpoint nor mark incidents as forwarded when the intake did not accept the whole batch (the SDK logs and swallows intake errors); the batch is collected again on the next poll, with a backoff. Delivery is at-least-once: the SDK sends a large batch in several requests, and the incidents of the requests already accepted are forwarded again with the rest of the batch
 - Log a warning for the incidents bigger than 250 kB, which the SDK cannot forward, instead of dropping them silently
 - Convert dates to UTC before building the incidents filter
 - Stop the connector promptly instead of waiting for the end of the polling interval
