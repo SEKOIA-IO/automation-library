@@ -186,13 +186,33 @@ class MicrosoftSentineldConnector(Connector):
         return str(name)
 
     def _load_dedup_keys(self) -> None:
-        with self._dedup_store as store:
-            keys: dict[str, str] = store.get("keys", {})
+        """
+        Load the incidents already forwarded. An invalid file (e.g. truncated by a crash while it was written,
+        or edited by hand) is ignored: the incidents of the lookback window may then be forwarded again.
+        """
+        try:
+            with self._dedup_store as store:
+                keys: dict[str, str] = store.get("keys", {})
 
-        incidents = sorted((datetime.fromisoformat(created), name) for name, created in keys.items())
+            incidents = []
+            for name, created in keys.items():
+                created_at = datetime.fromisoformat(created)
+                if created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=UTC)
+                incidents.append((created_at, str(name)))
+        except (AttributeError, TypeError, ValueError) as error:
+            self.log(
+                message=f"Ignoring the invalid deduplication file {DEDUP_KEYS_FILE}: {error}",
+                level="warning",
+            )
+            # start from an empty file: the store keeps the invalid content (e.g. a list) in memory
+            (self.data_path / DEDUP_KEYS_FILE).unlink(missing_ok=True)
+            self._dedup_store = PersistentJSON(DEDUP_KEYS_FILE, self.data_path)
+            return
+
         # insert the oldest incidents first so they are the first evicted from the LRU cache
-        for created, name in incidents:
-            self._forwarded[name] = created
+        for created_at, name in sorted(incidents):
+            self._forwarded[name] = created_at
 
     def _save_dedup_keys(self) -> None:
         """

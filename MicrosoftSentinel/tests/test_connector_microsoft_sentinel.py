@@ -855,3 +855,43 @@ def test_dedup_keys_are_saved_before_the_checkpoint(trigger, first_incident_item
     restarted = new_connector(trigger.module, trigger.configuration, symphony_storage)
     assert restarted.from_date == t0
     assert poll(restarted, [a, b, c]) == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'{"keys": {"A": "not a date"}}',
+        b'{"keys": {"A": 12}}',
+        b'{"keys": ["A"]}',
+        b"[1, 2]",
+    ],
+    ids=["invalid-date", "not-a-string", "keys-not-a-dict", "not-an-object"],
+)
+def test_invalid_dedup_file_is_ignored(trigger, first_incident_item, symphony_storage, content):
+    (symphony_storage / "incidents_dedup.json").write_bytes(content)
+
+    with patch.object(MicrosoftSentineldConnector, "log") as log:
+        connector = new_connector(trigger.module, trigger.configuration, symphony_storage)
+
+    # the connector starts with an empty deduplication instead of crashing on every restart
+    assert len(connector._forwarded) == 0
+    log.assert_called_once()
+    assert log.call_args.kwargs["level"] == "warning"
+
+    a = make_incident(first_incident_item, "A", datetime.now(UTC) - timedelta(minutes=10))
+    assert poll(connector, [a]) == [("A", "New")]
+    assert list(persisted_dedup_keys(symphony_storage)) == ["A"]
+
+
+def test_naive_dates_in_dedup_file_are_utc(trigger, first_incident_item, symphony_storage):
+    t0 = (datetime.now(UTC) - timedelta(minutes=10)).replace(microsecond=0)
+    (symphony_storage / "incidents_dedup.json").write_bytes(
+        orjson.dumps({"keys": {"A": t0.replace(tzinfo=None).isoformat()}})
+    )
+
+    connector = new_connector(trigger.module, trigger.configuration, symphony_storage)
+    assert connector._forwarded["A"] == t0
+
+    # the naive date can be compared with the checkpoint when the keys are pruned
+    b = make_incident(first_incident_item, "B", t0 + timedelta(seconds=1))
+    assert poll(connector, [make_incident(first_incident_item, "A", t0), b]) == [("B", "New")]
