@@ -7,7 +7,11 @@ from ldap3.core.exceptions import LDAPException
 from sekoia_automation.asset_connector import AssetConnector
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
 from sekoia_automation.asset_connector.models.ocsf.group import Group
-from sekoia_automation.asset_connector.models.ocsf.user import Account, AccountTypeId, AccountTypeStr
+from sekoia_automation.asset_connector.models.ocsf.user import (
+    Account,
+    AccountTypeId,
+    AccountTypeStr,
+)
 from sekoia_automation.asset_connector.models.ocsf.user import User as UserOCSF
 from sekoia_automation.asset_connector.models.ocsf.user import (
     UserDataObject,
@@ -45,8 +49,16 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
     OCSF_SEVERITY = "Informational"
     OCSF_SEVERITY_ID = 1
 
-    CHECKPOINT_KEY = "most_recent_datetime_v2"
-    SEEN_SIDS_KEY = "seen_sids_at_checkpoint_v2"
+    # Suffix bumped when the mapping changes, so every user is read again once
+    CHECKPOINT_KEY = "most_recent_datetime_v3"
+    SEEN_SIDS_KEY = "seen_sids_at_checkpoint_v3"
+
+    # Group and standalone managed service accounts derive from `computer`, not from `person`
+    SERVICE_ACCOUNT_CLASSES = {"msds-groupmanagedserviceaccount", "msds-managedserviceaccount"}
+    USERS_LDAP_FILTER = (
+        "(|(&(objectCategory=person)(objectClass=user))"
+        "(objectClass=msDS-GroupManagedServiceAccount)(objectClass=msDS-ManagedServiceAccount))"
+    )
 
     # Users whose mapping failed: the cursor moves past them, so only a full resync reads them again
     skipped_users: int = 0
@@ -70,8 +82,35 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
     @property
     def user_ldap_query(self) -> str:
         if not self.most_recent_datetime:
-            return "(&(objectCategory=person)(objectClass=user))"
-        return f"(&(objectCategory=person)(objectClass=user)(whenCreated>={self.most_recent_datetime}))"
+            return self.USERS_LDAP_FILTER
+        return f"(&{self.USERS_LDAP_FILTER}(whenCreated>={self.most_recent_datetime}))"
+
+    def get_mapped_fields(self) -> dict[str, str]:
+        """LDAP attribute -> OCSF field mapping, fingerprinted by the SDK to refetch on a mapping change."""
+        return {
+            "whenCreated": "time",
+            "objectSid": "user.uid",
+            "sAMAccountName": "user.name",
+            "displayName": "user.full_name",
+            "mail": "user.email_addr",
+            "distinguishedName": "user.domain",
+            "objectGUID": "user.uid_alt",
+            "objectClass": "user.type",
+            "memberOf": "user.groups",
+            "userPrincipalName": "user.account.name",
+            "userAccountControl": "enrichments.data.is_enabled",
+            "lastLogon": "enrichments.data.last_logon",
+            "badPwdCount": "enrichments.data.bad_password_count",
+            "logonCount": "enrichments.data.number_of_logons",
+        }
+
+    def reset_checkpoint(self) -> None:
+        with self.context as cache:
+            cache.pop(self.CHECKPOINT_KEY, None)
+            cache.pop(self.SEEN_SIDS_KEY, None)
+        self._latest_time = None
+        self._seen_sids = set()
+        self.log("Checkpoint reset: every user is read again on the next cycle", level="info")
 
     def update_checkpoint(self) -> None:
         if self._latest_time is None:
@@ -151,16 +190,6 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
             return value.split("@", 1)[0].endswith("$")
         return False
 
-    @staticmethod
-    def is_machine_account(user_attributes: LDAPUserAttributes) -> bool:
-        """Detect machine/computer accounts in AD."""
-        if user_attributes.sAMAccountName and user_attributes.sAMAccountName.endswith("$"):
-            return True
-        upn = user_attributes.userPrincipalName
-        if upn and MicrosoftADUserAssetConnector._upn_local_part_ends_with_dollar(upn):
-            return True
-        return False
-
     def compute_user_type(self, user_attributes: LDAPUserAttributes) -> tuple[UserTypeStr, UserTypeId]:
         """
         Compute user type based on LDAP user attributes.
@@ -169,8 +198,9 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
         :return:
             tuple[UserTypeStr, UserTypeId]: User type string and ID.
         """
-        if self.is_machine_account(user_attributes):
-            return UserTypeStr.SYSTEM, UserTypeId.SYSTEM
+        # A trailing `$` is no type: the filter only returns persons and managed service accounts
+        if self.SERVICE_ACCOUNT_CLASSES & {value.lower() for value in user_attributes.objectClass or []}:
+            return UserTypeStr.SERVICE, UserTypeId.SERVICE
 
         group_memberships = user_attributes.member_of or []
         for group_dn in group_memberships:

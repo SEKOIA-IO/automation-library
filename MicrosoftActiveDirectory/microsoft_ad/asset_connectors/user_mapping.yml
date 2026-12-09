@@ -209,16 +209,17 @@ mapping:
       logic: "Direct mapping of GUID; strip surrounding curly braces if present"
       description: "Active Directory user GUID (alternative UID)"
 
-    - source: "memberOf"
+    # Collected objects: persons, group managed service accounts (gMSA) and standalone managed service accounts (sMSA)
+    - source: "objectClass, memberOf"
       target: "user.type"
       type: "string"
-      logic: "Iterate memberOf DNs; if any contains 'admin' (case-insensitive) -> UserTypeStr.ADMIN ('Admin'), else -> UserTypeStr.USER ('User')"
-      description: "User type (UserTypeStr): Admin if in an admin group, else User"
+      logic: "objectClass holds msDS-GroupManagedServiceAccount or msDS-ManagedServiceAccount -> UserTypeStr.SERVICE ('Service'); else if any memberOf DN contains 'admin' (case-insensitive) -> UserTypeStr.ADMIN ('Admin'); else -> UserTypeStr.USER ('User'). A name ending with '$' does not change the type"
+      description: "User type (UserTypeStr): Service for a managed service account, Admin if in an admin group, else User"
 
-    - source: "memberOf"
+    - source: "objectClass, memberOf"
       target: "user.type_id"
       type: "integer"
-      logic: "Derive from type: Admin -> UserTypeId.ADMIN (2), User -> UserTypeId.USER (1)"
+      logic: "Derive from type: Service -> UserTypeId.SERVICE (4), Admin -> UserTypeId.ADMIN (2), User -> UserTypeId.USER (1)"
       description: "OCSF user type ID (UserTypeId)"
 
     # ACCOUNT

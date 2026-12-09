@@ -1,7 +1,7 @@
 from ldap3.core.exceptions import LDAPBindError, LDAPSocketOpenError
-from microsoft_ad.client.ldap_client import LDAPClient
-
 from sekoia_automation.account_validator import AccountValidator
+
+from microsoft_ad.client.ldap_client import LDAPClient
 
 
 class MicrosoftADAccountValidator(AccountValidator, LDAPClient):
