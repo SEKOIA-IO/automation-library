@@ -24,11 +24,12 @@
       "api_key"
     ]
   },
-  "description": "SECUSERVE is a French managed service provider for email security. e-securemail filters inbound and outbound messages of more than 12000 organizations against spam, phishing and malware. This module collects the filtering events of a domain from the e-securemail SIEM API.",
+  "description": "SECUSERVE is a French managed service provider for email security. e-securemail filters inbound and outbound messages against spam, phishing and malware. This module collects the filtering events of a domain from the e-securemail SIEM API.",
   "name": "SECUSERVE",
   "slug": "secuserve",
   "uuid": "8832d9b6-9f11-49ab-b7ec-27f04efe5571",
   "version": "1.0.0",
+  "supports_validation": true,
   "categories": [
     "Email"
   ]

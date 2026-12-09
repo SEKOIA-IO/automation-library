@@ -45,7 +45,7 @@ def connector(module, data_storage):
     )
     connector.log = MagicMock()
     connector.log_exception = MagicMock()
-    connector.push_events_to_intakes = MagicMock()
+    connector.push_events_to_intakes = MagicMock(side_effect=lambda events: [f"id-{event}" for event in events])
     return connector
 
 
