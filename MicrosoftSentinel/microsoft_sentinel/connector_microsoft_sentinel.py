@@ -46,6 +46,9 @@ DEDUP_KEYS_FILE = "incidents_dedup.json"
 INCIDENTS_ORDER_BY = "properties/createdTimeUtc asc"
 # maximum wait, in seconds, between two polls after consecutive failures
 MAX_BACKOFF = 300
+# attempts to forward a batch the intake does not fully accept before giving up on it. The SDK already retries
+# each request for up to one hour, so a batch rejected this many times in a row is rejected permanently.
+MAX_FORWARD_ATTEMPTS = 3
 
 
 class MicrosoftSentineldConnector(Connector):
@@ -66,6 +69,9 @@ class MicrosoftSentineldConnector(Connector):
         self._forwarded: LRUCache[str, datetime] = LRUCache(maxsize=DEDUP_CACHE_SIZE)
         self._dedup_store = PersistentJSON(DEDUP_KEYS_FILE, self.data_path)
         self._load_dedup_keys()
+
+        # consecutive attempts to forward a batch that the intake did not fully accept
+        self._forward_failures = 0
 
     @property
     def incidents_filter(self) -> str:
@@ -240,12 +246,18 @@ class MicrosoftSentineldConnector(Connector):
         resumes from this batch instead of collecting the already pushed ones again.
 
         The SDK logs and swallows the errors of the intake: if fewer event ids than events sent are returned,
-        nothing is marked as forwarded nor checkpointed, and IncidentsForwardError is raised.
+        nothing is marked as forwarded nor checkpointed, and IncidentsForwardError is raised so the batch is
+        collected again on the next poll. After MAX_FORWARD_ATTEMPTS consecutive failures, the batch is given up:
+        the incidents the intake did not accept are logged at the error level and counted as discarded, and the
+        checkpoint moves past them, so an incident the intake always rejects does not block the collection.
+        The attempts are counted in memory: a restarted connector tries the batch MAX_FORWARD_ATTEMPTS times again.
 
         Delivery is at-least-once: the SDK sends a batch in several chunks when it exceeds the intake payload
         size, and if one chunk fails the chunks already accepted are sent again with the whole batch on the
         next poll.
         """
+        intake_key = self.configuration.intake_key
+
         # the SDK silently discards events bigger than EVENT_BYTES_MAX_SIZE (measured on the string length):
         # drop them here, so the number of returned event ids can be compared with the number of events sent
         events: list[EventType] = []
@@ -258,20 +270,33 @@ class MicrosoftSentineldConnector(Connector):
             else:
                 events.append(event)
 
+        rejected = 0
         if events:
             self.log(message=f"Sending batch of {len(events)} messages", level="info")
             event_ids = self.push_events_to_intakes(events=events)
-            OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(event_ids))
-            if len(event_ids) < len(events):
-                raise IncidentsForwardError(
-                    f"Only {len(event_ids)} of {len(events)} incidents were accepted by the intake"
+            OUTCOMING_EVENTS.labels(intake_key=intake_key).inc(len(event_ids))
+            rejected = len(events) - len(event_ids)
+            if rejected > 0:
+                self._forward_failures += 1
+                if self._forward_failures < MAX_FORWARD_ATTEMPTS:
+                    raise IncidentsForwardError(
+                        f"Only {len(event_ids)} of {len(events)} incidents were accepted by the intake "
+                        f"(attempt {self._forward_failures} of {MAX_FORWARD_ATTEMPTS})"
+                    )
+                self.log(
+                    message=(
+                        f"Giving up on {rejected} of {len(events)} incidents not accepted by the intake after "
+                        f"{MAX_FORWARD_ATTEMPTS} attempts: the checkpoint moves past their batch"
+                    ),
+                    level="error",
                 )
+        self._forward_failures = 0
 
         # counted once the batch is settled, so the retries of a failed batch are not counted again
-        INCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(batch))
-        discarded = len(batch) - len(events)
+        INCOMING_EVENTS.labels(intake_key=intake_key).inc(len(batch))
+        discarded = len(batch) - len(events) + rejected
         if discarded > 0:
-            self.put_discarded_events(intake_key=self.configuration.intake_key, count=discarded)
+            self.put_discarded_events(intake_key=intake_key, count=discarded)
 
         for key, created in created_dates:
             if key is not None and created is not None:

@@ -922,3 +922,57 @@ def test_collected_events_are_counted_once_per_batch(trigger, first_incident_ite
 
     poll(trigger, incidents)
     assert collected._value.get() == collected_before + 2
+
+
+@pytest.mark.parametrize("failed_push_ids", [[], ["id-0"]], ids=["no-event-id", "partial-event-ids"])
+def test_batch_rejected_repeatedly_is_given_up(trigger, first_incident_item, symphony_storage, failed_push_ids):
+    from microsoft_sentinel.connector_microsoft_sentinel import MAX_FORWARD_ATTEMPTS
+    from microsoft_sentinel.errors import IncidentsForwardError
+
+    t0 = datetime.now(UTC) - timedelta(minutes=10)
+    a = make_incident(first_incident_item, "A", t0)
+    b = make_incident(first_incident_item, "B", t0 + timedelta(seconds=1))
+    c = make_incident(first_incident_item, "C", t0 + timedelta(seconds=2))
+    # the intake rejects the batch [A, B] on every attempt (e.g. a 4xx on a malformed payload)
+    trigger.push_events_to_intakes = Mock(return_value=failed_push_ids)
+    trigger.put_discarded_events = Mock()
+    checkpoint = trigger.cursor.offset
+
+    for _ in range(MAX_FORWARD_ATTEMPTS - 1):
+        with pytest.raises(IncidentsForwardError):
+            poll(trigger, [a, b])
+        assert trigger.cursor.offset == checkpoint
+
+    # the last attempt gives up on the batch instead of blocking the collection forever
+    assert poll(trigger, [a, b]) == [("A", "New"), ("B", "New")]
+    assert trigger.cursor.offset == t0 + timedelta(seconds=1)
+    assert sorted(persisted_dedup_keys(symphony_storage)) == ["A", "B"]
+    errors = [c.kwargs["message"] for c in trigger.log.call_args_list if c.kwargs.get("level") == "error"]
+    assert errors == [
+        f"Giving up on {2 - len(failed_push_ids)} of 2 incidents not accepted by the intake after "
+        f"{MAX_FORWARD_ATTEMPTS} attempts: the checkpoint moves past their batch"
+    ]
+    trigger.put_discarded_events.assert_called_once_with(intake_key="0123456789", count=2 - len(failed_push_ids))
+
+    # the collection goes on with the next incidents
+    trigger.push_events_to_intakes = fake_push()
+    assert poll(trigger, [a, b, c]) == [("C", "New")]
+
+
+def test_forward_attempts_restart_after_an_accepted_batch(trigger, first_incident_item):
+    from microsoft_sentinel.errors import IncidentsForwardError
+
+    t0 = datetime.now(UTC) - timedelta(minutes=10)
+    incidents = [make_incident(first_incident_item, name, t0 + timedelta(seconds=i)) for i, name in enumerate("ABCD")]
+    trigger.push_events_to_intakes = accepting_push([False, False, True, False, False])
+
+    for _ in range(2):
+        with pytest.raises(IncidentsForwardError):
+            poll(trigger, incidents[:2])
+    assert poll(trigger, incidents[:2]) == [("A", "New"), ("B", "New")]
+
+    # the batch [C, D] has its own attempts: its second failure is not given up
+    for _ in range(2):
+        with pytest.raises(IncidentsForwardError):
+            poll(trigger, incidents)
+    assert trigger.cursor.offset == t0 + timedelta(seconds=1)
