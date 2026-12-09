@@ -1,0 +1,80 @@
+{
+  "uuid": "ea63e1d0-5f70-4050-8f17-48f7e28c1cb6",
+  "name": "Get SOL Results",
+  "docker_parameters": "get-sol-results",
+  "description": "Retrieve the rows of an alert raised by a SOL or Event Drop rule, as shown in the alert's Results tab. Other alerts have no rows: check the alert's detection_type with Get Alert first.",
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "title": "GetSOLResultsArguments",
+    "properties": {
+      "uuid": {
+        "type": "string",
+        "description": "The identifier (UUID or short id) of the alert"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 100,
+        "description": "The maximum number of rows to return, from 1 to 1000 (default: 100)"
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "default": 0,
+        "description": "The number of rows to skip, to read the next pages (default: 0)"
+      }
+    },
+    "required": [
+      "uuid"
+    ]
+  },
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "title": "GetSOLResultsResults",
+    "properties": {
+      "total": {
+        "type": "integer",
+        "description": "The total number of rows of the alert"
+      },
+      "fields": {
+        "type": "array",
+        "description": "The columns of the rows, with their name and type",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "items": {
+        "type": "array",
+        "description": "The rows of this page. Their columns depend on the query of the rule",
+        "items": {
+          "type": "object"
+        }
+      },
+      "all_results_deleted": {
+        "type": "boolean",
+        "description": "True when the alert had rows but all of them have expired"
+      },
+      "has_more": {
+        "type": "boolean",
+        "description": "True when rows remain after this page: run the action again with offset increased by limit"
+      }
+    },
+    "required": [
+      "total",
+      "fields",
+      "items",
+      "has_more"
+    ]
+  }
+}
