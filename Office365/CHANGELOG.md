@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.21.1] - 2026-12-01
+
+### Fixed
+
+- Retry the calls that read from the Management API (listing of the subscriptions, each page of contents and the download of an audit content) on transient errors (HTTP 429, 500, 502, 503, 504, lost connections, truncated responses and timeouts), honouring the `Retry-After` header, instead of replaying the whole time range or restarting the connector
+
 ## [2.21.0] - 2026-11-25
 
 ### Changed
