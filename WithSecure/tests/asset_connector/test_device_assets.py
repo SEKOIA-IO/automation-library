@@ -467,6 +467,7 @@ def test_checkpoint_held_back_when_a_batch_fails_to_be_pushed(connector, api, mo
         WithSecureDeviceAssetConnector, "asset_connector_endpoint", new_callable=PropertyMock, return_value=push_url
     )
     mocker.patch.object(connector, "_pause_between_batches")
+    mocker.patch.object(connector._stop_event, "wait")
     connector.configuration.batch_size = 1
     api.get(API_LIST_DEVICES_URL, json={"items": [SERVER_DEVICE, DESKTOP_DEVICE]})
     push = api.post(push_url, [{"status_code": 500, "text": "error"}, {"status_code": 200, "json": {}}])
@@ -486,3 +487,30 @@ def test_checkpoint_held_back_when_a_batch_fails_to_be_pushed(connector, api, mo
 
     assert push.call_count == 2
     assert connector.most_recent_date_seen == "2023-05-21T10:00:00+00:00"
+
+
+def test_fetch_cycle_waits_for_the_frequency_after_collecting_devices(connector, api, mocker):
+    # the checkpoint margin re-sends the newest device on every cycle, and the SDK only waits after an empty cycle
+    push_url = "https://api.sekoia.io/api/v2/asset-management/asset-connector/push"
+    mocker.patch.object(
+        WithSecureDeviceAssetConnector, "asset_connector_endpoint", new_callable=PropertyMock, return_value=push_url
+    )
+    wait = mocker.patch.object(connector._stop_event, "wait")
+    api.get(API_LIST_DEVICES_URL, json={"items": [DESKTOP_DEVICE]})
+    api.post(push_url, json={})
+
+    connector.asset_fetch_cycle()
+
+    [(remaining,), _] = wait.call_args
+    assert 21590 < remaining <= 21600
+
+
+def test_fetch_cycle_does_not_wait_twice_after_an_empty_cycle(connector, api, mocker):
+    sleep = mocker.patch("sekoia_automation.asset_connector.connector.time.sleep")
+    wait = mocker.patch.object(connector._stop_event, "wait")
+    api.get(API_LIST_DEVICES_URL, json={"items": []})
+
+    connector.asset_fetch_cycle()
+
+    sleep.assert_called_once()
+    wait.assert_not_called()

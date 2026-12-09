@@ -1,4 +1,5 @@
 import ipaddress
+import time
 from collections import Counter
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
@@ -105,6 +106,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         self._skipped: Counter[str] = Counter()
         self._listing_complete = False
         self._push_failed = False
+        self._collected = 0
 
     @property
     def most_recent_date_seen(self) -> str | None:
@@ -371,6 +373,19 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         self._latest_time = None
         self.log("Checkpoint reset - all devices will be collected on the next cycle", level="info")
 
+    def asset_fetch_cycle(self) -> None:
+        """
+        The SDK waits for the next cycle only after a cycle that collected nothing, while the checkpoint margin
+        re-sends the most recent devices on every cycle: wait out the rest of the frequency here instead of
+        listing every device again at once. The wait ends as soon as the connector is stopped.
+        """
+        started = time.monotonic()
+        super().asset_fetch_cycle()
+        remaining = self.frequency - (time.monotonic() - started)
+        if self._collected and remaining > 0:
+            self.log(f"Next WithSecure device collection in {remaining:.0f} seconds", level="info")
+            self._stop_event.wait(remaining)
+
     def post_assets_to_api(self, assets: AssetList, asset_connector_api_url: str) -> dict[str, str] | None:
         """
         The SDK logs a failed push and goes on with the next batch: remember it, so a later successful
@@ -400,6 +415,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         self.log("Starting WithSecure device asset collection", level="info")
         self._latest_time = None
         self._push_failed = False
+        self._collected = 0
         self._skipped.clear()
         total = 0
         pending: DeviceOCSFModel | None = None
@@ -422,6 +438,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
 
         if pending is not None:
             yield pending
+        self._collected = total
 
         self.log(
             f"WithSecure device asset collection complete - {total} devices collected, skipped: "
