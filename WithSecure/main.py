@@ -1,4 +1,5 @@
 from withsecure import WithSecureModule
+from withsecure.account_validator import WithSecureAccountValidator
 from withsecure.asset_connector.device_assets import WithSecureDeviceAssetConnector
 from withsecure.comment_incident import CommentIncident
 from withsecure.enumerate_processes import EnumerateProcesses
@@ -27,6 +28,7 @@ def main() -> None:
     module.register(KillThread, "kill_thread")
     module.register(KillProcess, "kill_process")
     module.register(WithSecureDeviceAssetConnector, "withsecure_device_asset_connector")
+    module.register_account_validator(WithSecureAccountValidator)
 
     module.run()
 

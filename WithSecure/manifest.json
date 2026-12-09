@@ -33,5 +33,6 @@
     "python-version": [
       "3.14"
     ]
-  }
+  },
+  "supports_validation": true
 }
