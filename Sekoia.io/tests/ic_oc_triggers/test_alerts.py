@@ -510,12 +510,17 @@ def threshold_trigger(module_configuration, symphony_storage):
         trigger._stop_time_threshold_thread()
 
 
+ALERT_COMMUNITY_UUID = "5d1c6a3e-8b2f-4c7d-9e0a-1b2c3d4e5f60"
+
+
 @pytest.fixture
 def sample_threshold_alert():
     """Create a sample alert for threshold testing."""
     return {
         "uuid": "alert-uuid-threshold-1234",
         "short_id": "ALT-12345",
+        # Not the community of the trigger module (`_community_uuid`), so that tests tell which one a search used
+        "community_uuid": ALERT_COMMUNITY_UUID,
         "events_count": 150,
         "status": {
             "name": "Ongoing",
@@ -1176,6 +1181,29 @@ class TestAlertEventsThresholdTrigger_EventFetching:
         assert payload["latest_time"] == "2025-11-14T10:30:00.000000Z"
         assert payload["max_last_events"] == 1000
         assert payload["visible"] is False
+        # Without a community, the job keeps the default of the API: every community of the key
+        assert "community_uuids" not in payload
+
+    def test_trigger_event_search_job_restricted_to_community(self, threshold_trigger, requests_mock):
+        """The search job only searches the community of the alert, which holds all its events."""
+        threshold_trigger._ensure_initialized()
+
+        requests_mock.post(
+            "http://fake.url/api/v1/sic/conf/events/search/jobs",
+            json={"uuid": "job-uuid-12345"},
+            status_code=200,
+        )
+
+        threshold_trigger._trigger_event_search_job(
+            alert_short_id="ALT-12345",
+            earliest_time="2025-11-14T08:00:00.000000Z",
+            latest_time="2025-11-14T10:30:00.000000Z",
+            limit=1000,
+            community_uuid=ALERT_COMMUNITY_UUID,
+        )
+
+        payload = requests_mock.request_history[0].json()
+        assert payload["community_uuids"] == [ALERT_COMMUNITY_UUID]
 
     def test_trigger_event_search_job_failure(self, threshold_trigger, requests_mock):
         """Test event search job raises HTTPError on failure after retries."""
@@ -1194,6 +1222,55 @@ class TestAlertEventsThresholdTrigger_EventFetching:
                 latest_time="2025-11-14T10:30:00.000000Z",
                 limit=1000,
             )
+
+    def test_get_total_event_count(self, threshold_trigger, sample_threshold_alert, requests_mock):
+        """The count comes from a one-event search job over the alert's lifetime, restricted to its community."""
+        threshold_trigger._ensure_initialized()
+        job_uuid = "job-uuid-count"
+        requests_mock.post("http://fake.url/api/v1/sic/conf/events/search/jobs", json={"uuid": job_uuid})
+        requests_mock.get(f"http://fake.url/api/v1/sic/conf/events/search/jobs/{job_uuid}", json={"status": 2})
+        requests_mock.get(
+            f"http://fake.url/api/v1/sic/conf/events/search/jobs/{job_uuid}/events",
+            json={"items": [], "total": 42},
+        )
+
+        assert threshold_trigger._get_total_event_count(sample_threshold_alert) == 42
+
+        payload = requests_mock.request_history[0].json()
+        assert payload["term"] == 'alert_short_ids:"ALT-12345"'
+        assert payload["earliest_time"] == sample_threshold_alert["first_seen_at"]
+        assert payload["latest_time"] == sample_threshold_alert["last_seen_at"]
+        assert payload["max_last_events"] == 1
+        assert payload["community_uuids"] == [ALERT_COMMUNITY_UUID]
+        assert requests_mock.request_history[-1].qs == {"limit": ["1"], "offset": ["0"]}
+
+    def test_get_total_event_count_missing_fields(self, threshold_trigger, sample_threshold_alert, requests_mock):
+        """Without its first or last occurrence, the alert's events are not counted."""
+        threshold_trigger._ensure_initialized()
+        alert = {key: value for key, value in sample_threshold_alert.items() if key != "first_seen_at"}
+
+        assert threshold_trigger._get_total_event_count(alert) is None
+        assert requests_mock.call_count == 0
+
+    def test_get_total_event_count_failed_search_job(self, threshold_trigger, sample_threshold_alert, requests_mock):
+        """A search job that fails gives no count."""
+        threshold_trigger._ensure_initialized()
+        job_uuid = "job-uuid-count"
+        requests_mock.post("http://fake.url/api/v1/sic/conf/events/search/jobs", json={"uuid": job_uuid})
+        requests_mock.get(f"http://fake.url/api/v1/sic/conf/events/search/jobs/{job_uuid}", json={"status": 3})
+
+        assert threshold_trigger._get_total_event_count(sample_threshold_alert) is None
+        # The events of a failed job are never read
+        assert not any(request.path.endswith("/events") for request in requests_mock.request_history)
+
+    def test_get_total_event_count_api_error(self, threshold_trigger, sample_threshold_alert, requests_mock):
+        """An API error gives no count instead of raising."""
+        threshold_trigger._ensure_initialized()
+        requests_mock.post("http://fake.url/api/v1/sic/conf/events/search/jobs", status_code=400, json={})
+
+        with patch("tenacity.nap.time"):
+            assert threshold_trigger._get_total_event_count(sample_threshold_alert) is None
+        threshold_trigger.log_exception.assert_called_once()
 
     def test_wait_for_search_job_success(self, threshold_trigger, requests_mock):
         """Test waiting for search job completion."""
@@ -1371,6 +1448,7 @@ class TestAlertEventsThresholdTrigger_EventFetching:
         payload = job_request.json()
         assert payload["earliest_time"] == sample_threshold_alert["first_seen_at"]
         assert payload["latest_time"] == sample_threshold_alert["last_seen_at"]
+        assert payload["community_uuids"] == [sample_threshold_alert["community_uuid"]]
 
     def test_fetch_alert_events_new_only(
         self, threshold_trigger, sample_threshold_alert, sample_events, requests_mock
@@ -1557,6 +1635,89 @@ class TestAlertEventsThresholdTrigger_EventFetching:
         event = kwargs["event"]
         assert "events_file_path" in event
         assert event["fetched_events_count"] == 3
+
+        # The alert from the API holds its community: the search is restricted to it
+        search_job_request = next(r for r in requests_mock.request_history if r.method == "POST")
+        assert search_job_request.json()["community_uuids"] == [ALERT_COMMUNITY_UUID]
+
+    @staticmethod
+    def _mock_search_job(requests_mock, sample_events, job_uuid: str = "job-uuid-12345") -> None:
+        requests_mock.post("http://fake.url/api/v1/sic/conf/events/search/jobs", json={"uuid": job_uuid})
+        requests_mock.get(f"http://fake.url/api/v1/sic/conf/events/search/jobs/{job_uuid}", json={"status": 2})
+        requests_mock.get(
+            f"http://fake.url/api/v1/sic/conf/events/search/jobs/{job_uuid}/events",
+            json={"items": sample_events, "total": 3},
+        )
+
+    def test_handle_event_created_notification_searches_its_community(
+        self, threshold_trigger, sample_events, requests_mock
+    ):
+        """An alert built from an alert:created notification takes its community from the notification metadata."""
+        threshold_trigger.configuration["fetch_events"] = True
+        threshold_trigger.configuration["event_count_threshold"] = 100
+        self._mock_search_job(requests_mock, sample_events)
+
+        threshold_trigger.handle_event(
+            {
+                "metadata": {"community_uuid": ALERT_COMMUNITY_UUID},
+                "type": "alert",
+                "action": "created",
+                "attributes": {"uuid": "alert-uuid-created", "short_id": "ALT-CREATED", "similar": 150},
+            }
+        )
+
+        assert threshold_trigger.send_event.called
+        search_job_request = next(r for r in requests_mock.request_history if r.method == "POST")
+        assert search_job_request.json()["community_uuids"] == [ALERT_COMMUNITY_UUID]
+
+    def test_handle_event_cached_alert_without_community_searches_notification_community(
+        self, threshold_trigger, sample_threshold_alert, sample_events, requests_mock
+    ):
+        """A cached alert that lacks its community, as cached from an alert:created notification, takes it from the
+        alert:updated notification."""
+        threshold_trigger.configuration["fetch_events"] = True
+        threshold_trigger.configuration["event_count_threshold"] = 100
+        threshold_trigger._ensure_initialized()
+        alert_uuid = sample_threshold_alert["uuid"]
+        cached_alert = {key: value for key, value in sample_threshold_alert.items() if key != "community_uuid"}
+        threshold_trigger.state_manager.update_alert_info(
+            alert_uuid=alert_uuid, alert_info=cached_alert, event_count=0
+        )
+        self._mock_search_job(requests_mock, sample_events)
+
+        with patch.object(threshold_trigger, "_retrieve_alert_from_alertapi") as alert_api:
+            threshold_trigger.handle_event(
+                {
+                    "metadata": {"community_uuid": ALERT_COMMUNITY_UUID},
+                    "type": "alert",
+                    "action": "updated",
+                    "attributes": {"uuid": alert_uuid, "updated": {"similar": 150}},
+                }
+            )
+
+        alert_api.assert_not_called()
+        assert threshold_trigger.send_event.called
+        search_job_request = next(r for r in requests_mock.request_history if r.method == "POST")
+        assert search_job_request.json()["community_uuids"] == [ALERT_COMMUNITY_UUID]
+
+    def test_handle_event_caches_the_community_for_the_time_threshold(self, threshold_trigger):
+        """Below the thresholds, the cached alert keeps the community the time threshold checker will search."""
+        threshold_trigger.configuration["event_count_threshold"] = 100
+        threshold_trigger._ensure_initialized()
+
+        threshold_trigger.handle_event(
+            {
+                "metadata": {"community_uuid": ALERT_COMMUNITY_UUID},
+                "type": "alert",
+                "action": "created",
+                "attributes": {"uuid": "alert-uuid-created", "short_id": "ALT-CREATED", "similar": 1},
+            }
+        )
+
+        assert not threshold_trigger.send_event.called
+        cached_alert = threshold_trigger.state_manager.get_alert_info("alert-uuid-created")
+        assert cached_alert is not None
+        assert cached_alert["community_uuid"] == ALERT_COMMUNITY_UUID
 
     def test_handle_event_fetch_events_disabled(self, threshold_trigger, sample_threshold_alert):
         """Test event handling with event fetching disabled when volume threshold is met."""
