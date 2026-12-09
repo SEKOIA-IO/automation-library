@@ -105,3 +105,22 @@ def test_filter_processed_events_deduplicates_when_event_id_exists(trigger):
 
     assert filtered == [events[0]]
     assert "evt-1" in trigger.events_cache
+
+
+def test_split_events_at_window_end_keeps_the_events_of_the_window(trigger):
+    events = [{"timestamp": "999"}, {"timestamp": 1000}, {"timestamp": "1001"}]
+
+    events_in_window, reached_window_end = trigger.split_events_at_window_end(events, end_timestamp=1000)
+
+    # The end of the window is inclusive, the cache deduplicates the events on the boundary
+    assert events_in_window == events[:2]
+    assert reached_window_end is True
+
+
+def test_split_events_at_window_end_keeps_events_without_valid_timestamp(trigger):
+    events = [{"no_timestamp": 1}, {"timestamp": None}, {"timestamp": "not-a-number"}, {"timestamp": "500"}]
+
+    events_in_window, reached_window_end = trigger.split_events_at_window_end(events, end_timestamp=1000)
+
+    assert events_in_window == events
+    assert reached_window_end is False

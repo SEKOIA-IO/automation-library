@@ -252,6 +252,42 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
         """
         raise NotImplementedError("Subclasses must implement get_event_id()")
 
+    @staticmethod
+    def get_event_timestamp(event: dict) -> int | None:
+        """
+        Extract the event timestamp, in milliseconds, from an event dict.
+
+        Returns:
+            the timestamp, or None if it is missing or malformed
+        """
+        try:
+            return int(event["timestamp"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def split_events_at_window_end(self, events: list[dict], end_timestamp: int) -> tuple[list[dict], bool]:
+        """
+        Keep the events of the time window and detect when a page goes beyond it.
+
+        Only the first request of a batch carries `filters.toDate`: the next pages are
+        requested with the page token alone, so the API returns them past the end of the window.
+
+        Args:
+            events: one page of events
+            end_timestamp: end of the time window, in milliseconds
+
+        Returns:
+            the events up to the end of the window (events without a valid timestamp are kept),
+            and whether the page contained events after the end of the window
+        """
+        events_in_window = []
+        for event in events:
+            timestamp = self.get_event_timestamp(event)
+            if timestamp is None or timestamp <= end_timestamp:
+                events_in_window.append(event)
+
+        return events_in_window, len(events_in_window) < len(events)
+
     def filter_processed_events(self, events: list[dict]) -> list[dict]:
         """
         Filter out events that have already been processed using the events cache.
@@ -307,7 +343,11 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
                 "pagination.realtime": True,
             },
         ):
-            filtered_events = self.filter_processed_events(events)
+            # Drop the events after the window before deduplication: they must not enter the cache,
+            # the next windows will collect them
+            events_in_window, reached_window_end = self.split_events_at_window_end(events, end_timestamp)
+
+            filtered_events = self.filter_processed_events(events_in_window)
             batch_of_events = [orjson.dumps(event).decode("utf-8") for event in filtered_events]
 
             # If the batch is not empty, push it
@@ -323,6 +363,11 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
                     message="No events to forward",
                     level="info",
                 )
+
+            # The pages are sorted by timestamp: the next ones are all after the end of the window
+            if reached_window_end:
+                self.log(message="Reached the end of the time window", level="debug")
+                break
 
         # Just in case
         self.save_events_cache()

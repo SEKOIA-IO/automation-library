@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-09 - 1.1.4
+
+### Fixed
+
+- Fix NextGen connectors replaying old events: each batch stops paginating at the end of its time window, as the next pages are not bounded by `filters.toDate`
+
 ## 2026-08-21 - 1.1.3
 
 ### Changed
