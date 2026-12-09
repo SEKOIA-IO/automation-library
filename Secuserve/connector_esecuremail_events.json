@@ -5,10 +5,6 @@
   "arguments": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "properties": {
-      "api_key": {
-        "description": "SIEM API key of the domain, found in the e-securemail console under 'SIEM integration'",
-        "type": "string"
-      },
       "intake_server": {
         "description": "Server of the intake server (e.g. 'https://intake.sekoia.io')",
         "default": "https://intake.sekoia.io",
@@ -30,11 +26,7 @@
       }
     },
     "required": [
-      "api_key",
       "intake_key"
-    ],
-    "secrets": [
-      "api_key"
     ],
     "title": "e-securemail Events Configuration",
     "type": "object"

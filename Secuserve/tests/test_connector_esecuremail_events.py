@@ -165,3 +165,41 @@ def test_events_are_pushed_by_chunks(connector):
     assert connector.push_events_to_intakes.call_count == 2
     assert connector.push_events_to_intakes.call_args_list[0].kwargs == {"events": ["a", "b"]}
     assert connector.push_events_to_intakes.call_args_list[1].kwargs == {"events": ["c"]}
+
+
+def test_next_batch_waits_when_the_api_served_nothing(connector):
+    """The API lags behind the cursor: the connector must not ask again right away."""
+    start = datetime.now(UTC) - timedelta(hours=2)
+    set_cursor(connector, start)
+    lagging = int((start - timedelta(hours=1)).timestamp())
+
+    with requests_mock.Mocker() as mock:
+        mock.get(API_URL, text="", headers={"X-Query-End-Time": str(lagging)})
+        assert connector.next_batch() is False
+
+    assert connector.cursor.offset == start
+
+
+def test_next_batch_keeps_the_cursor_on_api_error(connector):
+    start = datetime.now(UTC) - timedelta(minutes=10)
+    set_cursor(connector, start)
+
+    with requests_mock.Mocker() as mock:
+        mock.get(API_URL, status_code=503)
+
+        with pytest.raises(HTTPError):
+            connector.next_batch()
+
+    connector.push_events_to_intakes.assert_not_called()
+    assert connector.cursor.offset == start
+
+
+def test_fetch_events_tolerates_an_undecodable_byte(connector):
+    start = datetime(2024, 9, 25, 8, 0, tzinfo=UTC)
+    end = start + timedelta(minutes=5)
+
+    with requests_mock.Mocker() as mock:
+        mock.get(API_URL, content=b'{"subject":"caf\xe9"}\n' + EVENT_BLOCKED.encode() + b"\n")
+        events, _ = connector.fetch_events(start, end)
+
+    assert events == ['{"subject":"caf\ufffd"}', EVENT_BLOCKED]

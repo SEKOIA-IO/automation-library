@@ -31,7 +31,7 @@ def data_storage():
 @pytest.fixture
 def module():
     module = SecuserveModule()
-    module.configuration = SecuserveModuleConfiguration(api_host=API_HOST)
+    module.configuration = SecuserveModuleConfiguration(api_host=API_HOST, api_key="an-api-key")
     return module
 
 
@@ -39,7 +39,6 @@ def module():
 def connector(module, data_storage):
     connector = ESecuremailEventsConnector(module=module, data_path=data_storage)
     connector.configuration = ESecuremailEventsConfiguration(
-        api_key="an-api-key",
         intake_key="an-intake-key",
         frequency=60,
         chunk_size=2,

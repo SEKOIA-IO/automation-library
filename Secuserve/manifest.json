@@ -8,11 +8,20 @@
         "description": "URL of the e-securemail administration console (e.g. 'https://www.security-mail.net')",
         "type": "string",
         "default": "https://www.security-mail.net",
-        "format": "uri"
+        "format": "uri",
+        "pattern": "^https://"
+      },
+      "api_key": {
+        "description": "SIEM API key of the domain, found in the e-securemail console under 'SIEM integration'",
+        "type": "string"
       }
     },
     "required": [
-      "api_host"
+      "api_host",
+      "api_key"
+    ],
+    "secrets": [
+      "api_key"
     ]
   },
   "description": "SECUSERVE is a French managed service provider for email security. e-securemail filters inbound and outbound messages of more than 12000 organizations against spam, phishing and malware. This module collects the filtering events of a domain from the e-securemail SIEM API.",
