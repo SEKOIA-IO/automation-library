@@ -19,7 +19,7 @@ from withsecure.client.auth import API_AUTHENTICATION_URL
 from withsecure.constants import API_LIST_DEVICES_URL
 
 SERVER_DEVICE = {
-    "id": "e297cbf5-ba53-4e66-909c-000000000000",
+    "id": "aaaaaaaa-0000-0000-0000-000000000001",
     "name": "SRV-WEB-01",
     "type": "computer",
     "state": "active",
@@ -37,7 +37,7 @@ SERVER_DEVICE = {
     "firewallState": "disabledByGpoOk",
     "protectionStatusOverview": "allOk",
     "macAddresses": "00-00-5E-00-53-01",
-    "ipAddresses": "172.31.40.211/20",
+    "ipAddresses": "198.51.100.211/26",
     "publicIpAddress": "203.0.113.73",
     "computerModel": "Standard VM",
     "serialNumber": "00000000-0000-0000-0000-000000000001",
@@ -61,7 +61,7 @@ DESKTOP_DEVICE = {
     "protectionStatusOverview": "critical",
     "ipAddresses": "192.0.2.10/24,198.51.100.4/24",
     "ipv6Addresses": "fe80::1",
-    "macAddresses": "AA-BB-CC-DD-EE-01,AA-BB-CC-DD-EE-02,AA-BB-CC-DD-EE-03,AA-BB-CC-DD-EE-04",
+    "macAddresses": "00-00-5E-00-53-11,00-00-5E-00-53-12,00-00-5E-00-53-13,00-00-5E-00-53-14",
     "lastUser": "CORP\\jdoe",
     "userPrincipalName": "jdoe@corp.example.com",
     "encryptedDrives": [
@@ -133,10 +133,10 @@ def test_map_server(connector):
     assert device.type_id == DeviceTypeId.SERVER
     assert device.os.name == "Windows Server 2022 21H2"
     assert device.os.type_id == OSTypeId.WINDOWS
-    assert device.ip == "172.31.40.211"
-    assert device.subnet == "172.31.32.0/20"
+    assert device.ip == "198.51.100.211"
+    assert device.subnet == "198.51.100.192/26"
     assert [(i.ip, i.mac, i.hostname) for i in device.network_interfaces] == [
-        ("172.31.40.211", "00:00:5E:00:53:01", "SRV-WEB-01"),
+        ("198.51.100.211", "00:00:5E:00:53:01", "SRV-WEB-01"),
     ]
     assert device.model == "Standard VM"
     assert device.vendor_name is None
@@ -173,10 +173,10 @@ def test_map_desktop(connector):
     assert [(i.ip, i.mac, i.hostname) for i in device.network_interfaces] == [
         ("192.0.2.10", None, "LAPTOP-01"),
         ("198.51.100.4", None, None),
-        (None, "AA:BB:CC:DD:EE:01", None),
-        (None, "AA:BB:CC:DD:EE:02", None),
-        (None, "AA:BB:CC:DD:EE:03", None),
-        (None, "AA:BB:CC:DD:EE:04", None),
+        (None, "00:00:5E:00:53:11", None),
+        (None, "00:00:5E:00:53:12", None),
+        (None, "00:00:5E:00:53:13", None),
+        (None, "00:00:5E:00:53:14", None),
     ]
 
     data = device_asset.enrichments[0].data

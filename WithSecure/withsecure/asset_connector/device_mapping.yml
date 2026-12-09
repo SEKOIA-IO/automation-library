@@ -8,7 +8,7 @@ mapping:
       description: "Sample device from WithSecure Elements API GET /devices/v1/devices"
       data: |
         {
-          "id": "e297cbf5-ba53-4e66-909c-000000000000",
+          "id": "aaaaaaaa-0000-0000-0000-000000000001",
           "name": "SRV-WEB-01",
           "type": "computer",
           "state": "active",
@@ -38,7 +38,7 @@ mapping:
           "firewallState": "enabled",
           "protectionStatusOverview": "allOk",
           "macAddresses": "00-00-5E-00-53-01",
-          "ipAddresses": "172.31.40.211/20",
+          "ipAddresses": "198.51.100.211/26",
           "publicIpAddress": "203.0.113.73",
           "computerModel": "Standard VM",
           "serialNumber": "00000000-0000-0000-0000-000000000001",
@@ -335,7 +335,7 @@ mapping:
           "device": {
             "type_id": 1,
             "type": "Server",
-            "uid": "e297cbf5-ba53-4e66-909c-000000000000",
+            "uid": "aaaaaaaa-0000-0000-0000-000000000001",
             "os": {
               "name": "Windows Server 2022 21H2",
               "type": "windows",
@@ -352,7 +352,7 @@ mapping:
                 "uid": "11111111-1111-1111-1111-111111111111"
               }
             ],
-            "ip": "172.31.40.211",
+            "ip": "198.51.100.211",
             "is_compliant": true,
             "is_managed": true,
             "last_seen_time": 1684588516.55,
@@ -361,7 +361,7 @@ mapping:
             "network_interfaces": [
               {
                 "hostname": "SRV-WEB-01",
-                "ip": "172.31.40.211",
+                "ip": "198.51.100.211",
                 "mac": "00:00:5E:00:53:01"
               }
             ],
@@ -370,7 +370,7 @@ mapping:
               "uid": "00000000-0000-0000-0000-000000000000"
             },
             "risk_score": 42,
-            "subnet": "172.31.32.0/20",
+            "subnet": "198.51.100.192/26",
             "uid_alt": "00000000-0000-0000-0000-000000000001"
           },
           "enrichments": [
