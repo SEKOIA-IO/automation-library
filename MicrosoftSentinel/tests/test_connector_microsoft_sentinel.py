@@ -798,13 +798,22 @@ def test_dedup_keys_older_than_lookback_are_pruned(trigger, first_incident_item,
         "B",
     }
 
-    # checkpoint moves to t0 + 10 min: A is out of the [checkpoint - 5 min, checkpoint] window, B too
+    # the keys are saved before the checkpoint moves to t0 + 10 min, so they are pruned against the window of
+    # the previous checkpoint (t0 + 4 min): a restart from it still knows A and B
     poll(trigger, [c])
-    assert persisted_dedup_keys(symphony_storage) == {"C": (t0 + timedelta(minutes=10)).isoformat()}
-    assert list(trigger._forwarded) == ["C"]
+    assert set(persisted_dedup_keys(symphony_storage)) == {"A", "B", "C"}
+
+    # on the next batch, A and B are out of the [checkpoint - 5 min, checkpoint] window of t0 + 10 min
+    d = make_incident(first_incident_item, "D", t0 + timedelta(minutes=11))
+    poll(trigger, [d])
+    assert persisted_dedup_keys(symphony_storage) == {
+        "C": (t0 + timedelta(minutes=10)).isoformat(),
+        "D": (t0 + timedelta(minutes=11)).isoformat(),
+    }
+    assert list(trigger._forwarded) == ["C", "D"]
 
     restarted = new_connector(trigger.module, trigger.configuration, symphony_storage)
-    assert list(restarted._forwarded) == ["C"]
+    assert list(restarted._forwarded) == ["C", "D"]
 
 
 def test_dedup_keys_hard_cap(trigger, first_incident_item, symphony_storage):
@@ -821,3 +830,28 @@ def test_dedup_keys_hard_cap(trigger, first_incident_item, symphony_storage):
         "B",
         "C",
     ]
+
+
+def test_dedup_keys_are_saved_before_the_checkpoint(trigger, first_incident_item, symphony_storage):
+    from sekoia_automation.checkpoint import CheckpointDatetime, CheckpointDatetimeBase
+
+    t0 = datetime.now(UTC) - timedelta(minutes=10)
+    a = make_incident(first_incident_item, "A", t0)
+    b = make_incident(first_incident_item, "B", t0 + timedelta(seconds=1))
+    c = make_incident(first_incident_item, "C", t0 + timedelta(seconds=2))
+    assert poll(trigger, [a]) == [("A", "New")]
+
+    def stop(self, value):
+        raise RuntimeError("connector stopped")
+
+    # the connector stops after pushing [B, C], before the checkpoint moves past them
+    with (
+        patch.object(CheckpointDatetime, "offset", property(CheckpointDatetimeBase.offset.fget, stop)),
+        pytest.raises(RuntimeError),
+    ):
+        poll(trigger, [a, b, c])
+
+    # it restarts from the previous checkpoint and does not forward B and C again
+    restarted = new_connector(trigger.module, trigger.configuration, symphony_storage)
+    assert restarted.from_date == t0
+    assert poll(restarted, [a, b, c]) == []

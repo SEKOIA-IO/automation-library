@@ -196,8 +196,11 @@ class MicrosoftSentineldConnector(Connector):
 
     def _save_dedup_keys(self) -> None:
         """
-        Persist the incidents forwarded within the lookback window, and forget the older ones: they are
-        no longer returned by the incidents query.
+        Persist the incidents forwarded within the lookback window of the current checkpoint, and forget the
+        older ones: they are no longer returned by the incidents query.
+
+        Called before the checkpoint moves: if the connector stops between the two writes, it restarts from
+        the previous checkpoint and still knows every incident forwarded within its lookback window.
         """
         window_start = self.cursor.offset - LOOKBACK
         for name, created in list(self._forwarded.items()):
@@ -250,11 +253,12 @@ class MicrosoftSentineldConnector(Connector):
 
         dates = [created for _, created in created_dates if created is not None]
         if dates:
+            # the forwarded incidents are persisted before the checkpoint (see _save_dedup_keys)
+            self._save_dedup_keys()
             # the checkpoint setter only persists dates more recent than the current checkpoint, so a batch of
             # late incidents does not move it backward
             self.cursor.offset = max(dates)
             self.from_date = self.cursor.offset
-            self._save_dedup_keys()
 
     def get_incidents(self) -> None:
         self.log(message="Start fetching alerts from Microsoft sentinel", level="info")
