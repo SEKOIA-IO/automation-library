@@ -1,0 +1,158 @@
+import time
+from functools import cached_property
+from typing import Any
+
+import orjson
+from sekoia_automation.connector import DefaultConnectorConfiguration
+from sekoia_automation.storage import PersistentJSON
+
+from sophos_module.base import SophosConnector
+from sophos_module.helper import latest_timestamp, normalize_message
+from sophos_module.logging import get_logger
+from sophos_module.metrics import EVENTS_LAG, INCOMING_EVENTS, OUTCOMING_EVENTS
+
+# per-cycle diagnostics go to the pod logs only: the connector logs (self.log) are shown to the user
+logger = get_logger()
+
+
+class SophosEDRConfiguration(DefaultConnectorConfiguration):
+    frequency: int = 60
+    exclude_types: list[str] | None = None
+    chunk_size: int = 1000
+
+
+class SophosEDREventsTrigger(SophosConnector):
+    """
+    The Sophos EDR trigger reads the next batch of messages exposed by the Sophos Central
+    APIs and forward it to the playbook run.
+
+    Quick notes
+    - Authentication on API is OAuth2 and access token expiration is handled.
+    - A margin of 300sec is added to the expiration date of oauth2 token.
+
+    """
+
+    configuration: SophosEDRConfiguration
+
+    name = "Sophos events trigger"
+    collect_error_action = "Failed to fetch the Sophos events"
+
+    def __init__(self, *args: Any, **kwargs: Any | None) -> None:
+        super().__init__(*args, **kwargs)
+        self.context = PersistentJSON("context.json", self._data_path)
+
+    @property
+    def cursor(self) -> str | None:
+        with self.context as cache:
+            result: str | None = cache.get("cursor")
+
+            return result
+
+    @cursor.setter
+    def cursor(self, cursor: str) -> None:
+        with self.context as cache:
+            cache["cursor"] = cursor
+
+    @cached_property
+    def pagination_limit(self) -> int:
+        return max(self.configuration.chunk_size, 1000)
+
+    def get_next_events(self, cursor: str | None) -> dict[str, Any] | None:
+        # set parameters
+        parameters: dict[str, Any] = {
+            "limit": self.pagination_limit,
+        }
+
+        # if defined, set the cursor
+        if cursor:
+            parameters["cursor"] = cursor
+        # otherwise, get events starting from the last 5 minutes
+        else:
+            parameters["from_date"] = int(time.time()) - 300
+
+        # if defined, exclude some type of events from the response
+        exclude_types = self.configuration.exclude_types
+        if exclude_types and len(exclude_types) > 0:
+            parameters["exclude_types"] = exclude_types
+
+        # Get the events
+        response = self.client.list_siem_events(parameters=parameters)
+
+        # Something failed
+        if not response.ok:
+            self.log_http_error("Failed to fetch the events from the Sophos SIEM API", response)
+            return None
+
+        result: dict[str, Any] = response.json()
+
+        return result
+
+    def _get_most_recent_timestamp_from_items(self, items: list[dict[str, Any]]) -> float | None:
+        return latest_timestamp(items, ("created_at", "when"))
+
+    def forward_next_batches(self) -> None:
+        """
+        Successively queries the Sophos Central API while more are available
+        and the current batch is not too big.
+        """
+        has_more_messages = True
+        cursor = self.cursor
+
+        messages = []
+        pages = 0
+        collected = 0
+        forwarded = 0
+        while has_more_messages and self.running:
+            has_more_messages = False
+
+            batch = self.get_next_events(cursor)
+            if batch is None:
+                break
+
+            if has_more := batch.get("has_more", False):
+                has_more_messages = has_more
+
+            if (next_cursor := batch.get("next_cursor")) is not None:
+                cursor = next_cursor
+
+            pages += 1
+            items = batch.get("items", [])
+            collected += len(items)
+            if len(items) > 0:
+                most_recent_timestamp_seen = self._get_most_recent_timestamp_from_items(items)
+                if most_recent_timestamp_seen is not None:
+                    events_lag = int(time.time() - most_recent_timestamp_seen)
+                    EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(events_lag)
+                INCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(items))
+
+            for message in items:
+                normalized_message = normalize_message(message)
+                messages.append(orjson.dumps(normalized_message).decode("utf-8"))
+
+            if len(messages) > self.pagination_limit:
+                OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(messages))
+                self.push_events_to_intakes(events=messages)
+                forwarded += len(messages)
+                messages = []
+
+        if cursor is not None:
+            self.cursor = cursor
+
+        if messages:
+            OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(messages))
+            self.push_events_to_intakes(events=messages)
+            forwarded += len(messages)
+        else:
+            EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(0)
+
+        logger.info(
+            "SIEM events collected",
+            pages=pages,
+            collected=collected,
+            forwarded=forwarded,
+            has_more=has_more_messages,
+            cursor_saved=cursor is not None,
+        )
+
+    def collect(self) -> None:
+        self.forward_next_batches()

@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import cached_property
 from typing import Any
 
@@ -22,6 +22,10 @@ from sekoia_automation.storage import PersistentJSON
 from sophos_module.asset_connector.model import SophosUser, SophosUsersResponse
 from sophos_module.client import SophosApiClient
 from sophos_module.client.auth import SophosApiAuthentication
+from sophos_module.logging import get_logger
+
+# per-item and cache diagnostics go to the pod logs only: the connector logs (self.log) are shown to the user
+logger = get_logger()
 
 _CACHE_KEY = "known_users"
 
@@ -57,7 +61,6 @@ class SophosUserAssetConnector(AssetConnector):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.context = PersistentJSON("user_context.json", self._data_path)
-        # Snapshot of the full current run: id → updatedAt (or createdAt fallback)
         self._current_run: dict[str, str] = {}
 
     @property
@@ -90,7 +93,7 @@ class SophosUserAssetConnector(AssetConnector):
             return None
         try:
             return isoparse(ts).timestamp()
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             return None
 
     @staticmethod
@@ -99,15 +102,47 @@ class SophosUserAssetConnector(AssetConnector):
         return user.updatedAt or user.createdAt
 
     @staticmethod
-    def _get_account_type(user: SophosUser) -> tuple[AccountTypeId, AccountTypeStr]:
-        """Infer account type from available fields.
+    def _extract_domain(name: str | None) -> str | None:
+        """Extract the domain prefix from 'DOMAIN\\user' or 'DOMAIN/user' formats."""
+        if not name:
+            return None
+        for sep in ("\\", "/"):
+            if sep in name:
+                domain = name.split(sep, 1)[0]
+                return domain if domain else None
+        return None
 
-        - name like 'DOMAIN\\username' (backslash) and no email → Windows account
-        - otherwise → Unknown
+    @staticmethod
+    def _extract_login(name: str) -> str:
+        """Return the login of 'DOMAIN\\user' or 'DOMAIN/user', or the name itself when it has no domain prefix."""
+        for sep in ("\\", "/"):
+            if sep in name:
+                return name.split(sep, 1)[1] or name
+        return name
+
+    @staticmethod
+    def _is_local_machine_account(user: SophosUser) -> bool:
+        """Return True for local Windows session accounts, never for a user synced from Active Directory"""
+        name = user.name or ""
+        from_active_directory = user.source is not None and user.source.type == "active_directory"
+        return (
+            "\\" in name and not user.email and not user.firstName and not user.lastName and not from_active_directory
+        )
+
+    @staticmethod
+    def _get_account_type(user: SophosUser) -> tuple[AccountTypeId, AccountTypeStr]:
+        """
+        Infer account type from username.
+
+        - Local machine account (COMPUTERNAME\\username, no email/names) → Windows account
+        - AD domain account (DOMAIN/username, no email) → LDAP account
+        - Otherwise → Unknown
         """
         name = user.name or ""
-        if "\\" in name and not user.email:
+        if SophosUserAssetConnector._is_local_machine_account(user):
             return AccountTypeId.WINDOWS_ACCOUNT, AccountTypeStr.WINDOWS_ACCOUNT
+        if "/" in name and not user.email:
+            return AccountTypeId.LDAP_ACCOUNT, AccountTypeStr.LDAP_ACCOUNT
         return AccountTypeId.UNKNOWN, AccountTypeStr.UNKNOWN
 
     @staticmethod
@@ -122,6 +157,18 @@ class SophosUserAssetConnector(AssetConnector):
         if user.tenant and user.tenant.id:
             return Organization(uid=user.tenant.id, name=user.tenant.id)
         return None
+
+    @staticmethod
+    def _get_user_type(user: SophosUser) -> tuple[UserTypeId, UserTypeStr]:
+        """Return the OCSF user type based on whether this is a real directory user.
+
+        Local machine accounts (COMPUTERNAME\\username) are OS-managed accounts
+        bound to a specific machine → SYSTEM.
+        All other directory entries (named users, AD accounts) are real users → USER.
+        """
+        if SophosUserAssetConnector._is_local_machine_account(user):
+            return UserTypeId.SYSTEM, UserTypeStr.SYSTEM
+        return UserTypeId.USER, UserTypeStr.USER
 
     def _is_new_or_changed(self, user: SophosUser, known: dict[str, str]) -> bool:
         """Return True when the user is not yet cached or its timestamp has changed."""
@@ -142,15 +189,18 @@ class SophosUserAssetConnector(AssetConnector):
         name = user.name
 
         if not uid:
-            self.log(f"Skipping user: missing 'id'. Data: {user}", level="warning")
+            logger.warning("Skipping user: missing id", data=str(user)[:1000])
             return None
         if not name:
-            self.log(f"Skipping user {uid}: missing 'name'", level="warning")
+            logger.warning("Skipping user: missing name", id=uid)
             return None
 
         account_type_id, account_type_str = self._get_account_type(user)
+        user_type_id, user_type_str = self._get_user_type(user)
         groups = self._get_groups(user)
         org = self._get_organization(user)
+        domain = self._extract_domain(name)
+        login = name if self._is_local_machine_account(user) else self._extract_login(name)
 
         # Build full name from firstName + lastName when available
         full_name: str | None = None
@@ -158,7 +208,7 @@ class SophosUserAssetConnector(AssetConnector):
             full_name = " ".join(filter(None, [user.firstName, user.lastName])) or None
 
         account = Account(
-            name=name,
+            name=login,
             type_id=account_type_id,
             type=account_type_str,
             uid=uid,
@@ -166,20 +216,22 @@ class SophosUserAssetConnector(AssetConnector):
 
         ocsf_user = User(
             uid=uid,
-            name=name,
+            name=login,
             full_name=full_name,
             email_addr=user.email if user.email else None,
             account=account,
             groups=groups,
             org=org,
-            type_id=UserTypeId.USER,
-            type=UserTypeStr.USER,
+            domain=domain,
+            uid_alt=user.exchangeLogin if user.exchangeLogin else None,
+            type_id=user_type_id,
+            type=user_type_str,
         )
 
         # Event time: prefer updatedAt, fallback to createdAt, then now
         updated_ts = self._parse_ts(user.updatedAt)
         created_ts = self._parse_ts(user.createdAt)
-        event_time = updated_ts or created_ts or datetime.now(tz=timezone.utc).timestamp()
+        event_time = updated_ts or created_ts or datetime.now(tz=UTC).timestamp()
 
         return UserOCSFModel(
             activity_id=self.ACTIVITY_ID,
@@ -197,7 +249,7 @@ class SophosUserAssetConnector(AssetConnector):
             user=ocsf_user,
         )
 
-    def _fetch_all_pages(self) -> Generator[SophosUser, None, None]:
+    def _fetch_all_pages(self) -> Generator[SophosUser]:
         """Yield every user returned by the API across all pages."""
         page = 1
 
@@ -205,6 +257,7 @@ class SophosUserAssetConnector(AssetConnector):
             params: dict[str, Any] = {
                 "pageSize": self.PAGE_SIZE,
                 "page": page,
+                "includeGroupIds": True,
             }
             response = self.client.list_directory_users(params)
             response.raise_for_status()
@@ -219,7 +272,7 @@ class SophosUserAssetConnector(AssetConnector):
 
             page += 1
 
-    def _iter_users(self) -> Generator[SophosUser, None, None]:
+    def _iter_users(self) -> Generator[SophosUser]:
         """Fetch all pages and yield only users that are new or have changed since the last run.
 
         Every seen user (new or unchanged) is recorded in ``_current_run`` so that
@@ -235,19 +288,38 @@ class SophosUserAssetConnector(AssetConnector):
             if self._is_new_or_changed(user, known):
                 yield user
 
+    def get_mapped_fields(self) -> dict[str, str]:
+        """Return the Sophos → OCSF field mapping for schema-change fingerprinting."""
+        return {
+            "name": "user.name",
+            "name (domain prefix)": "user.domain",
+            "firstName": "user.full_name",
+            "lastName": "user.full_name",
+            "email": "user.email_addr",
+            "exchangeLogin": "user.uid_alt",
+            "groups": "user.groups",
+            "tenant.id": "user.org.uid",
+            "updatedAt": "time",
+            "createdAt": "time",
+        }
+
+    def reset_checkpoint(self) -> None:
+        """Clear the user cache so all users are re-fetched from scratch."""
+        with self.context as cache:
+            cache.pop(_CACHE_KEY, None)
+        self._current_run = {}
+        self.log("Checkpoint reset - full user re-fetch will occur on next cycle", level="info")
+
     def update_checkpoint(self) -> None:
         """Persist the full id→timestamp snapshot from the current run."""
         if self._current_run:
             with self.context as cache:
                 cache[_CACHE_KEY] = self._current_run
-            self.log(
-                f"Checkpoint updated – {len(self._current_run)} users cached",
-                level="debug",
-            )
+            logger.debug(f"Checkpoint updated - {len(self._current_run)} users cached")
         else:
-            self.log("No checkpoint update needed – no users seen this run", level="debug")
+            logger.debug("No checkpoint update needed - no users seen this run")
 
-    def get_assets(self) -> Generator[UserOCSFModel, None, None]:
+    def get_assets(self) -> Generator[UserOCSFModel]:
         """Main entry point: yield new/changed Sophos directory users as OCSF models."""
         self.log("Starting Sophos user asset collection", level="info")
         total = 0
@@ -262,7 +334,7 @@ class SophosUserAssetConnector(AssetConnector):
                 else:
                     skipped += 1
         except Exception as exc:
-            self.log(f"Asset collection failed – collected={total}, skipped={skipped}, error={exc}", level="error")
+            self.log(f"Asset collection failed - collected={total}, skipped={skipped}, error={exc}", level="error")
             raise
 
-        self.log(f"Sophos user asset collection complete – total={total}, skipped={skipped}", level="info")
+        self.log(f"Sophos user asset collection complete - total={total}, skipped={skipped}", level="info")
