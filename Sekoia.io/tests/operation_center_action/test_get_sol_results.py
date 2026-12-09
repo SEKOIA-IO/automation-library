@@ -116,6 +116,15 @@ def test_get_sol_results_results_not_found(requests_mock):
     assert action.error_message == f"Unable to retrieve the results of the alert {SHORT_ID}: HTTP 404"
 
 
+def test_get_sol_results_keeps_last_response_after_retries(requests_mock):
+    requests_mock.get(RESULTS_URL, json={"total": 0, "fields": [], "items": []})
+
+    action = make_action()
+    action.run({"uuid": SHORT_ID})
+
+    assert action.http_session.adapters["https://"].max_retries.raise_on_status is False
+
+
 @pytest.mark.parametrize(
     "arguments",
     [

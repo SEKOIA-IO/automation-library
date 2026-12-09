@@ -82,7 +82,8 @@ class GetSOLResults(BaseSolAction):
         return response.json()["short_id"]
 
     def run(self, arguments: GetSOLResultsArguments) -> dict | None:
-        self.configure_http_session()
+        # Once retries are exhausted, keep the last response to report its status rather than raise RetryError.
+        self.configure_http_session(raise_on_status=False)
 
         short_id: str | None = arguments.uuid
         if not arguments.uuid.startswith("AL"):
