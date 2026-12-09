@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-07 - 1.1.1
+
+### Fixed
+
+- Forward the `first_activity_time_utc` field of the incidents
+
 ## 1.1.0
 
 ### Added

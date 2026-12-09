@@ -26,6 +26,8 @@ from flareio_modules.metrics import (
 
 # Added to `data`: the fields that were cut to fit the intake size limit, e.g. ["extracted_content", "files"]
 TRUNCATED_FIELDS = "truncated_fields"
+# Replaces passwords and cookie values, as the raw message is kept once ingested; `password_present` stays true
+REDACTED = "REDACTED"
 # `features` lists the parser reads in full; of the other lists, it only reads the first item
 FULLY_PARSED_FEATURES = frozenset({"emails", "usernames"})
 
@@ -99,7 +101,8 @@ class FlareEventsConnector(Connector):
         self.limiter.tick()
         return next(pages, None)
 
-    def _fetch_details(self, item_metadata: dict[str, Any]) -> dict[str, Any] | None:
+    def _fetch_details(self, item: dict[str, Any]) -> dict[str, Any] | None:
+        item_metadata = item["metadata"]
         self.limiter.tick()
         event_resp = self.client.get(url=self.EVENTS_DETAILS_URL, params={"uid": item_metadata["uid"]})
         if event_resp.status_code == 404:
@@ -113,6 +116,9 @@ class FlareEventsConnector(Connector):
         # The date Flare matched the item to the tenant is only in the search results; the parser uses it as the
         # event's date, since the item can be years old (e.g. the history Flare matches when a tenant is created)
         activity["metadata"] = {**(activity.get("metadata") or {}), "matched_at": item_metadata.get("matched_at")}
+        # The identifiers (e.g. the keywords) that matched the item are only in the search results too
+        if isinstance(identifiers := item.get("identifiers"), list) and identifiers:
+            activity["identifiers"] = identifiers
         return event
 
     def _scroll_events(self) -> Iterator[tuple[dict[str, Any] | None, str | None]]:
@@ -122,8 +128,9 @@ class FlareEventsConnector(Connector):
         Replaces `FlareApiClient.scroll_events`, which raises on the first event whose details
         are gone (404). Such events are yielded as `None` so the caller can skip them.
 
-        The search only returns the events' metadata, so each event needs its own details call. These calls
-        run `concurrency` at a time, and the next page is read meanwhile; the limiter still paces every call.
+        The search only returns the events' metadata and matched identifiers, so each event needs its own details
+        call. These calls run `concurrency` at a time, and the next page is read meanwhile; the limiter still
+        paces every call.
         """
         pages = iter(self.client.scroll(method="POST", url=self.EVENTS_PAGES_URL, json=self._build_payload()))
         page_executor = ThreadPoolExecutor(max_workers=1)
@@ -133,15 +140,35 @@ class FlareEventsConnector(Connector):
             while (page_resp := next_page.result()) is not None:
                 page = page_resp.json()
                 next_page = page_executor.submit(self._next_page, pages)
-                items_metadata = [item["metadata"] for item in page["items"]]
                 # `map` returns the results in the order of the items, whatever the order the calls complete in
-                for event in details_executor.map(self._fetch_details, items_metadata):
+                for event in details_executor.map(self._fetch_details, page["items"]):
                     yield event, page["next"]
         finally:
             # On an error, don't wait for the calls still running (the prefetched page, the page's other
             # details): the error reaches `run()` at once. Their results are not used.
             page_executor.shutdown(wait=False, cancel_futures=True)
             details_executor.shutdown(wait=False, cancel_futures=True)
+
+    @staticmethod
+    def _redact_secrets(activity: dict[str, Any]) -> None:
+        # At any depth, e.g. in the events Flare embeds in `duplicates`. Only the `value` of the items of `cookies`
+        # lists is redacted: elsewhere, `value` keys are labels (e.g. `access_types[].value`)
+        def redact(node: Any) -> None:
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key == "password" and value:
+                        node[key] = REDACTED
+                        continue
+                    if key == "cookies" and isinstance(value, list):
+                        for cookie in value:
+                            if isinstance(cookie, dict) and cookie.get("value"):
+                                cookie["value"] = REDACTED
+                    redact(value)
+            elif isinstance(node, list):
+                for item in node:
+                    redact(item)
+
+        redact(activity)
 
     @staticmethod
     def _serialize(event: dict[str, Any]) -> SerializedEvent:
@@ -152,6 +179,7 @@ class FlareEventsConnector(Connector):
             # context, which pushes them above the intake's 250kB limit. They are not parsed.
             data.pop("olders", None)
             data.pop("newers", None)
+        FlareEventsConnector._redact_secrets(activity)
         serialized = orjson.dumps(activity)
         # Measured in UTF-8 bytes: at least the number of characters the SDK counts, and what the intake receives
         truncated_fields: list[str] = []

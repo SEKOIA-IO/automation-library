@@ -48,6 +48,7 @@ class MicrosoftSentinelResponseModel(BaseModel):
     classification_reason: Optional[str]
     created_time_utc: Optional[str]
     description: Optional[str]
+    first_activity_time_utc: Optional[str]
     incident_url: Optional[str]
     incident_number: Optional[int]
     labels: Optional[List[str]]
