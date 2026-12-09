@@ -7,7 +7,6 @@ from sekoia_automation.action import Action
 
 class UpdateAsset(Action):
     ALLOWED_FIELDS: ClassVar[list[str]] = [
-        "entity_uuid",
         "name",
         "description",
         "type",
