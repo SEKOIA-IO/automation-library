@@ -5,17 +5,18 @@ import requests_mock
 from requests.exceptions import HTTPError
 
 from secuserve_modules.connector_esecuremail_events import MAX_TIME_RANGE, PUBLICATION_DELAY, WINDOW_STEP
+from secuserve_modules.metrics import OUTCOMING_EVENTS
 
 from .conftest import API_URL, set_cursor
 
 EVENT_DELIVERED = (
-    '{"message_id":"23e0.64facee0.bc601.0","client_ip":"198.51.100.161","stamp_queued":1727254241,'
+    '{"message_id":"0c3d.00000000.abcde.0","client_ip":"198.51.100.161","stamp_queued":1727254241,'
     '"sender":"newsletter@example.com","subject":"Hello","message_size":87879,'
     '"recipient":"john.doe@example.net","stamp_filter":1727254241,"verdict":"valid","action":"pass",'
     '"delivery_status":"sent","antispam_score":1.2}'
 )
 EVENT_BLOCKED = (
-    '{"message_id":"1a2b.64facee0.bc601.0","client_ip":"203.0.113.7","stamp_queued":1727254300,'
+    '{"message_id":"0a1b.00000000.abcde.0","client_ip":"203.0.113.7","stamp_queued":1727254300,'
     '"sender":"spammer@evil.example","subject":"Your invoice","message_size":4211,'
     '"recipient":"accounting@example.net","stamp_filter":1727254302,"verdict":"spam","action":"blocked",'
     '"antispam_score":18.4}'
@@ -57,23 +58,28 @@ def test_fetch_events_without_event(connector):
         assert events == []
 
 
-def test_fetch_events_falls_back_on_the_requested_bound(connector):
-    """Without a usable X-Query-End-Time header, the requested bound is kept."""
+@pytest.mark.parametrize("headers", [{}, {"X-Query-End-Time": "not-a-timestamp"}, {"X-Query-End-Time": str(10**20)}])
+def test_fetch_events_rejects_an_unusable_served_bound(connector, headers):
+    """Without a usable X-Query-End-Time header, nobody knows how far the API went."""
     start = datetime(2024, 9, 25, 8, 0, tzinfo=UTC)
     end = start + timedelta(minutes=5)
 
     with requests_mock.Mocker() as mock:
-        mock.get(API_URL, text=f"{EVENT_DELIVERED}\n")
-        _, served_end = connector.fetch_events(start, end)
-        assert served_end == end
+        mock.get(API_URL, text=f"{EVENT_DELIVERED}\n", headers=headers)
 
-        mock.get(API_URL, text="", headers={"X-Query-End-Time": "not-a-timestamp"})
-        _, served_end = connector.fetch_events(start, end)
-        assert served_end == end
+        with pytest.raises(ValueError, match="X-Query-End-Time"):
+            connector.fetch_events(start, end)
 
-        mock.get(API_URL, text="", headers={"X-Query-End-Time": str(10**20)})
+
+def test_fetch_events_reads_a_fractional_served_bound(connector):
+    start = datetime(2024, 9, 25, 8, 0, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+
+    with requests_mock.Mocker() as mock:
+        mock.get(API_URL, text="", headers={"X-Query-End-Time": f"{int(start.timestamp()) + 600}.5"})
         _, served_end = connector.fetch_events(start, end)
-        assert served_end == end
+
+    assert served_end == start + timedelta(minutes=10)
 
 
 def test_fetch_events_keeps_the_served_bound_within_the_period(connector):
@@ -159,12 +165,37 @@ def test_next_batch_without_a_new_period(connector):
     connector.push_events_to_intakes.assert_not_called()
 
 
+def test_next_batch_forwards_nothing_without_a_served_bound(connector):
+    start = datetime.now(UTC) - timedelta(minutes=10)
+    set_cursor(connector, start)
+
+    with requests_mock.Mocker() as mock:
+        mock.get(API_URL, text=f"{EVENT_DELIVERED}\n")
+
+        with pytest.raises(ValueError):
+            connector.next_batch()
+
+    connector.push_events_to_intakes.assert_not_called()
+    assert connector.cursor.offset == start
+
+
 def test_events_are_pushed_by_chunks(connector):
     connector.push_events(["a", "b", "c"])
 
     assert connector.push_events_to_intakes.call_count == 2
     assert connector.push_events_to_intakes.call_args_list[0].kwargs == {"events": ["a", "b"]}
     assert connector.push_events_to_intakes.call_args_list[1].kwargs == {"events": ["c"]}
+
+
+def test_forwarded_events_counts_what_the_intake_accepted(connector):
+    """The SDK gives up on a chunk the intake keeps refusing, and returns fewer ids."""
+    forwarded = OUTCOMING_EVENTS.labels(intake_key="an-intake-key")
+    before = forwarded._value.get()
+    connector.push_events_to_intakes.side_effect = [["id-a", "id-b"], []]
+
+    connector.push_events(["a", "b", "c"])
+
+    assert forwarded._value.get() - before == 2
 
 
 def test_next_batch_waits_when_the_api_served_nothing(connector):
@@ -199,7 +230,11 @@ def test_fetch_events_tolerates_an_undecodable_byte(connector):
     end = start + timedelta(minutes=5)
 
     with requests_mock.Mocker() as mock:
-        mock.get(API_URL, content=b'{"subject":"caf\xe9"}\n' + EVENT_BLOCKED.encode() + b"\n")
+        mock.get(
+            API_URL,
+            content=b'{"subject":"caf\xe9"}\n' + EVENT_BLOCKED.encode() + b"\n",
+            headers={"X-Query-End-Time": str(int(end.timestamp()))},
+        )
         events, _ = connector.fetch_events(start, end)
 
     assert events == ['{"subject":"caf\ufffd"}', EVENT_BLOCKED]
