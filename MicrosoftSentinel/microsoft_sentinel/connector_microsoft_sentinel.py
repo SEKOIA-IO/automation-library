@@ -70,7 +70,7 @@ class MicrosoftSentineldConnector(Connector):
         self._dedup_store = PersistentJSON(DEDUP_KEYS_FILE, self.data_path)
         self._load_dedup_keys()
 
-        # consecutive attempts to forward a batch that the intake did not fully accept
+        # failed forwards in a row, since the last batch the intake accepted
         self._forward_failures = 0
 
     @property
@@ -250,6 +250,9 @@ class MicrosoftSentineldConnector(Connector):
         collected again on the next poll. After MAX_FORWARD_ATTEMPTS consecutive failures, the batch is given up:
         the incidents the intake did not accept are logged at the error level and counted as discarded, and the
         checkpoint moves past them, so an incident the intake always rejects does not block the collection.
+        The attempts count the failed forwards in a row, not the attempts of each incident: an incident that joined
+        the failing batch in the meantime (a new or late incident) is given up with it. Resetting the count when
+        the batch changes would block the collection again, as a partial batch gains new incidents on every poll.
         The attempts are counted in memory: a restarted connector tries the batch MAX_FORWARD_ATTEMPTS times again.
 
         Delivery is at-least-once: the SDK sends a batch in several chunks when it exceeds the intake payload
