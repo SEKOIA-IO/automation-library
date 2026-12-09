@@ -376,7 +376,9 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
                     level="info",
                 )
 
-            # The pages are sorted by timestamp: the next ones are all after the end of the window
+            # With `pagination.realtime=true`, the API returns the events from oldest to newest (UBIKA REST API
+            # reference), so the next pages are all after the end of the window. In this mode, the page token
+            # pulls the events continuously, regardless of `filters.toDate`.
             if reached_window_end:
                 self.log(message="Reached the end of the time window", level="debug")
                 break
