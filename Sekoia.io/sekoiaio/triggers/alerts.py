@@ -739,6 +739,13 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
             self.log(message="Could not retrieve alert info, skipping", level="warning", alert_uuid=alert_uuid)
             return
 
+        # Alerts built from an alert:created notification, and the cached copies of them, lack the community:
+        # the notification carries it in its metadata. The event searches need it to search only this community,
+        # and the time threshold checker reads it from the cached alert.
+        notification_community_uuid = message.get("metadata", {}).get("community_uuid")
+        if not alert.get("community_uuid") and notification_community_uuid:
+            alert = {**alert, "community_uuid": notification_community_uuid}
+
         if not self._should_process_alert(alert):
             EVENTS_FILTERED.labels(reason="rule_filter").inc()
             return
@@ -1077,7 +1084,14 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
         retry=retry_if_exception_type(requests.exceptions.Timeout)
         | retry_if_exception_type(urllib3.exceptions.TimeoutError),
     )
-    def _trigger_event_search_job(self, alert_short_id: str, earliest_time: str, latest_time: str, limit: int) -> str:
+    def _trigger_event_search_job(
+        self,
+        alert_short_id: str,
+        earliest_time: str,
+        latest_time: str,
+        limit: int,
+        community_uuid: str | None = None,
+    ) -> str:
         """
         Trigger an event search job for a specific alert.
 
@@ -1086,6 +1100,8 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
             earliest_time: Start time for event search (ISO 8601)
             latest_time: End time for event search (ISO 8601)
             limit: Maximum number of events to retrieve
+            community_uuid: Community of the alert. Without it, the job searches every community of the API key,
+                although the events of an alert are all in the alert's community
 
         Returns:
             UUID of the search job
@@ -1097,13 +1113,15 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
             raise RuntimeError("HTTP session not initialized")
 
         query = f'alert_short_ids:"{alert_short_id}"'
-        data: dict[str, str | bool | int] = {
+        data: dict[str, str | bool | int | list[str]] = {
             "term": query,
             "earliest_time": earliest_time,
             "latest_time": latest_time,
             "visible": False,
             "max_last_events": limit,
         }
+        if community_uuid:
+            data["community_uuids"] = [community_uuid]
 
         response = self._http_session.post(
             f"{self._events_api_path}/search/jobs",
@@ -1274,7 +1292,9 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
             earliest_time = first_seen_at
 
         # Run async search job pipeline
-        job_uuid = self._trigger_event_search_job(alert_short_id, earliest_time, last_seen_at, max_events)
+        job_uuid = self._trigger_event_search_job(
+            alert_short_id, earliest_time, last_seen_at, max_events, community_uuid=alert.get("community_uuid")
+        )
 
         if not self._wait_for_search_job(job_uuid):
             self.log(message="Search job did not succeed", level="error", alert_uuid=alert_uuid, job_uuid=job_uuid)
@@ -1304,7 +1324,9 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
             return None
 
         try:
-            job_uuid = self._trigger_event_search_job(alert_short_id, first_seen_at, last_seen_at, limit=1)
+            job_uuid = self._trigger_event_search_job(
+                alert_short_id, first_seen_at, last_seen_at, limit=1, community_uuid=alert.get("community_uuid")
+            )
 
             if not self._wait_for_search_job(job_uuid):
                 self.log(message="Search job did not succeed for event counting", level="error", alert_uuid=alert_uuid)
