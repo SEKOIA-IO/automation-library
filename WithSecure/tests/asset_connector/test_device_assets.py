@@ -458,3 +458,31 @@ def test_checkpoint_set_before_last_asset_when_last_device_is_unmappable(connect
     latest_times = [connector._latest_time for _ in connector.get_assets()]
 
     assert latest_times == ["2023-05-21T10:00:00+00:00"]
+
+
+def test_checkpoint_held_back_when_a_batch_fails_to_be_pushed(connector, api, mocker):
+    # the SDK logs a failed push and goes on: the next successful batch must not save the checkpoint
+    push_url = "https://api.sekoia.io/api/v2/asset-management/asset-connector/push"
+    mocker.patch.object(
+        WithSecureDeviceAssetConnector, "asset_connector_endpoint", new_callable=PropertyMock, return_value=push_url
+    )
+    mocker.patch.object(connector, "_pause_between_batches")
+    connector.configuration.batch_size = 1
+    api.get(API_LIST_DEVICES_URL, json={"items": [SERVER_DEVICE, DESKTOP_DEVICE]})
+    push = api.post(push_url, [{"status_code": 500, "text": "error"}, {"status_code": 200, "json": {}}])
+
+    connector.asset_fetch_cycle()
+
+    assert push.call_count == 2
+    assert connector.most_recent_date_seen is None
+    connector.log.assert_any_call(
+        "Checkpoint not updated: a batch of devices failed to be pushed this cycle", level="warning"
+    )
+
+    # the next cycle pushes every batch: the checkpoint moves
+    push = api.post(push_url, json={})
+
+    connector.asset_fetch_cycle()
+
+    assert push.call_count == 2
+    assert connector.most_recent_date_seen == "2023-05-21T10:00:00+00:00"

@@ -7,6 +7,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import ValidationError
 from sekoia_automation.asset_connector import AssetConnector
+from sekoia_automation.asset_connector.models.connector import AssetList
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
 from sekoia_automation.asset_connector.models.ocsf.device import (
     Device,
@@ -103,6 +104,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         self._latest_time: str | None = None
         self._skipped: Counter[str] = Counter()
         self._listing_complete = False
+        self._push_failed = False
 
     @property
     def most_recent_date_seen(self) -> str | None:
@@ -369,11 +371,25 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         self._latest_time = None
         self.log("Checkpoint reset - all devices will be collected on the next cycle", level="info")
 
+    def post_assets_to_api(self, assets: AssetList, asset_connector_api_url: str) -> dict[str, str] | None:
+        """
+        The SDK logs a failed push and goes on with the next batch: remember it, so a later successful
+        batch does not move the checkpoint past the devices that were not delivered.
+        """
+        response: dict[str, str] | None = super().post_assets_to_api(assets, asset_connector_api_url)
+        if response is None:
+            self._push_failed = True
+        return response
+
     def update_checkpoint(self) -> None:
-        if self._latest_time:
-            with self.context as cache:
-                cache["most_recent_date_seen"] = self._latest_time
-            self.log(f"Checkpoint updated to {self._latest_time}", level="debug")
+        if not self._latest_time:
+            return
+        if self._push_failed:
+            self.log("Checkpoint not updated: a batch of devices failed to be pushed this cycle", level="warning")
+            return
+        with self.context as cache:
+            cache["most_recent_date_seen"] = self._latest_time
+        self.log(f"Checkpoint updated to {self._latest_time}", level="debug")
 
     def get_assets(self) -> Generator[DeviceOCSFModel]:
         """
@@ -383,6 +399,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         """
         self.log("Starting WithSecure device asset collection", level="info")
         self._latest_time = None
+        self._push_failed = False
         self._skipped.clear()
         total = 0
         pending: DeviceOCSFModel | None = None
