@@ -74,6 +74,7 @@ from sekoiaio.operation_center.get_event_field_common_values import (
     GetEventFieldCommonValues,
 )
 from sekoiaio.operation_center.get_events import GetEvents
+from sekoiaio.operation_center.get_sol_results import GetSOLResults
 from sekoiaio.operation_center.list_queries import ListQueries
 from sekoiaio.operation_center.push_event_to_intake import PushEventToIntake
 from sekoiaio.operation_center.synchronize_assets_with_ad import SynchronizeAssetsWithAD
@@ -162,6 +163,7 @@ def main():
     module.register(GetCustomVerdict, "get-custom-verdict")
     module.register(CreateDataset, "create-dataset")
     module.register(ListQueries, "list-queries")
+    module.register(GetSOLResults, "get-sol-results")
     module.register(ExecuteAQuery, "execute-a-query")
     module.register(DeleteDataset, "delete-dataset")
     module.register(ExecuteCustomAgent, "execute-custom-agent")

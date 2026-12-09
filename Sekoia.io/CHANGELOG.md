@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-09 - 2.86.0
+
+### Added
+
+- Add the Get SOL Results action, to read the rows of an alert raised by a SOL or Event Drop rule, page by page
+
 ## 2026-11-30 - 2.85.1
 
 ### Changed

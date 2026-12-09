@@ -12,8 +12,12 @@ class BaseSolAction(Action):
 
     # Common utilities and configurations for all actions can be defined here
     # For example, you could include methods for authentication, logging, etc.
-    def configure_http_session(self) -> None:
-        """Configure the HTTP session with retry and auth headers."""
+    def configure_http_session(self, raise_on_status: bool = True) -> None:
+        """Configure the HTTP session with retry and auth headers.
+
+        With raise_on_status False, the last response is returned once retries are exhausted,
+        instead of raising RetryError, so the caller can report its status.
+        """
 
         # Configure http with retry strategy
         retry_strategy = Retry(
@@ -23,6 +27,7 @@ class BaseSolAction(Action):
             allowed_methods=["HEAD", "GET", "OPTIONS"],
             backoff_factor=1,
             backoff_max=120,
+            raise_on_status=raise_on_status,
         )
         adapter = HTTPAdapter(max_retries=retry_strategy)
         self.http_session = Session()
