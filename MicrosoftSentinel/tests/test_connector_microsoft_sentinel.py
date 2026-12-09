@@ -666,12 +666,15 @@ def test_oversize_incident_is_dropped_and_not_blocking(trigger, first_incident_i
     a = make_incident(first_incident_item, "A", t0)
     huge = make_incident(first_incident_item, "HUGE", t0 + timedelta(seconds=1))
     huge.description = "x" * 300_000
+    trigger.put_discarded_events = Mock()
 
     # the SDK would silently discard HUGE: it is dropped before pushing so the event ids count is exact
     assert poll(trigger, [a, huge]) == [("A", "New")]
     assert trigger.cursor.offset == t0 + timedelta(seconds=1)
     warnings = [c.kwargs["message"] for c in trigger.log.call_args_list if c.kwargs.get("level") == "warning"]
     assert any("HUGE" in message for message in warnings)
+    # and counted in the discarded events metric of the SDK
+    trigger.put_discarded_events.assert_called_once_with(intake_key="0123456789", count=1)
 
 
 def test_run_retries_forward_errors(trigger):

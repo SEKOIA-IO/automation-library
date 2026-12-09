@@ -269,6 +269,9 @@ class MicrosoftSentineldConnector(Connector):
 
         # counted once the batch is settled, so the retries of a failed batch are not counted again
         INCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(batch))
+        discarded = len(batch) - len(events)
+        if discarded > 0:
+            self.put_discarded_events(intake_key=self.configuration.intake_key, count=discarded)
 
         for key, created in created_dates:
             if key is not None and created is not None:
