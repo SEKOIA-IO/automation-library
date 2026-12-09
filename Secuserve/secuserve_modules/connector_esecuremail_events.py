@@ -33,7 +33,6 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 class ESecuremailEventsConfiguration(DefaultConnectorConfiguration):
-    api_key: str = Field(description="SIEM API key of the domain, found in the e-securemail console")
     frequency: int = Field(60, description="Batch frequency in seconds")
     chunk_size: int = Field(1000, description="Max size of chunks for batch processing")
 
@@ -68,7 +67,7 @@ class ESecuremailEventsConnector(Connector):
     @cached_property
     def http_session(self) -> requests.Session:
         session = requests.Session()
-        session.headers.update({"Authorization": f"Bearer {self.configuration.api_key}"})
+        session.headers.update({"Authorization": f"Bearer {self.module.configuration.api_key}"})
         return session
 
     def next_time_range(self) -> tuple[datetime, datetime] | None:
@@ -107,7 +106,8 @@ class ESecuremailEventsConnector(Connector):
 
         response.raise_for_status()
 
-        events = [line.decode("utf-8") for line in response.iter_lines() if line]
+        # a single undecodable byte must not block the period forever
+        events = [line.decode("utf-8", errors="replace") for line in response.iter_lines() if line]
 
         return events, self.served_end(response, start, end)
 
@@ -173,6 +173,10 @@ class ESecuremailEventsConnector(Connector):
             message=f"Collected {len(events)} events, lag is now {int(lag)} seconds",
             level="info",
         )
+
+        # the API served nothing new (its clock or its database lags): wait for the next cycle
+        if served_end < start:
+            return False
 
         # another full period is already available: collect it without waiting
         return datetime.now(UTC) - PUBLICATION_DELAY - self.cursor.offset >= MAX_TIME_RANGE
