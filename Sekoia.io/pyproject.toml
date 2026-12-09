@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "sekoiaio"
-version = "2.78.1"
+version = "2.85.1"
 description = ""
 authors = []
 requires-python = ">=3.14,<3.15"
@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "requests",
-    "sekoia-automation-sdk>=1.26.0,<2",
+    "sekoia-automation-sdk>=1.29.0,<2",
     "tenacity",
     "websocket-client",
     "gevent",
