@@ -115,22 +115,24 @@ class ESecuremailEventsConnector(Connector):
     def served_end(response: requests.Response, start: datetime, requested_end: datetime) -> datetime:
         """
         The API truncates the period it was asked for; `X-Query-End-Time` tells how
-        far it actually went. Fall back on the requested bound when the header is
-        absent or unreadable.
+        far it actually went.
 
         The API truncates against its own clock: when it lags behind ours, the bound
         can fall before the start of the period, meaning nothing was served. The
         bound is then held just before the start so that the cursor never moves
         backwards and the period is asked for again.
+
+        The API sends the header with every answer. Without a usable bound, the
+        events are not forwarded and the cursor stays where it is: assuming the
+        whole period was served could skip events, assuming nothing was served would
+        forward the same events again at every cycle.
         """
-        header = response.headers.get("X-Query-End-Time")
-        if not header:
-            return requested_end
+        header = response.headers.get("X-Query-End-Time", "")
 
         try:
-            served = datetime.fromtimestamp(int(header), tz=UTC)
-        except ValueError, OverflowError, OSError:
-            return requested_end
+            served = datetime.fromtimestamp(int(float(header)), tz=UTC)
+        except (ValueError, OverflowError, OSError) as error:
+            raise ValueError(f"Unusable X-Query-End-Time header in the API answer: {header!r}") from error
 
         return min(max(served, start - WINDOW_STEP), requested_end)
 
@@ -138,8 +140,8 @@ class ESecuremailEventsConnector(Connector):
         for index in range(0, len(events), self.configuration.chunk_size):
             chunk = events[index : index + self.configuration.chunk_size]
             self.log(message=f"Forward {len(chunk)} events to the intake", level="info")
-            OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(chunk))
-            self.push_events_to_intakes(events=chunk)
+            event_ids = self.push_events_to_intakes(events=chunk)
+            OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(event_ids))
 
     def next_batch(self) -> bool:
         """
