@@ -1,15 +1,24 @@
+from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import httpx
+import orjson
 import pytest
+from respx import MockRouter
 
 from ubika_modules import UbikaModule
+from ubika_modules.connector_ubika_cloud_protector_next_gen_alerts import (
+    UbikaCloudProtectorNextGenAlertsConnector,
+)
 from ubika_modules.connector_ubika_cloud_protector_next_gen_base import (
     AuthorizationError,
     AuthorizationTimeoutError,
     FetchEventsException,
     UbikaCloudProtectorNextGenBaseConnector,
     UbikaCloudProtectorNextGenBaseConnectorConfiguration,
+)
+from ubika_modules.connector_ubika_cloud_protector_next_gen_traffic_logs import (
+    UbikaCloudProtectorNextGenTrafficLogsConnector,
 )
 
 
@@ -26,6 +35,9 @@ def trigger(data_storage):
         refresh_token="some_token_here",
         intake_key="intake_key",
         chunk_size=100,
+        frequency=60,
+        timedelta=5,
+        start_time=1,
     )
     # Make client.get a MagicMock so we can stub pagination calls
     trigger._client = MagicMock()
@@ -124,3 +136,140 @@ def test_split_events_at_window_end_keeps_events_without_valid_timestamp(trigger
 
     assert events_in_window == events
     assert reached_window_end is False
+
+
+def test_split_events_at_window_end_warns_about_events_without_valid_timestamp(trigger):
+    events = [{"timestamp": float("inf")}, {"timestamp": "not-a-number"}, {"timestamp": "500"}]
+
+    events_in_window, reached_window_end = trigger.split_events_at_window_end(events, end_timestamp=1000)
+
+    assert events_in_window == events
+    assert reached_window_end is False
+    trigger.log.assert_called_once()
+    assert trigger.log.call_args.kwargs["level"] == "warning"
+    assert trigger.log.call_args.kwargs["message"].startswith("2 events without a valid timestamp")
+
+
+def test_split_events_at_window_end_does_not_warn_when_all_timestamps_are_valid(trigger):
+    trigger.split_events_at_window_end([{"timestamp": "500"}, {"timestamp": "1500"}], end_timestamp=1000)
+
+    trigger.log.assert_not_called()
+
+
+def make_alert(uid: str, timestamp_ms: int) -> dict:
+    return {"logAlertUid": uid, "timestamp": str(timestamp_ms)}
+
+
+def make_traffic_log(uid: str, timestamp_ms: int) -> dict:
+    return {"request": {"uid": uid}, "timestamp": str(timestamp_ms)}
+
+
+@pytest.fixture(
+    params=[
+        (UbikaCloudProtectorNextGenAlertsConnector, make_alert),
+        (UbikaCloudProtectorNextGenTrafficLogsConnector, make_traffic_log),
+    ],
+    ids=["alerts", "traffic_logs"],
+)
+def next_gen_connector(request, data_storage):
+    connector_class, make_event = request.param
+    connector = connector_class(module=UbikaModule(), data_path=data_storage)
+    connector.log = MagicMock()
+    connector.log_exception = MagicMock()
+    connector.push_events_to_intakes = MagicMock()
+    connector.configuration = UbikaCloudProtectorNextGenBaseConnectorConfiguration(
+        base_url="https://api.ubika.io/",
+        namespace="sekoia",
+        refresh_token="some_token_here",
+        intake_key="intake_key",
+        frequency=60,
+        chunk_size=100,
+        timedelta=5,
+        start_time=1,
+    )
+    yield connector, make_event
+
+
+def page(items: list[dict], next_page_token: str | None) -> dict:
+    return {"spec": {"items": items, "nextPageToken": next_page_token}}
+
+
+def pushed_event_ids(connector) -> list[str | None]:
+    return [
+        connector.get_event_id(orjson.loads(event))
+        for push in connector.push_events_to_intakes.call_args_list
+        for event in push.kwargs["events"]
+    ]
+
+
+@pytest.mark.respx(base_url="https://login.ubika.io", assert_all_called=False)
+def test_next_batch_stops_at_the_end_of_the_window(respx_mock: MockRouter, next_gen_connector):
+    """
+    The next pages are requested with the page token alone, so the API returns events
+    past filters.toDate: the batch must not forward them and must stop paginating.
+    Otherwise every batch replays everything from its window up to now.
+    """
+    connector, make_event = next_gen_connector
+    respx_mock.post("/auth/realms/main/protocol/openid-connect/token").mock(
+        return_value=httpx.Response(
+            200, json={"access_token": "foo-token", "token_type": "bearer", "expires_in": 1799}
+        )
+    )
+
+    start = datetime.fromtimestamp(1747326560, tz=timezone.utc)
+    end = datetime.fromtimestamp(1747326620, tz=timezone.utc)
+    start_ms = int(start.timestamp() * 1000)
+    end_ms = int(end.timestamp() * 1000)
+    url = f"{connector.configuration.base_url}rest/logs.ubika.io/v1/ns/sekoia/{connector.endpoint}"
+
+    respx_mock.get(
+        url,
+        params={
+            "filters.fromDate": str(start_ms),
+            "filters.toDate": str(end_ms),
+            "pagination.realtime": True,
+            "pagination.pageSize": 100,
+        },
+    ).mock(return_value=httpx.Response(200, json=page([make_event("event-1", start_ms + 1)], "token1")))
+    respx_mock.get(
+        url,
+        params={"pagination.pageToken": "token1", "pagination.pageSize": 100, "pagination.realtime": True},
+    ).mock(
+        return_value=httpx.Response(
+            200, json=page([make_event("event-2", end_ms), make_event("event-3", end_ms + 1)], "token2")
+        )
+    )
+    page_past_the_window = respx_mock.get(
+        url,
+        params={"pagination.pageToken": "token2", "pagination.pageSize": 100, "pagination.realtime": True},
+    ).mock(return_value=httpx.Response(200, json=page([make_event("event-4", end_ms + 3_600_000)], "token3")))
+
+    connector.next_batch(start, end)
+
+    assert pushed_event_ids(connector) == ["event-1", "event-2"]
+    assert page_past_the_window.call_count == 0
+    # The events past the window must stay out of the cache: the next windows will collect them
+    assert "event-3" not in connector.events_cache
+    with connector.context as cache:
+        assert cache["most_recent_date_seen"] == end.isoformat()
+
+
+def test_next_batch_events_past_the_window_are_collected_by_the_next_window(next_gen_connector):
+    connector, make_event = next_gen_connector
+    start = datetime.fromtimestamp(1747326560, tz=timezone.utc)
+    end = datetime.fromtimestamp(1747326620, tz=timezone.utc)
+    next_end = datetime.fromtimestamp(1747326680, tz=timezone.utc)
+    end_ms = int(end.timestamp() * 1000)
+
+    connector._get_pages = MagicMock(
+        side_effect=[
+            iter([[make_event("event-1", end_ms - 1), make_event("event-2", end_ms + 1)]]),
+            iter([[make_event("event-2", end_ms + 1)]]),
+        ]
+    )
+
+    connector.next_batch(start, end)
+    assert pushed_event_ids(connector) == ["event-1"]
+
+    connector.next_batch(end, next_end)
+    assert pushed_event_ids(connector) == ["event-1", "event-2"]

@@ -262,7 +262,7 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
         """
         try:
             return int(event["timestamp"])
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             return None
 
     def split_events_at_window_end(self, events: list[dict], end_timestamp: int) -> tuple[list[dict], bool]:
@@ -281,10 +281,22 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
             and whether the page contained events after the end of the window
         """
         events_in_window = []
+        events_without_timestamp = 0
         for event in events:
             timestamp = self.get_event_timestamp(event)
-            if timestamp is None or timestamp <= end_timestamp:
+            if timestamp is None:
+                events_without_timestamp += 1
                 events_in_window.append(event)
+            elif timestamp <= end_timestamp:
+                events_in_window.append(event)
+
+        # Without timestamps, the end of the window cannot be detected and the batch paginates up to now
+        if events_without_timestamp > 0:
+            self.log(
+                message=f"{events_without_timestamp} events without a valid timestamp: "
+                "they cannot be checked against the end of the time window",
+                level="warning",
+            )
 
         return events_in_window, len(events_in_window) < len(events)
 

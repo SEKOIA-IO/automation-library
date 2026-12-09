@@ -2,7 +2,6 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, call, patch
 
 import httpx
-import orjson
 import pytest
 from cachetools import LRUCache
 from respx import MockRouter
@@ -228,100 +227,6 @@ def test_next_batch_sleep_until_next_round(respx_mock: MockRouter, trigger, mess
 
     assert trigger.push_events_to_intakes.call_count == 1
     assert sleep_spy.sleep.call_count == 0
-
-
-def make_alert(uid: str, timestamp_ms: int) -> dict:
-    return {"logAlertUid": uid, "timestamp": str(timestamp_ms)}
-
-
-def security_events_page(items: list[dict], next_page_token: str | None) -> dict:
-    return {"spec": {"items": items, "nextPageToken": next_page_token}}
-
-
-def pushed_alert_ids(trigger) -> list[str]:
-    return [
-        orjson.loads(event)["logAlertUid"]
-        for push in trigger.push_events_to_intakes.call_args_list
-        for event in push.kwargs["events"]
-    ]
-
-
-@pytest.mark.respx(base_url="https://login.ubika.io", assert_all_called=False)
-def test_next_batch_stops_at_the_end_of_the_window(respx_mock: MockRouter, trigger):
-    """
-    The next pages are requested with the page token alone, so the API returns events
-    past filters.toDate: the batch must not forward them and must stop paginating.
-    Otherwise every batch replays everything from its window up to now.
-    """
-    respx_mock.post("/auth/realms/main/protocol/openid-connect/token").mock(
-        return_value=httpx.Response(
-            200, json={"access_token": "foo-token", "token_type": "bearer", "expires_in": 1799}
-        )
-    )
-
-    start = datetime.fromtimestamp(1747326560, tz=timezone.utc)
-    end = datetime.fromtimestamp(1747326620, tz=timezone.utc)
-    start_ms = int(start.timestamp() * 1000)
-    end_ms = int(end.timestamp() * 1000)
-    url = f"{trigger.configuration.base_url}rest/logs.ubika.io/v1/ns/sekoia/security-events"
-
-    respx_mock.get(
-        url,
-        params={
-            "filters.fromDate": str(start_ms),
-            "filters.toDate": str(end_ms),
-            "pagination.realtime": True,
-            "pagination.pageSize": 100,
-        },
-    ).mock(
-        return_value=httpx.Response(200, json=security_events_page([make_alert("alert-1", start_ms + 1)], "token1"))
-    )
-    respx_mock.get(
-        url,
-        params={"pagination.pageToken": "token1", "pagination.pageSize": 100, "pagination.realtime": True},
-    ).mock(
-        return_value=httpx.Response(
-            200,
-            json=security_events_page([make_alert("alert-2", end_ms), make_alert("alert-3", end_ms + 1)], "token2"),
-        )
-    )
-    page_past_the_window = respx_mock.get(
-        url,
-        params={"pagination.pageToken": "token2", "pagination.pageSize": 100, "pagination.realtime": True},
-    ).mock(
-        return_value=httpx.Response(
-            200, json=security_events_page([make_alert("alert-4", end_ms + 3_600_000)], "token3")
-        )
-    )
-
-    trigger.next_batch(start, end)
-
-    assert pushed_alert_ids(trigger) == ["alert-1", "alert-2"]
-    assert page_past_the_window.call_count == 0
-    # The events past the window must stay out of the cache: the next windows will collect them
-    assert "alert-3" not in trigger.events_cache
-    with trigger.context as cache:
-        assert cache["most_recent_date_seen"] == end.isoformat()
-
-
-def test_next_batch_events_past_the_window_are_collected_by_the_next_window(trigger):
-    start = datetime.fromtimestamp(1747326560, tz=timezone.utc)
-    end = datetime.fromtimestamp(1747326620, tz=timezone.utc)
-    next_end = datetime.fromtimestamp(1747326680, tz=timezone.utc)
-    end_ms = int(end.timestamp() * 1000)
-
-    trigger._get_pages = MagicMock(
-        side_effect=[
-            iter([[make_alert("alert-1", end_ms - 1), make_alert("alert-2", end_ms + 1)]]),
-            iter([[make_alert("alert-2", end_ms + 1)]]),
-        ]
-    )
-
-    trigger.next_batch(start, end)
-    assert pushed_alert_ids(trigger) == ["alert-1"]
-
-    trigger.next_batch(end, next_end)
-    assert pushed_alert_ids(trigger) == ["alert-1", "alert-2"]
 
 
 @pytest.mark.respx(base_url="https://login.ubika.io")
