@@ -267,6 +267,9 @@ class MicrosoftSentineldConnector(Connector):
                     f"Only {len(event_ids)} of {len(events)} incidents were accepted by the intake"
                 )
 
+        # counted once the batch is settled, so the retries of a failed batch are not counted again
+        INCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(batch))
+
         for key, created in created_dates:
             if key is not None and created is not None:
                 self._forwarded[key] = created
@@ -298,7 +301,6 @@ class MicrosoftSentineldConnector(Connector):
                 seen_in_poll.add(key)
 
             collected += 1
-            INCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc()
 
             serialized_incident = self._serialize_incident(item)
             incident_id = getattr(item, "name", None)

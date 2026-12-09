@@ -895,3 +895,27 @@ def test_naive_dates_in_dedup_file_are_utc(trigger, first_incident_item, symphon
     # the naive date can be compared with the checkpoint when the keys are pruned
     b = make_incident(first_incident_item, "B", t0 + timedelta(seconds=1))
     assert poll(connector, [make_incident(first_incident_item, "A", t0), b]) == [("B", "New")]
+
+
+def accepting_push(acceptances):
+    """push_events_to_intakes accepting (True) or rejecting (False) the successive batches."""
+    outcomes = iter(acceptances)
+    return Mock(side_effect=lambda events: [f"id-{i}" for i in range(len(events))] if next(outcomes) else [])
+
+
+def test_collected_events_are_counted_once_per_batch(trigger, first_incident_item):
+    from microsoft_sentinel.errors import IncidentsForwardError
+    from microsoft_sentinel.metrics import INCOMING_EVENTS
+
+    t0 = datetime.now(UTC) - timedelta(minutes=10)
+    incidents = [make_incident(first_incident_item, name, t0 + timedelta(seconds=i)) for i, name in enumerate("AB")]
+    trigger.push_events_to_intakes = accepting_push([False, True])
+    collected = INCOMING_EVENTS.labels(intake_key="0123456789")
+    collected_before = collected._value.get()
+
+    with pytest.raises(IncidentsForwardError):
+        poll(trigger, incidents)
+    assert collected._value.get() == collected_before
+
+    poll(trigger, incidents)
+    assert collected._value.get() == collected_before + 2
