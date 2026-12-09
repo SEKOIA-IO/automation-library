@@ -1,5 +1,6 @@
 import ipaddress
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock
 
@@ -9,6 +10,7 @@ import requests_mock
 import yaml
 from pydantic import ValidationError
 from sekoia_automation.asset_connector.models.ocsf.device import DeviceTypeId, OSTypeId
+from sekoia_automation.exceptions import AssetConnectorRateLimitError
 
 from withsecure import WithSecureModule
 from withsecure.asset_connector.device_assets import WithSecureDeviceAssetConnector
@@ -364,7 +366,7 @@ def test_checkpoint_skips_devices_not_updated(connector, api):
 
     assets = list(connector.get_assets())
 
-    # MOBILE is older than the checkpoint; SERVER is at the checkpoint; RELAY has no timestamp
+    # MOBILE is older than the checkpoint minus the margin; SERVER is at the checkpoint; RELAY has no timestamp
     assert [asset.device.uid for asset in assets] == [SERVER_DEVICE["id"], DESKTOP_DEVICE["id"], RELAY_DEVICE["id"]]
 
     connector.update_checkpoint()
@@ -514,3 +516,59 @@ def test_fetch_cycle_does_not_wait_twice_after_an_empty_cycle(connector, api, mo
 
     sleep.assert_called_once()
     wait.assert_not_called()
+
+
+def test_checkpoint_capped_to_the_listing_start(connector, api):
+    # a device updated after the listing started: an earlier device may have changed meanwhile, after being read
+    api.get(
+        API_LIST_DEVICES_URL, json={"items": [{**DESKTOP_DEVICE, "statusUpdateTimestamp": "2100-01-01T00:00:00Z"}]}
+    )
+    before = datetime.now(UTC)
+
+    list(connector.get_assets())
+
+    assert before <= datetime.fromisoformat(connector._latest_time) <= datetime.now(UTC)
+
+
+def test_fetch_cycle_backs_off_after_failures(connector, api, mocker):
+    push_url = "https://api.sekoia.io/api/v2/asset-management/asset-connector/push"
+    mocker.patch.object(
+        WithSecureDeviceAssetConnector, "asset_connector_endpoint", new_callable=PropertyMock, return_value=push_url
+    )
+    wait = mocker.patch.object(connector._stop_event, "wait")
+    api.get(
+        API_LIST_DEVICES_URL,
+        [
+            {"status_code": 400, "json": {"message": "bad request"}},
+            {"status_code": 400, "json": {"message": "bad request"}},
+            {"json": {"items": [DESKTOP_DEVICE]}},
+            {"status_code": 400, "json": {"message": "bad request"}},
+        ],
+    )
+    api.post(push_url, json={})
+
+    for _ in range(2):
+        with pytest.raises(requests.HTTPError):
+            connector.asset_fetch_cycle()
+    connector.asset_fetch_cycle()
+    with pytest.raises(requests.HTTPError):
+        connector.asset_fetch_cycle()
+
+    # 60 s, then doubled; a successful cycle waits for the frequency and resets the backoff
+    assert [call.args[0] for call in wait.call_args_list][:2] == [60, 120]
+    assert wait.call_args_list[2].args[0] > 21500
+    assert wait.call_args_list[3].args[0] == 60
+    connector.log.assert_any_call(
+        "WithSecure device collection failed (2 in a row): next attempt in 120 seconds", level="warning"
+    )
+
+
+def test_fetch_cycle_lets_the_sdk_handle_rate_limits(connector, mocker):
+    mocker.patch.object(connector, "get_assets", side_effect=AssetConnectorRateLimitError(retry_after=30))
+    wait = mocker.patch.object(connector._stop_event, "wait")
+
+    with pytest.raises(AssetConnectorRateLimitError):
+        connector.asset_fetch_cycle()
+
+    wait.assert_not_called()
+    assert connector._consecutive_failures == 0

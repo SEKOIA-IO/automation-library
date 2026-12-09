@@ -12,7 +12,7 @@ from withsecure.constants import API_LIST_DEVICES_URL, API_SECURITY_EVENTS_URL
 @pytest.fixture
 def validator(data_storage):
     module = WithSecureModule()
-    module.configuration = {"client_id": " fusion_0000 ", "secret": "0000"}
+    module.configuration = {"client_id": "fusion_0000", "secret": "0000"}
     validator = WithSecureAccountValidator(module=module, data_path=data_storage)
     validator.log = Mock()
     validator.error = Mock()

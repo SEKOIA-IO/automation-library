@@ -58,7 +58,7 @@ class WithSecureAccountValidator(AccountValidator):
             "authenticate",
             "POST",
             API_AUTHENTICATION_URL,
-            auth=HTTPBasicAuth(configuration.client_id.strip(), configuration.secret),
+            auth=HTTPBasicAuth(configuration.client_id, configuration.secret),
             data={"grant_type": "client_credentials", "scope": self.SCOPE},
         )
         if response is None:

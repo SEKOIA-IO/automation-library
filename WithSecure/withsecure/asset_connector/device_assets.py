@@ -25,6 +25,7 @@ from sekoia_automation.asset_connector.models.ocsf.device import (
 )
 from sekoia_automation.asset_connector.models.ocsf.group import Group
 from sekoia_automation.asset_connector.models.ocsf.organization import Organization
+from sekoia_automation.exceptions import AssetConnectorRateLimitError
 from sekoia_automation.storage import PersistentJSON
 
 from withsecure import WithSecureModule
@@ -89,9 +90,12 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         "disabledByGpo": "Disabled",
     }
 
-    # a device updated while the listing runs may be read before its update and stay older than
-    # the checkpoint set from a later page: devices this close to the checkpoint are re-sent
-    CHECKPOINT_MARGIN: timedelta = timedelta(hours=1)
+    # margin against clock differences between WithSecure and the connector: devices this close to
+    # the checkpoint are re-sent
+    CHECKPOINT_MARGIN: ClassVar[timedelta] = timedelta(hours=1)
+
+    # wait after a failed cycle, doubled per previous failure and capped to the frequency
+    ERROR_BACKOFF: ClassVar[int] = 60
 
     COMPLIANCE_STATES: ClassVar[dict[str, bool]] = {
         "allOk": True,
@@ -107,6 +111,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         self._listing_complete = False
         self._push_failed = False
         self._collected = 0
+        self._consecutive_failures = 0
 
     @property
     def most_recent_date_seen(self) -> str | None:
@@ -321,6 +326,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         checkpoint = datetime.fromisoformat(self.most_recent_date_seen) if self.most_recent_date_seen else None
         max_date = checkpoint
         threshold = checkpoint - self.CHECKPOINT_MARGIN if checkpoint else None
+        listing_started = datetime.now(UTC)
 
         for device in self._fetch_devices():
             updated_at = device.statusUpdateTimestamp
@@ -333,7 +339,9 @@ class WithSecureDeviceAssetConnector(AssetConnector):
             yield device
 
         if self._listing_complete and max_date and max_date != checkpoint:
-            self._latest_time = max_date.isoformat()
+            # a device updated while the listing runs may be read before its update: capping the checkpoint
+            # to the start of the listing keeps that update eligible for the next cycle
+            self._latest_time = min(max_date, listing_started).isoformat()
 
     def get_mapped_fields(self) -> dict[str, str]:
         """Return the WithSecure -> OCSF field mapping, mirroring device_mapping.yml."""
@@ -377,10 +385,26 @@ class WithSecureDeviceAssetConnector(AssetConnector):
         """
         The SDK waits for the next cycle only after a cycle that collected nothing, while the checkpoint margin
         re-sends the most recent devices on every cycle: wait out the rest of the frequency here instead of
-        listing every device again at once. The wait ends as soon as the connector is stopped.
+        listing every device again at once. A failed cycle waits with an exponential backoff before the SDK
+        starts the next one. The waits end as soon as the connector is stopped.
         """
         started = time.monotonic()
-        super().asset_fetch_cycle()
+        try:
+            super().asset_fetch_cycle()
+        except AssetConnectorRateLimitError:
+            # the SDK waits for the delay given by the rate limit
+            raise
+        except Exception:
+            wait = min(self.frequency, self.ERROR_BACKOFF * 2**self._consecutive_failures)
+            self._consecutive_failures += 1
+            self.log(
+                f"WithSecure device collection failed ({self._consecutive_failures} in a row): "
+                f"next attempt in {wait} seconds",
+                level="warning",
+            )
+            self._stop_event.wait(wait)
+            raise
+        self._consecutive_failures = 0
         remaining = self.frequency - (time.monotonic() - started)
         if self._collected and remaining > 0:
             self.log(f"Next WithSecure device collection in {remaining:.0f} seconds", level="info")
