@@ -524,6 +524,25 @@ async def test_activate_subscription_reports_body_read_errors(client, status):
     }
 
 
+READ_CALLS = [
+    pytest.param(call_list_subscriptions, FailedToListO365Subscriptions, id="list_subscriptions"),
+    pytest.param(call_get_subscription_contents, FailedToGetO365SubscriptionContents, id="get_subscription_contents"),
+    pytest.param(call_get_content, FailedToGetO365AuditContent, id="get_content"),
+]
+
+
+def patch_session_with_unreadable_body(client: Office365API, *responses: SimpleNamespace):
+    """Serve the given responses, whose body may not be readable, without going through the network"""
+    session = SimpleNamespace(get=AsyncMock(side_effect=list(responses)))
+
+    @asynccontextmanager
+    async def fresh_session():
+        yield session
+
+    return patch.object(client, "_fresh_session", fresh_session)
+
+
+@pytest.mark.parametrize("call,expected_exception", READ_CALLS)
 @pytest.mark.parametrize(
     "text_error",
     [
@@ -531,21 +550,38 @@ async def test_activate_subscription_reports_body_read_errors(client, status):
         pytest.param(TimeoutError(), id="timeout"),
     ],
 )
-async def test_list_subscriptions_keeps_the_http_status_when_the_body_is_unreadable(client, text_error):
+async def test_read_calls_keep_the_http_status_when_the_body_is_unreadable(
+    client, no_retry_sleep, call, expected_exception, text_error
+):
     response = SimpleNamespace(status=403, headers={}, text=AsyncMock(side_effect=text_error))
-    session = SimpleNamespace(get=AsyncMock(return_value=response))
 
-    @asynccontextmanager
-    async def fresh_session():
-        yield session
-
-    with (
-        patch.object(client, "_fresh_session", fresh_session),
-        pytest.raises(FailedToListO365Subscriptions) as exc_info,
-    ):
-        await client.list_subscriptions()
+    with patch_session_with_unreadable_body(client, response), pytest.raises(expected_exception) as exc_info:
+        await call(client)
 
     error = exc_info.value
     assert error.context["status_code"] == 403
     assert error.context["body"].startswith(f"<unreadable body: {type(text_error).__name__}")
     assert error.is_actionable
+    # A permission error is not retried, even when its body could not be read
+    no_retry_sleep.assert_not_awaited()
+
+
+@pytest.mark.parametrize("call,_expected_exception", READ_CALLS)
+async def test_read_calls_honour_retry_after_when_the_body_is_unreadable(
+    client, no_retry_sleep, call, _expected_exception
+):
+    throttled = SimpleNamespace(
+        status=429,
+        headers={"Retry-After": "30"},
+        text=AsyncMock(side_effect=ClientPayloadError("Response payload is not completed")),
+    )
+    ok = SimpleNamespace(
+        status=200,
+        headers={},
+        json=AsyncMock(return_value=[{"contentType": "Audit.General", "status": "enabled"}]),
+    )
+
+    with patch_session_with_unreadable_body(client, throttled, ok):
+        await call(client)
+
+    no_retry_sleep.assert_awaited_once_with(30.0)

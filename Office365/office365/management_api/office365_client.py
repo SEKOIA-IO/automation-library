@@ -298,7 +298,9 @@ class Office365API:
                 # check HTTP status code
                 if response.status >= 400:
                     raise FailedToGetO365SubscriptionContents(
-                        status_code=response.status, body=await response.text(), **self._retry_after(response)
+                        status_code=response.status,
+                        body=await self._read_error_body(response),
+                        **self._retry_after(response),
                     )
 
                 contents = await response.json()
@@ -338,7 +340,9 @@ class Office365API:
                 # check HTTP status code
                 if response.status >= 400:
                     raise FailedToGetO365AuditContent(
-                        status_code=response.status, body=await response.text(), **self._retry_after(response)
+                        status_code=response.status,
+                        body=await self._read_error_body(response),
+                        **self._retry_after(response),
                     )
 
                 content = await response.json(content_type=None)
