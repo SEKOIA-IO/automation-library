@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-07 - 2.86.0
+
+### Added
+
+- Alert Created, Alert Updated, Alert Status Changed, Alert Comment Created and Any Alert Update: add the `assignees_filter` argument, to create a run only for alerts assigned to one of the given users, and output the `assignee` of the alert
+- Alert Updated: add the `changed_fields_filter` argument, to create a run only when one of the given fields changed, and output the `changed_fields` of the update
+- Get Alert and Search Alerts: declare the `assignee` of the alert in the results
+
 ## 2026-11-30 - 2.85.1
 
 ### Changed

@@ -12,6 +12,31 @@
           "type": "string"
         },
         "description": "Create a run only for alerts matching a list of rule name"
+      },
+      "assignees_filter": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Create a run only for alerts assigned to one of these users (UUIDs)"
+      },
+      "changed_fields_filter": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "title",
+            "description",
+            "alert_type",
+            "urgency",
+            "kill_chain",
+            "assignee",
+            "status",
+            "verdict",
+            "custom_fields"
+          ]
+        },
+        "description": "Create a run only when one of these fields changed. Leave empty to create a run for every update"
       }
     },
     "type": "object",
@@ -77,6 +102,20 @@
       "last_seen_at": {
         "type": "string",
         "format": "date-time"
+      },
+      "assignee": {
+        "description": "UUID of the user assigned to the Alert, or null when the Alert is not assigned.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "changed_fields": {
+        "description": "Fields changed by this update, among title, description, alert_type, urgency, kill_chain, assignee, status, verdict and custom_fields.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       }
     },
     "required": [

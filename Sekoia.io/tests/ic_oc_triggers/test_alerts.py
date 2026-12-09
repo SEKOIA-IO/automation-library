@@ -448,6 +448,148 @@ def test_comment_trigger_filter_by_rule(
         trigger.send_event.assert_called_once()
 
 
+ASSIGNEE_UUID = "2f8e0a3c-6b1d-4c8e-9f3a-7d5b2e1c4a90"
+OTHER_USER_UUID = "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+
+
+def run_trigger(trigger_class, configuration, notification, alert, module_configuration, symphony_storage):
+    """Handle the notification with an Alert API returning the alert; return the API mock and the sent event."""
+    alert_uuid = notification["attributes"].get("alert_uuid") or notification["attributes"]["uuid"]
+    trigger = trigger_class()
+    trigger.configuration = configuration
+    trigger._data_path = symphony_storage
+    trigger.module.configuration = module_configuration
+    trigger.module._community_uuid = "cc93fe3f-c26b-4eb1-82f7-082209cf1892"
+    trigger.send_event = MagicMock()
+
+    with requests_mock.Mocker() as mock:
+        api_mock = mock.get(f"http://fake.url/api/v1/sic/alerts/{alert_uuid}", json=alert)
+        mock.get(
+            f"http://fake.url/api/v1/sic/alerts/{alert_uuid}/comments/{notification['attributes']['uuid']}",
+            json={"uuid": notification["attributes"]["uuid"], "content": "string", "created_by": "string", "date": 0},
+        )
+        trigger.handle_event(notification)
+
+    event = trigger.send_event.call_args.kwargs["event"] if trigger.send_event.called else None
+    return api_mock, event
+
+
+@pytest.mark.parametrize(
+    ("assignee", "assignees_filter", "triggered"),
+    [
+        (ASSIGNEE_UUID, None, True),
+        (ASSIGNEE_UUID, [OTHER_USER_UUID, ASSIGNEE_UUID], True),
+        (ASSIGNEE_UUID, [OTHER_USER_UUID], False),
+        (None, [ASSIGNEE_UUID], False),
+    ],
+    ids=["no_filter", "match", "no_match", "unassigned"],
+)
+@pytest.mark.parametrize(
+    ("trigger_class", "notification_fixture"),
+    [
+        (AlertCreatedTrigger, "samplenotif_alert_created"),
+        (AlertCommentCreatedTrigger, "samplenotif_alert_comment_created"),
+    ],
+)
+def test_alert_trigger_filter_by_assignees(
+    request,
+    module_configuration,
+    symphony_storage,
+    sample_sicalertapi,
+    trigger_class,
+    notification_fixture,
+    assignee,
+    assignees_filter,
+    triggered,
+):
+    _, event = run_trigger(
+        trigger_class,
+        {"assignees_filter": assignees_filter} if assignees_filter is not None else {},
+        request.getfixturevalue(notification_fixture),
+        {**sample_sicalertapi, "assignee": assignee},
+        module_configuration,
+        symphony_storage,
+    )
+
+    if triggered:
+        assert event["assignee"] == assignee
+        # Only Alert Updated outputs the changed fields
+        assert "changed_fields" not in event
+    else:
+        assert event is None
+
+
+@pytest.mark.parametrize(
+    ("updated", "changed_fields_filter", "expected_changed_fields"),
+    [
+        ({"dynamic_urgency_value": 20}, None, ["urgency"]),
+        ({"assignee": ASSIGNEE_UUID}, ["assignee"], ["assignee"]),
+        ({"title": "t", "custom_status_uuid": "s"}, ["assignee", "status"], ["title", "status"]),
+        ({"dynamic_urgency_value": 20}, ["assignee"], None),
+    ],
+    ids=["no_filter", "assigned", "several_changed_fields", "other_field_changed"],
+)
+def test_alert_updated_trigger_filter_by_changed_fields(
+    module_configuration,
+    symphony_storage,
+    sample_sicalertapi,
+    samplenotif_alert_updated,
+    updated,
+    changed_fields_filter,
+    expected_changed_fields,
+):
+    notification = {
+        **samplenotif_alert_updated,
+        "attributes": {**samplenotif_alert_updated["attributes"], "updated": updated},
+    }
+
+    api_mock, event = run_trigger(
+        AlertUpdatedTrigger,
+        {"changed_fields_filter": changed_fields_filter} if changed_fields_filter is not None else {},
+        notification,
+        sample_sicalertapi,
+        module_configuration,
+        symphony_storage,
+    )
+
+    if expected_changed_fields is None:
+        assert event is None
+        # The changed fields are filtered before the call to the Alert API
+        assert api_mock.call_count == 0
+    else:
+        assert event["changed_fields"] == expected_changed_fields
+
+
+@pytest.mark.parametrize(
+    ("notified_assignee", "triggered"),
+    [(ASSIGNEE_UUID, True), (OTHER_USER_UUID, False)],
+    ids=["assigned_to_the_user", "assigned_to_someone_else"],
+)
+def test_alert_updated_trigger_filters_on_the_notified_assignee(
+    module_configuration, symphony_storage, sample_sicalertapi, samplenotif_alert_updated, notified_assignee, triggered
+):
+    # The alert has been reassigned by the time the trigger fetches it
+    other_assignee = OTHER_USER_UUID if notified_assignee == ASSIGNEE_UUID else ASSIGNEE_UUID
+    notification = {
+        **samplenotif_alert_updated,
+        "attributes": {**samplenotif_alert_updated["attributes"], "updated": {"assignee": notified_assignee}},
+    }
+
+    _, event = run_trigger(
+        AlertUpdatedTrigger,
+        {"assignees_filter": [ASSIGNEE_UUID]},
+        notification,
+        {**sample_sicalertapi, "assignee": other_assignee},
+        module_configuration,
+        symphony_storage,
+    )
+
+    if triggered:
+        assert event["assignee"] == ASSIGNEE_UUID
+    else:
+        assert event is None
+
+
 def test_comment_trigger_filter_notification_function(
     alert_created_trigger,
     sample_sicalertapi,

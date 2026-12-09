@@ -470,6 +470,12 @@
             },
             "target": {
               "type": "string"
+            },
+            "assignee": {
+              "type": "string",
+              "format": "uuid",
+              "x-nullable": true,
+              "description": "UUID of the user assigned to the alert"
             }
           }
         }
