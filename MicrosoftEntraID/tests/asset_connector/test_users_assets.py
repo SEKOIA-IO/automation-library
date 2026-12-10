@@ -1823,3 +1823,106 @@ def test_map_fields_sends_the_account_sid(test_entra_id_asset_connector, on_prem
 
     assert result.user.account.uid == expected
     assert result.user.uid == "user-id"
+
+
+def graph_client_denying(*fields, status=403):
+    """Graph client reading every user, but answering `status` on the given fields: mfa, groups, admin_roles."""
+    client = MagicMock()
+    by_user_id = client.users.by_user_id.return_value
+    by_user_id.member_of.get = AsyncMock(return_value=MagicMock(value=[], odata_next_link=None))
+    by_user_id.transitive_member_of.graph_directory_role.get = AsyncMock(return_value=MagicMock(value=[]))
+    by_user_id.authentication.methods.get = AsyncMock(return_value=MagicMock(value=[]))
+    endpoints = {
+        "mfa": by_user_id.authentication.methods,
+        "groups": by_user_id.member_of,
+        "admin_roles": by_user_id.transitive_member_of.graph_directory_role,
+    }
+    for field in fields:
+        endpoints[field].get = AsyncMock(side_effect=APIError(message="accessDenied", response_status_code=status))
+    return client
+
+
+def unreadable_field_warnings(connector, field):
+    return [
+        call
+        for call in connector.log.call_args_list
+        if call.kwargs.get("level") == "warning" and f"without their {field}:" in call.kwargs["message"]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_assets_collects_the_users_without_mfa_when_graph_denies_it(test_entra_id_asset_connector):
+    """A configuration forced without UserAuthenticationMethod.Read.All pushes every user, MFA left out,
+    with one warning per cycle naming the permission."""
+    # Arrange
+    configure_refresh(test_entra_id_asset_connector, 0)
+    created = datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc)
+    users = [make_graph_user("user1", created), make_graph_user("user2", created)]
+    test_entra_id_asset_connector.list_users = mock_list_users(users)
+
+    for cycle in (1, 2):
+        # close_client drops the client at the end of each cycle
+        test_entra_id_asset_connector._client = graph_client_denying("mfa")
+
+        # Act
+        assets = [asset async for asset in test_entra_id_asset_connector.get_assets()]
+
+        # Assert
+        assert uids(assets) == ["user1", "user2"]
+        assert all(asset.user.has_mfa is None for asset in assets)
+        assert "has_mfa" not in assets[0].model_dump(exclude_none=True)["user"]
+        warnings = unreadable_field_warnings(test_entra_id_asset_connector, "MFA status")
+        assert len(warnings) == cycle
+        assert "UserAuthenticationMethod.Read.All" in warnings[-1].kwargs["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [403, 404])
+async def test_fetch_user_sends_the_user_without_the_fields_graph_refuses(test_entra_id_asset_connector, status):
+    """Groups and admin roles Graph refuses to read are left out, the user is still sent, one warning per field."""
+    # Arrange
+    test_entra_id_asset_connector._client = graph_client_denying("groups", "admin_roles", status=status)
+    created = datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc)
+
+    # Act
+    assets = [
+        await test_entra_id_asset_connector.fetch_user_or_skip(make_graph_user(user_id, created))
+        for user_id in ("user1", "user2")
+    ]
+
+    # Assert
+    assert uids(assets) == ["user1", "user2"]
+    user = assets[0].model_dump(exclude_none=True)["user"]
+    assert "groups" not in user
+    assert "type_id" not in user
+    assert "type" not in user
+    assert user["has_mfa"] is False
+    for field in ("groups", "admin roles"):
+        warnings = unreadable_field_warnings(test_entra_id_asset_connector, field)
+        assert len(warnings) == 1
+        assert "Directory.Read.All" in warnings[0].kwargs["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "field,fetch,error",
+    [
+        ("mfa", "fetch_user_mfa", "Error fetching user MFA"),
+        ("groups", "fetch_user_groups", "Error fetching user groups"),
+        ("admin_roles", "fetch_user_admin_roles", "Error fetching user admin roles"),
+    ],
+)
+async def test_fetch_user_fields_raise_on_a_graph_error_other_than_403_or_404(
+    test_entra_id_asset_connector, field, fetch, error
+):
+    """An outage or throttling is not a missing permission: it still stops the user."""
+    # Arrange
+    test_entra_id_asset_connector._client = graph_client_denying(field, status=503)
+
+    # Act & Assert
+    with pytest.raises(ValueError, match=error):
+        await getattr(test_entra_id_asset_connector, fetch)("user1")
+    warnings = [
+        call for call in test_entra_id_asset_connector.log.call_args_list if call.kwargs.get("level") == "warning"
+    ]
+    assert warnings == []

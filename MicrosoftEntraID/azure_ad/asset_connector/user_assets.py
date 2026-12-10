@@ -99,6 +99,8 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         self._latest_date_ids: list[str] = []
         self._pending_refresh_cursor: str | None = None
         self._pending_refresh_completed_at: float | None = None
+        # User fields Graph refused to read this cycle, warned about once each
+        self._unreadable_fields_logged: set[str] = set()
 
     @property
     def most_recent_date_seen(self) -> str | None:
@@ -217,14 +219,16 @@ class EntraIDAssetConnector(AsyncAssetConnector):
             "created_date_time": "time",
         }
 
-    def map_fields(self, user: User, has_mfa: bool, groups: list[UserOCSFGroup], is_admin: bool) -> UserOCSFModel:
+    def map_fields(
+        self, user: User, has_mfa: bool | None, groups: list[UserOCSFGroup] | None, is_admin: bool | None
+    ) -> UserOCSFModel:
         """Map fields from User to UserOCSFModel.
 
         Args:
             user: The user data from Microsoft Graph API.
-            has_mfa: Whether the user has MFA enabled.
-            groups: List of user groups.
-            is_admin: Whether the user has admin roles.
+            has_mfa: Whether the user has MFA enabled, None when it could not be read.
+            groups: List of user groups, None when they could not be read.
+            is_admin: Whether the user has admin roles, None when they could not be read.
 
         Returns:
             UserOCSFModel: The mapped OCSF model.
@@ -241,10 +245,13 @@ class EntraIDAssetConnector(AsyncAssetConnector):
             domain = user.user_principal_name.split("@")[1]
 
         # Determine user type based on employee type or job title
-        user_type_id = UserTypeId.USER
-        user_type_str = UserTypeStr.USER
+        user_type_id: UserTypeId | None = UserTypeId.USER
+        user_type_str: UserTypeStr | None = UserTypeStr.USER
 
-        if is_admin:
+        if is_admin is None:
+            user_type_id = None
+            user_type_str = None
+        elif is_admin:
             user_type_id = UserTypeId.ADMIN
             user_type_str = UserTypeStr.ADMIN
 
@@ -331,9 +338,28 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         )
         return user_ocsf_model
 
-    async def fetch_user_groups(self, user_id: str) -> list[UserOCSFGroup]:
+    def is_unreadable_field_error(self, error: Exception, user_id: str, field: str, permission: str) -> bool:
+        """True when Graph refuses to read this field of the user (403 or 404).
+
+        The user is then sent without the field rather than skipped, with one warning per
+        field and cycle. Any other error (outage, throttling) is not about the field.
         """
-        Fetch user groups from Microsoft Entra ID.
+        if not isinstance(error, APIError) or error.response_status_code not in self.UNREADABLE_USER_STATUSES:
+            return False
+        if field not in self._unreadable_fields_logged:
+            self._unreadable_fields_logged.add(field)
+            self.log(
+                message=(
+                    f"Users sent without their {field}: Graph answered {error.response_status_code} "
+                    f"for user {user_id}, check the {permission} permission"
+                ),
+                level="warning",
+            )
+        return True
+
+    async def fetch_user_groups(self, user_id: str) -> list[UserOCSFGroup] | None:
+        """
+        Fetch user groups from Microsoft Entra ID, None when Graph refuses to read them.
         """
         groups: list[UserOCSFGroup] = []
         try:
@@ -355,21 +381,25 @@ class EntraIDAssetConnector(AsyncAssetConnector):
 
             return groups
         except Exception as e:
+            if self.is_unreadable_field_error(e, user_id, "groups", "Directory.Read.All"):
+                return None
             raise ValueError(f"Error fetching user groups: {e}") from e
 
-    async def fetch_user_admin_roles(self, user_id: str) -> bool:
+    async def fetch_user_admin_roles(self, user_id: str) -> bool | None:
         """
-        Fetch admin roles of the user.
+        Fetch admin roles of the user, None when Graph refuses to read them.
         """
         try:
             user_roles = await self.client.users.by_user_id(user_id).transitive_member_of.graph_directory_role.get()
             return bool(user_roles and user_roles.value)
         except Exception as e:
+            if self.is_unreadable_field_error(e, user_id, "admin roles", "Directory.Read.All"):
+                return None
             raise ValueError(f"Error fetching user admin roles: {e}") from e
 
-    async def fetch_user_mfa(self, user_id: str) -> bool:
+    async def fetch_user_mfa(self, user_id: str) -> bool | None:
         """
-        Fetch MFA status of the user.
+        Fetch MFA status of the user, None when Graph refuses to read it.
         """
         try:
             user_mfa = await self.client.users.by_user_id(user_id).authentication.methods.get()
@@ -388,15 +418,17 @@ class EntraIDAssetConnector(AsyncAssetConnector):
                         break
             return has_mfa
         except Exception as e:
+            if self.is_unreadable_field_error(e, user_id, "MFA status", "UserAuthenticationMethod.Read.All"):
+                return None
             raise ValueError(f"Error fetching user MFA: {e}") from e
 
     async def fetch_user(self, user: User) -> UserOCSFModel:
         """
         Fetch user details and map to UserOCSFModel.
         """
-        user_mfa = False
-        user_groups = []
-        is_admin = False
+        user_mfa: bool | None = False
+        user_groups: list[UserOCSFGroup] | None = []
+        is_admin: bool | None = False
 
         if user.id:
             user_mfa = await self.fetch_user_mfa(user.id)
@@ -627,6 +659,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         )
         self._pending_refresh_cursor = None
         self._pending_refresh_completed_at = None
+        self._unreadable_fields_logged = set()
         try:
             sent_user_ids: set[str] = set()
             async for user in self.fetch_new_users(last_run_date=last_run_date):

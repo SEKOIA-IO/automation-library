@@ -148,7 +148,7 @@ mapping:
     - source: "id"
       target: "user.has_mfa"
       type: "boolean"
-      logic: "Fetch MFA status using user.id; true if user has MFA enabled, false otherwise"
+      logic: "Fetch MFA status using user.id; true if user has MFA enabled, false otherwise, unset when Graph refuses to read the authentication methods (403/404)"
       description: "User MFA enabled status (requires additional API call using user ID)"
 
     - source: "userPrincipalName"
@@ -166,7 +166,7 @@ mapping:
     - source: "id"
       target: "user.groups"
       type: "array[object]"
-      logic: "Create Group objects with group name as uid and name"
+      logic: "Create Group objects with group name as uid and name, unset when Graph refuses to read the group memberships (403/404)"
       description: "Group memberships"
 
     - source: "displayName"
@@ -220,13 +220,13 @@ mapping:
     - source: "computed: userType"
       target: "user.type_id"
       type: "integer"
-      logic: "If user is admin so type_id is 2, otherwise 1"
+      logic: "If user is admin so type_id is 2, otherwise 1, unset when Graph refuses to read the admin roles (403/404)"
       description: "User type id classification"
 
     - source: "computed: userTypeID"
       target: "user.type"
       type: "string"
-      logic: "If user is admin so type_id is ADMIN, otherwise USER"
+      logic: "If user is admin so type_id is ADMIN, otherwise USER, unset when Graph refuses to read the admin roles (403/404)"
       description: "User type classification"
 
     - source: "companyName"
