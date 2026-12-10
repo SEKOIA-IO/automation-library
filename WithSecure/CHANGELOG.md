@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## 2026-12-09 - 2.19.0
+
+### Added
+
+- Add the device asset connector
+- Add the account validator
+
+## 2026-12-08 - 2.18.1
+
+### Changed
+
+- Upgrade structlog to 26.1.0 and remove its upper bound.
+- Upgrade tenacity to 9.2.1 and remove its upper bound.
+- Rebuild the module with the improved Fission packaging script.
+
 ## 2026-12-02 - 2.18.0
 
 ### Added
