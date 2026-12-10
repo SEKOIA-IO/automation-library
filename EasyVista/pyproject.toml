@@ -6,8 +6,8 @@ requires-python = ">=3.14,<4"
 dependencies = [
     "requests>=2.32,<3",
     "pydantic>=2,<3",
-    "sekoia-automation-sdk>=1.27,<2",
-    "tldextract>=5.1,<6",
+    "sekoia-automation-sdk>=1.29.1,<2",
+    "sekoia-automation-models>=1.7.0,<2",
 ]
 
 [dependency-groups]
