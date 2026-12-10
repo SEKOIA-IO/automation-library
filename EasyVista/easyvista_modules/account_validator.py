@@ -4,11 +4,15 @@ from easyvista_modules.action_base import EasyVistaHttpMixin
 
 
 class EasyVistaAccountValidator(EasyVistaHttpMixin, AccountValidator):
+    def error(self, message: str) -> None:
+        # Every failure reported by EasyVistaHttpMixin is logged and shown on the account form
+        self.log(message=message, level="error")
+        super().error(message)
+
     def validate(self) -> bool:
-        response = self.request("GET", "/requests", check=False, params={"max_rows": 1, "fields": "rfc_number"})
-        if response is not None and response.status_code == 403:
-            # A REST API profile limited to assets (asset connector) cannot read requests
-            return self.get("/assets", params={"max_rows": 1, "fields": "asset_id"}) is not None
-        if response is None or not self._handle_response(response):
+        # Reads one asset: the EasyVista Devices asset connector only calls GET /assets
+        self.log(message="Validating EasyVista credentials on GET /assets", level="info")
+        if self.get("/assets", params={"max_rows": 1, "fields": "asset_id"}) is None:
             return False
-        return self.json_object(response, "/requests") is not None
+        self.log(message="EasyVista credentials validated: the account can read assets", level="info")
+        return True
