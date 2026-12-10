@@ -10,7 +10,7 @@ from opencti_modules.action_list_marking_definitions import ListMarkingDefinitio
 from opencti_modules.action_list_reports import ListReports
 from opencti_modules.action_observables import GetObservableExactMatch, SearchObservables
 from opencti_modules.base import OpenCTIAction, describe_error
-from tests.conftest import GRAPHQL_URL, INCOMPATIBLE_BODY, TOKEN, graphql_error
+from tests.conftest import GRAPHQL_URL, INCOMPATIBLE_BODY, TOKEN, connection, graphql_error
 
 ACTIONS = [
     (ListIndicators, {}),
@@ -68,12 +68,12 @@ class TestErrorMapping:
     def test_http_500(self, make_action, requests_mock, action_class, arguments):
         requests_mock.post(GRAPHQL_URL, status_code=500, text="<html>Internal Server Error</html>")
         message = run_failing(make_action, action_class, arguments)
-        assert message == "OpenCTI returned an HTTP error: <html>Internal Server Error</html>"
+        assert message == "OpenCTI returned an HTTP error (status 500): <html>Internal Server Error</html>"
 
     def test_http_401_from_proxy(self, make_action, requests_mock, action_class, arguments):
         requests_mock.post(GRAPHQL_URL, status_code=401, text="Unauthorized")
         message = run_failing(make_action, action_class, arguments)
-        assert message == "OpenCTI returned an HTTP error: Unauthorized"
+        assert message == "OpenCTI returned an HTTP error (status 401): Unauthorized"
 
     def test_connection_error(self, make_action, requests_mock, action_class, arguments):
         requests_mock.post(GRAPHQL_URL, exc=requests.exceptions.ConnectionError("refused"))
@@ -96,7 +96,7 @@ class TestErrorMapping:
 def test_http_error_text_is_truncated(make_action, requests_mock):
     requests_mock.post(GRAPHQL_URL, status_code=502, text="x" * 2000)
     message = run_failing(make_action, ListMarkingDefinitions, {})
-    assert message == "OpenCTI returned an HTTP error: " + "x" * 500
+    assert message == "OpenCTI returned an HTTP error (status 502): " + "x" * 500
 
 
 def test_timeout(make_action, requests_mock):
@@ -167,3 +167,65 @@ def test_url_unknown_when_configuration_is_missing(symphony_storage):
 
     action = ListMarkingDefinitions(module=OpenCTIModule(), data_path=symphony_storage)
     assert action._url == "<unknown url>"
+
+
+# ---------------------------------------------------------------- Token never echoed, status kept
+
+
+@pytest.mark.parametrize("suffix", ["\n", "\r\n", " "])
+def test_token_with_trailing_whitespace_is_stripped(make_action, requests_mock, suffix):
+    requests_mock.post(GRAPHQL_URL, json=connection("markingDefinitions", []))
+    action = make_action(ListMarkingDefinitions, api_token=TOKEN + suffix)
+    assert action.run({}) is not None
+    action.error.assert_not_called()
+    assert requests_mock.last_request.headers["Authorization"] == f"Bearer {TOKEN}"
+
+
+def test_token_rejected_by_requests_is_not_echoed(make_action, requests_mock):
+    # A line break inside the token cannot be stripped: requests refuses the header and quotes it in its error
+    token = "fake\ntoken"
+    action = make_action(ListMarkingDefinitions, api_token=token)
+    assert action.run({}) is None
+    message = action.error.call_args.args[0]
+    assert message == "Invalid request or answer from OpenCTI at https://opencti.example.com (InvalidHeader)"
+    assert "fake" not in message and "token" not in message
+    assert all("fake" not in str(call) for call in action.log.call_args_list)
+    assert requests_mock.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        requests.exceptions.InvalidHeader(f"Invalid return character in header value: 'Bearer {TOKEN}\\n'"),
+        requests.exceptions.InvalidURL(f"Invalid URL with Bearer {TOKEN}"),
+        requests.exceptions.ChunkedEncodingError(f"broken {TOKEN}"),
+    ],
+)
+def test_request_exceptions_text_is_not_echoed(exc):
+    message = describe_error(exc, "https://opencti.example.com")
+    assert message == f"Invalid request or answer from OpenCTI at https://opencti.example.com ({type(exc).__name__})"
+    assert TOKEN not in message
+
+
+def test_non_json_answer(make_action, requests_mock):
+    requests_mock.post(GRAPHQL_URL, status_code=200, text="<html>Please log in</html>")
+    message = run_failing(make_action, ListMarkingDefinitions, {})
+    assert message == (
+        "OpenCTI at https://opencti.example.com returned an answer that is not JSON (e.g. a proxy page): "
+        "check the base URL"
+    )
+
+
+@pytest.mark.parametrize("status", [413, 429, 503])
+def test_http_error_with_empty_body_keeps_the_status(make_action, requests_mock, status):
+    requests_mock.post(GRAPHQL_URL, status_code=status, text="")
+    message = run_failing(make_action, ListMarkingDefinitions, {})
+    assert message == f"OpenCTI returned an HTTP error (status {status}): "
+
+
+def test_graphql_body_of_a_non_200_is_still_parsed(make_action, requests_mock):
+    requests_mock.post(
+        GRAPHQL_URL, status_code=401, json=graphql_error("AUTH_REQUIRED", "You must be logged in.", 401)
+    )
+    message = run_failing(make_action, ListMarkingDefinitions, {})
+    assert message.startswith("Authentication to OpenCTI failed")

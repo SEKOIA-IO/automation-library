@@ -161,3 +161,6 @@ Reference: <https://docs.opencti.io/latest/reference/filters/>
 | *TLS verification failed for …* | Paste the CA certificate in `ca_certificate`, or (tests only) disable `verify_certificate` |
 | *Unable to reach OpenCTI at …* | Check the URL and that the platform is reachable from Sekoia.io |
 | *Incompatible OpenCTI version: this integration requires OpenCTI 6.6 or later* | Upgrade the platform to 6.6 or later |
+| *OpenCTI returned an HTTP error (status …): …* | The platform, or a proxy in front of it, refused the request. 502 / 503 / 504: the platform is down or overloaded (the request was already retried 3 times). 429: rate limited, retry later. 413: lower `limit` |
+| *OpenCTI at … returned an answer that is not JSON* | `base_url` points to something other than the OpenCTI API, e.g. a login page of a proxy: use the platform URL, without `/graphql` |
+| *Invalid request or answer from OpenCTI at … (InvalidHeader)* | The API token contains an invalid character, e.g. a line break in the middle: paste it again. Leading and trailing spaces and line breaks are removed automatically |

@@ -45,7 +45,7 @@ def test_validate_success(make_validator, requests_mock):
             {"exc": requests.exceptions.ConnectionError("refused")},
             "Unable to reach OpenCTI at https://opencti.example.com",
         ),
-        ({"status_code": 404, "text": "Not Found"}, "OpenCTI returned an HTTP error: Not Found"),
+        ({"status_code": 404, "text": "Not Found"}, "OpenCTI returned an HTTP error (status 404): Not Found"),
         # No version check in the validator, but the error is still described
         ({"status_code": 400, "json": INCOMPATIBLE_BODY}, "Incompatible OpenCTI version"),
     ],
@@ -90,3 +90,23 @@ def test_validate_refuses_http_url(make_validator, requests_mock):
     message = validator.error.call_args.args[0]
     assert "Invalid module configuration: The base URL must be an HTTPS URL" in message
     assert TOKEN not in message
+
+
+@pytest.mark.parametrize("suffix", ["\n", "\r\n"])
+def test_validate_strips_the_token(make_validator, requests_mock, suffix):
+    requests_mock.post(GRAPHQL_URL, json=connection("markingDefinitions", []))
+    validator = make_validator(api_token=TOKEN + suffix)
+    assert validator.validate() is True
+    assert requests_mock.last_request.headers["Authorization"] == f"Bearer {TOKEN}"
+
+
+def test_validate_never_echoes_a_token_rejected_by_requests(make_validator, requests_mock):
+    validator = make_validator(api_token="fake\ntoken")
+    assert validator.validate() is False
+    message = validator.error.call_args.args[0]
+    assert message == (
+        "Error while validating the OpenCTI account: "
+        "Invalid request or answer from OpenCTI at https://opencti.example.com (InvalidHeader)"
+    )
+    assert all("fake" not in str(call) for call in validator.log.call_args_list)
+    assert requests_mock.call_count == 0

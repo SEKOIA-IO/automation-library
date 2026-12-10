@@ -10,7 +10,7 @@ from sekoia_automation.action import Action
 
 from opencti_modules import OpenCTIModule
 from opencti_modules.client import build_client
-from opencti_modules.errors import ArgumentError, ConfigurationError
+from opencti_modules.errors import ArgumentError, ConfigurationError, OpenCTIHTTPError
 from opencti_modules.filters import build_filter_group
 from opencti_modules.pagination import paginate
 
@@ -57,7 +57,8 @@ def _describe_graphql_error(error: dict[str, Any]) -> str:
 def describe_error(exc: Exception, url: str) -> str | None:
     """Message for a known pycti / requests / argument error, None for an unexpected exception.
 
-    Never includes the API token: pycti errors only carry the server answer.
+    Never includes the API token: only the server answer is echoed, never the text of a requests exception
+    (an invalid header error quotes the Authorization header, i.e. the token).
     """
     if isinstance(exc, ArgumentError):
         return str(exc)
@@ -67,6 +68,16 @@ def describe_error(exc: Exception, url: str) -> str | None:
         return f"TLS verification failed for {url}: check verify_certificate / ca_certificate"
     if isinstance(exc, requests.exceptions.ConnectionError | requests.exceptions.Timeout):
         return f"Unable to reach OpenCTI at {url}: {exc}"
+    if isinstance(exc, requests.exceptions.JSONDecodeError):
+        return f"OpenCTI at {url} returned an answer that is not JSON (e.g. a proxy page): check the base URL"
+    if isinstance(exc, requests.exceptions.RequestException):
+        # InvalidHeader, InvalidURL...: the exception text may quote the request headers
+        return f"Invalid request or answer from OpenCTI at {url} ({type(exc).__name__})"
+    if isinstance(exc, OpenCTIHTTPError):
+        parsed = _error_from_body(exc.text)
+        if parsed is not None:
+            return _describe_graphql_error(parsed)
+        return f"OpenCTI returned an HTTP error (status {exc.status_code}): {exc.text[:MAX_HTTP_ERROR_LENGTH]}"
     if isinstance(exc, ValueError) and exc.args:
         detail = exc.args[0]
         if isinstance(detail, dict):

@@ -130,7 +130,7 @@ def test_retries_are_exhausted(make_action, unavailable_server):
 
     assert len(hits) == 1 + RETRY_TOTAL
     action.error.assert_called_once()
-    assert action.error.call_args.args[0].startswith("OpenCTI returned an HTTP error")
+    assert action.error.call_args.args[0] == "OpenCTI returned an HTTP error (status 503): "
 
 
 def test_retry_after_is_capped(make_action, throttling_server, sleeps):

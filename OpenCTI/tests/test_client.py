@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
+import requests
 
 from opencti_modules import client as client_module
 from opencti_modules.client import (
@@ -15,9 +16,11 @@ from opencti_modules.client import (
     build_retry,
     module_version,
     normalize_base_url,
+    raise_for_non_200,
     resolve_ssl_verify,
     write_ca_bundle,
 )
+from opencti_modules.errors import OpenCTIHTTPError
 from opencti_modules.models import OpenCTIModuleConfiguration
 
 CA_PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
@@ -176,3 +179,25 @@ def test_normalize_base_url(base_url, expected):
 def test_build_client_uses_the_normalized_url():
     client = build_client(OpenCTIModuleConfiguration(base_url=" https://opencti.example.com/graphql ", api_token="t"))
     assert client.api_url == "https://opencti.example.com/graphql"
+
+
+@pytest.mark.parametrize(("status", "raises"), [(200, False), (302, False), (400, True), (503, True), (204, True)])
+def test_non_200_hook(status, raises):
+    response = requests.Response()
+    response.status_code = status
+    response._content = b"body"
+    if status == 302:
+        response.headers["Location"] = "https://opencti.example.com/other"
+    if raises:
+        with pytest.raises(OpenCTIHTTPError) as error:
+            raise_for_non_200(response)
+        assert (error.value.status_code, error.value.text) == (status, "body")
+        assert isinstance(error.value, ValueError)  # same family as pycti's ValueError(text)
+    else:
+        raise_for_non_200(response)
+
+
+def test_build_client_installs_the_hook_and_strips_the_token():
+    client = build_client(OpenCTIModuleConfiguration(base_url="https://opencti.example.com", api_token=" token\r\n"))
+    assert raise_for_non_200 in client.session.hooks["response"]
+    assert client.api_token == "token"

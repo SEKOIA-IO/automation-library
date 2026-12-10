@@ -6,12 +6,15 @@ import tempfile
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+import requests
 from pycti import OpenCTIApiClient
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from opencti_modules.errors import OpenCTIHTTPError
 from opencti_modules.models import OpenCTIModuleConfiguration
 
 # (connect, read) in seconds, passed as is to requests by pycti (pycti default: 300 s for both).
@@ -137,6 +140,16 @@ def resolve_ssl_verify(configuration: OpenCTIModuleConfiguration, log: LogFuncti
     return True
 
 
+def raise_for_non_200(response: requests.Response, *_args: Any, **_kwargs: Any) -> None:
+    """Session response hook: a final non-200 answer raises OpenCTIHTTPError, which keeps the status code.
+
+    It runs after the retries of the adapter (on the last answer only). Redirects are left to requests.
+    pycti would raise ValueError(response.text) for the same answers, without the status.
+    """
+    if response.status_code != 200 and not response.is_redirect:
+        raise OpenCTIHTTPError(response.status_code, response.text)
+
+
 def build_client(configuration: OpenCTIModuleConfiguration, log: LogFunction | None = None) -> OpenCTIApiClient:
     """The only place an OpenCTIApiClient is built.
 
@@ -146,7 +159,8 @@ def build_client(configuration: OpenCTIModuleConfiguration, log: LogFunction | N
     url = normalize_base_url(configuration.base_url)
     client = OpenCTIApiClient(
         url=url,
-        token=configuration.api_token,
+        # A token pasted with a line break would make requests reject the header, echoing the token in the error
+        token=configuration.api_token.strip(),
         ssl_verify=resolve_ssl_verify(configuration, log),
         log_level="error",  # pycti logs every listing with its filters at "info"
         json_logging=False,
@@ -160,4 +174,5 @@ def build_client(configuration: OpenCTIModuleConfiguration, log: LogFunction | N
     adapter = HTTPAdapter(max_retries=build_retry())
     client.session.mount("https://", adapter)
     client.session.mount("http://", adapter)
+    client.session.hooks["response"].append(raise_for_non_200)
     return client
