@@ -159,6 +159,10 @@
     {
 			"name": "Fortigate",
 			"path": "Fortigate"
+		},
+		{
+			"name": "MicrosoftSentinel",
+			"path": "MicrosoftSentinel"
 		}
 	],
 	"settings": {
