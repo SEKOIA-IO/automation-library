@@ -1,3 +1,10 @@
+import json
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
 import pytest
 from pydantic import ValidationError
 
@@ -7,8 +14,10 @@ BASE_URL = "https://app.sekoia.fake/"
 API_KEY = "fake_api_key"
 SHORT_ID = "ALEhcq5cVfVZ"
 ALERT_UUID = "781b21f0-4961-450e-b7ed-80e66b04ac87"
-ALERT_URL = f"{BASE_URL}api/v1/sic/alerts/{ALERT_UUID}"
-RESULTS_URL = f"{BASE_URL}api/v1/notebooks/sol_detection/{SHORT_ID}/results"
+ALERT_PATH = f"/api/v1/sic/alerts/{ALERT_UUID}"
+RESULTS_PATH = f"/api/v1/notebooks/sol_detection/{SHORT_ID}/results"
+ALERT_URL = f"{BASE_URL}{ALERT_PATH[1:]}"
+RESULTS_URL = f"{BASE_URL}{RESULTS_PATH[1:]}"
 
 FIELDS = [{"name": "user.name", "type": "string"}, {"name": "count", "type": "int"}]
 
@@ -116,13 +125,62 @@ def test_get_sol_results_results_not_found(requests_mock):
     assert action.error_message == f"Unable to retrieve the results of the alert {SHORT_ID}: HTTP 404"
 
 
-def test_get_sol_results_keeps_last_response_after_retries(requests_mock):
-    requests_mock.get(RESULTS_URL, json={"total": 0, "fields": [], "items": []})
+@pytest.fixture
+def failing_server():
+    """A real HTTP server, so the retries of the session's adapter run: requests_mock bypasses them."""
+    requests_by_path: Counter[str] = Counter()
 
-    action = make_action()
-    action.run({"uuid": SHORT_ID})
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            requests_by_path[path] += 1
+            if path == ALERT_PATH and not self.server.fail_alert:  # type: ignore[attr-defined]
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"uuid": ALERT_UUID, "short_id": SHORT_ID}).encode())
+                return
+            self.send_response(self.server.status)  # type: ignore[attr-defined]
+            self.end_headers()
 
-    assert action.http_session.adapters["https://"].max_retries.raise_on_status is False
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server, requests_by_path
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("status", [429, 503])
+@pytest.mark.parametrize(
+    ("identifier", "fail_alert", "failing_path", "message"),
+    [
+        (ALERT_UUID, True, ALERT_PATH, f"Unable to retrieve the alert {ALERT_UUID}"),
+        (SHORT_ID, False, RESULTS_PATH, f"Unable to retrieve the results of the alert {SHORT_ID}"),
+    ],
+)
+def test_get_sol_results_reports_status_once_retries_run_out(
+    failing_server, status, identifier, fail_alert, failing_path, message
+):
+    server, requests_by_path = failing_server
+    server.status = status
+    server.fail_alert = fail_alert
+
+    action = GetSOLResults()
+    action.module.configuration = {"base_url": f"http://127.0.0.1:{server.server_port}/", "api_key": API_KEY}
+    # No backoff between retries.
+    with patch("urllib3.util.retry.Retry.sleep"):
+        results = action.run({"uuid": identifier})
+
+    assert results is None
+    assert action.error_message == f"{message}: HTTP {status}"
+    # The first request and its 10 retries.
+    assert requests_by_path[failing_path] == 11
 
 
 @pytest.mark.parametrize(
