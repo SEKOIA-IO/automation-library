@@ -15,11 +15,11 @@ dependencies = [
     "azure-identity>=1.23.1,<2",
     "msal>=1.35.1,<2",
     "pydantic>=2.12,<3",
-    "httpx>=0.28.1,<0.29",
-    "cachetools>=6.2.0,<7",
+    "httpx>=0.29.0,<0.30",
+    "cachetools>=8.0.5,<9",
     "loguru>=0.7.3,<1",
     "prometheus-client>=0.24.1,<1",
-    "sentry-sdk>=2.54.0,<3",
+    "sentry-sdk>=3.1.0,<4",
 ]
 
 [dependency-groups]
