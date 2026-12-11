@@ -256,3 +256,10 @@ async def test_query_get_user_signin_lists_the_sign_ins():
 
     assert await action.query_get_user_signin("configuration") == "response"
     client.audit_logs.sign_ins.get.assert_awaited_once_with(request_configuration="configuration")
+
+
+def test_signins_results_model_documents_the_graph_sign_in_fields():
+    from microsoft_entra_id_modules.azure_ad.actions.action_get_signins import GetSignInsResults, SignIn
+
+    assert len(SignIn.model_fields) == 59
+    assert GetSignInsResults.model_json_schema()["properties"]["signIns"]["items"] == {"$ref": "#/$defs/SignIn"}
