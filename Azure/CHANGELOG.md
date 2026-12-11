@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-04 - 2.9.8
+
+### Fixed
+
+- Azure Flow Logs: read blobs incrementally: records are forwarded once, records written late are no longer dropped, and blobs are downloaded by chunks
+
 ## 2026-11-20 - 2.9.6
 
 ### Fixed
