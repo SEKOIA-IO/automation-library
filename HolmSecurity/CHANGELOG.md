@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-02
+
+### Fixed
+
+- An item refused for its size (HTTP 413) no longer loses its whole batch when Sekoia.io names its position in the request: it is logged and dropped, and the batch is sent again without it
+
 ## [1.3.7] - 2026-11-30
 
 ### Changed
