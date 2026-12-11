@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-12-11 - 2.11.2
+## 2026-12-11 - 2.12.0
+
+### Changed
+
+- Packaging:
+  - migrate the module from Poetry to uv, with mise tasks, and run it on Python 3.14
+  - refresh the dependencies (`pydantic` is no longer pinned to 2.10, which does not support Python 3.14) and declare the ones imported directly by the module
+  - lint and format the code with ruff instead of black, isort and flake8
 
 ### Fixed
 

@@ -1,10 +1,10 @@
 import asyncio
 import time
 from datetime import timedelta
-from typing import Any, Optional
+from typing import Any
 
-from cachetools import Cache, LRUCache
 import httpx
+from cachetools import Cache, LRUCache
 from loguru import logger
 from msgraph.generated.models.directory_audit import DirectoryAudit
 from msgraph.generated.models.sign_in import SignIn
@@ -33,7 +33,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
     module: AzureADModule
     configuration: MicrosoftEntraIdGraphApiConnectorConfig
 
-    def __init__(self, *args: Any, **kwargs: Optional[Any]) -> None:
+    def __init__(self, *args: Any, **kwargs: Any | None) -> None:
         super().__init__(*args, **kwargs)
         self.last_event_date_signin = CheckpointDatetime(
             path=self.data_path,
@@ -51,7 +51,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
 
         self.signin_cache = self.load_cache("signin", maxsize=500)
         self.directory_alerts_cache = self.load_cache("directory", maxsize=500)
-        self._client: Optional[GraphApi] = None
+        self._client: GraphApi | None = None
 
     def load_cache(self, key: str, maxsize: int) -> Cache[str | None, bool]:
         context = self.last_event_date_signin._context if key == "signin" else self.last_event_date_directory._context
@@ -85,7 +85,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
 
         return self._client
 
-    def stop(self, *args: Any, **kwargs: Optional[Any]) -> None:  # pragma: no cover
+    def stop(self, *args: Any, **kwargs: Any | None) -> None:  # pragma: no cover
         """
         Stop the connector.
 
@@ -192,7 +192,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
 
                 log_message = "No records to forward"
                 if result > 0:
-                    log_message = "Pushed {0} records".format(result)
+                    log_message = f"Pushed {result} records"
 
                 self.log(message=log_message, level="info")
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(result)

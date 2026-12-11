@@ -1,5 +1,3 @@
-import asyncio
-
 from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_http.middleware.options import ResponseHandlerOption
 from msgraph.generated.users.item.messages.messages_request_builder import MessagesRequestBuilder
@@ -13,8 +11,8 @@ class DeleteApplicationAction(MicrosoftGraphAction):
         "Delete an application object. Requires the Application.ReadWrite.OwnedBy or Application.ReadWrite.All."
     )
 
-    async def query_delete_app(self, id, req_conf):
-        return await self.client.applications.by_application_id(id).delete(request_configuration=req_conf)
+    async def query_delete_app(self, application_id, req_conf):
+        return await self.client.applications.by_application_id(application_id).delete(request_configuration=req_conf)
 
     async def run(self, arguments: ApplicationArguments):
         request_configuration = MessagesRequestBuilder.MessagesRequestBuilderGetRequestConfiguration(
