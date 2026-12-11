@@ -238,6 +238,8 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
                 await asyncio.sleep(self.configuration.frequency)
 
             except Exception as error:
+                # Only an uninterrupted series of transient errors is escalated
+                self._consecutive_transient_failures = 0
                 self.log_exception(error, message=f"An exception occurred ({type(error).__name__})")
 
                 # Reset client if HTTP transport is closed

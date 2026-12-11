@@ -218,6 +218,11 @@ def run_outcomes(connector: MicrosoftEntraIdGraphApiConnector, outcomes: list[in
             ["warning", "warning", "info", "warning", "warning"],
             id="reset-by-a-successful-poll",
         ),
+        pytest.param(
+            [httpx.ReadError(""), httpx.ReadError(""), RuntimeError("other"), httpx.ReadError("")],
+            ["warning", "warning", "warning"],
+            id="reset-by-another-error",
+        ),
     ],
 )
 @pytest.mark.asyncio
