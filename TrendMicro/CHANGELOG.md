@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-08 - 1.7.2
+
+### Fixed
+
+- Trend Micro Email Security: collect all the pages of results instead of only the first one
+- Trend Micro Email Security: persist the checkpoint once all the pages are pushed and deduplicate events across pages and runs
+- Trend Micro Email Security: retry the window when a page behind a `nextToken` fails, is empty or raises an exception, or when the intake push fails, without pushing the pages already collected again
+- Trend Micro Email Security: convert the API dates as UTC instead of the local time of the container
+- Trend Micro Email Security: accept event dates with fractional seconds
+- Trend Micro Email Security: bound each collected window to one hour so that a backlog is drained over several runs, each one saving its checkpoint
+- Trend Micro Email Security: collect up to 5 minutes before now and move the checkpoint to the end of each complete window, so that logs indexed late by the API are not skipped and a quiet tenant no longer polls an ever-growing window
+- Trend Micro Email Security: remember pushed events even when their `genTime` is missing or invalid, keep remembering the events newer than the checkpoint, and always release the context lock on errors
+- Fix the type annotation of `intake_key` in the development runner for Pydantic v2
+
 ## 2026-11-05 - 1.7.1
 
 ### Changed
