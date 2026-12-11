@@ -1,6 +1,7 @@
 import time
 from collections.abc import AsyncGenerator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from typing import ClassVar
 
 from azure.identity.aio import ClientSecretCredential  # async credentials only
 from kiota_abstractions.api_error import APIError
@@ -24,16 +25,14 @@ from sekoia_automation.asset_connector.models.ocsf.user import (
     Account,
     AccountTypeId,
     AccountTypeStr,
-)
-from sekoia_automation.asset_connector.models.ocsf.user import Group as UserOCSFGroup
-from sekoia_automation.asset_connector.models.ocsf.user import User as UserOCSF
-from sekoia_automation.asset_connector.models.ocsf.user import (
     UserDataObject,
     UserEnrichmentObject,
     UserOCSFModel,
     UserTypeId,
     UserTypeStr,
 )
+from sekoia_automation.asset_connector.models.ocsf.user import Group as UserOCSFGroup
+from sekoia_automation.asset_connector.models.ocsf.user import User as UserOCSF
 from sekoia_automation.storage import PersistentJSON
 from sekoia_automation_models.sid import normalize_sid
 
@@ -67,7 +66,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
     # Graph answers a user that cannot be read with 403 (management-restricted account)
     # or 404 (deleted since the listing). Any other error is not about the user.
     UNREADABLE_USER_STATUSES = (403, 404)
-    USER_SELECT_FIELDS = [
+    USER_SELECT_FIELDS: ClassVar[list[str]] = [
         "id",
         "displayName",
         "mail",
@@ -167,7 +166,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         if date is None:
             return None
 
-        return date.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+        return date.astimezone(UTC).replace(microsecond=0).isoformat()
 
     def save_refresh_progress(self, cursor: str | None, completed_at: float | None) -> None:
         if cursor is None and completed_at is None:
@@ -429,7 +428,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
             self.log(message=f"Skipping user {user.id}: {e}", level="error")
             return None
 
-    async def list_users(self, user_filter: str | None, limit: int | None = None) -> AsyncGenerator[User, None]:
+    async def list_users(self, user_filter: str | None, limit: int | None = None) -> AsyncGenerator[User]:
         """
         List users from Microsoft Entra ID, oldest first, following pagination.
         Stop after `limit` users when one is given.
@@ -478,7 +477,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         self._latest_date_ids.append(user.id)
         del self._latest_date_ids[: -self.MAX_CHECKPOINT_IDS]
 
-    async def fetch_new_users(self, last_run_date: str | None = None) -> AsyncGenerator[UserOCSFModel, None]:
+    async def fetch_new_users(self, last_run_date: str | None = None) -> AsyncGenerator[UserOCSFModel]:
         """
         Fetch new users from Microsoft Entra ID.
         If last_run_date is provided, only fetch users created at or after that date,
@@ -526,7 +525,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
 
         return last_date
 
-    async def fetch_refreshed_users(self, excluded_user_ids: set[str]) -> AsyncGenerator[UserOCSFModel, None]:
+    async def fetch_refreshed_users(self, excluded_user_ids: set[str]) -> AsyncGenerator[UserOCSFModel]:
         """
         Re-fetch a slice of the users already collected, oldest first.
 
@@ -609,7 +608,7 @@ class EntraIDAssetConnector(AsyncAssetConnector):
         self._pending_refresh_completed_at = completed_at
         yield previous[1]
 
-    async def get_assets(self) -> AsyncGenerator[UserOCSFModel, None]:
+    async def get_assets(self) -> AsyncGenerator[UserOCSFModel]:
         """Fetch user assets from Microsoft Graph API.
 
         Yields:

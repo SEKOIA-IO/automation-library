@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
 import inspect
-from typing import AsyncGenerator, Iterable
+from collections.abc import AsyncGenerator, Iterable
+from datetime import UTC, datetime
 
 from azure.identity.aio import ClientSecretCredential
 from kiota_abstractions.base_request_configuration import RequestConfiguration
@@ -17,7 +17,7 @@ from msgraph.generated.models.sign_in import SignIn
 _factory = JsonSerializationWriterFactory()
 
 
-class GraphApi(object):
+class GraphApi:
     def __init__(self, client_id: str, client_secret: str, tenant_id: str) -> None:
         self._client_id = client_id
         self._client_secret = client_secret
@@ -48,9 +48,9 @@ class GraphApi(object):
     @staticmethod
     def _format_date(dt: datetime) -> str:
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
 
-        return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def _build_filter(
         self, field: str, start: datetime, end: datetime | None = None, extra: Iterable[str] = ()
@@ -63,9 +63,7 @@ class GraphApi(object):
 
         return " and ".join(parts) if parts else ""
 
-    async def get_signin_logs(
-        self, start_date: datetime, end_date: datetime | None = None
-    ) -> AsyncGenerator[SignIn, None]:
+    async def get_signin_logs(self, start_date: datetime, end_date: datetime | None = None) -> AsyncGenerator[SignIn]:
         request_configuration = RequestConfiguration(
             query_parameters=SignInsRequestBuilder.SignInsRequestBuilderGetQueryParameters(
                 filter=self._build_filter("createdDateTime", start_date, end_date),
@@ -95,7 +93,7 @@ class GraphApi(object):
 
     async def get_directory_audit_logs(
         self, start_date: datetime, end_date: datetime | None = None
-    ) -> AsyncGenerator[DirectoryAudit, None]:
+    ) -> AsyncGenerator[DirectoryAudit]:
         request_configuration = RequestConfiguration(
             query_parameters=DirectoryAuditsRequestBuilder.DirectoryAuditsRequestBuilderGetQueryParameters(
                 filter=self._build_filter("activityDateTime", start_date, end_date),

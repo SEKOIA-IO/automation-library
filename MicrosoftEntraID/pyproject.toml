@@ -1,70 +1,89 @@
-[build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"
-
-[tool.poetry]
-name = "Azure Active Directory"
-description = ""
+[project]
+name = "automation-module-microsoft-entra-id"
 version = "0.0"
+description = ""
 authors = []
-package-mode = false
+requires-python = ">=3.14,<4"
+dependencies = [
+    "sekoia-automation-sdk>=1.29.1,<2",
+    "sekoia-automation-models>=1.7.0,<2",
+    "msgraph-sdk>=1.45.0,<2",
+    "microsoft-kiota-abstractions>=1.9.10,<2",
+    "microsoft-kiota-authentication-azure>=1.9.10,<2",
+    "microsoft-kiota-http>=1.9.10,<2",
+    "microsoft-kiota-serialization-json>=1.9.10,<2",
+    "azure-core>=1.38.3,<2",
+    "azure-identity>=1.23.1,<2",
+    "msal>=1.35.1,<2",
+    "pydantic>=2.12,<3",
+    "httpx>=0.28.1,<0.29",
+    "cachetools>=6.2.0,<7",
+    "loguru>=0.7.3,<1",
+    "prometheus-client>=0.24.1,<1",
+    "sentry-sdk>=2.54.0,<3",
+]
 
-[tool.black]
+[dependency-groups]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov",
+    "pytest-asyncio",
+    "requests",
+    "requests-mock",
+    "faker>=13.12.0",
+]
+lint = [
+    "ruff>=0.14",
+    "mypy",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev", "lint"]
+
+[tool.ruff]
 line-length = 119
-target-version = ["py311"]
-include = "\\.pyi?$"
+target-version = "py314"
 
-[tool.isort]
-profile = "black"
-line_length = 119
+[tool.ruff.lint]
+select = ["A", "ARG", "E", "F", "I", "N", "RUF", "UP", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ARG"]
+# Pydantic models whose fields mirror the Microsoft Graph API and the action arguments (camelCase)
+"azure_ad/base.py" = ["N815"]
+"azure_ad/get_sign_ins.py" = ["N815"]
+"azure_ad/user.py" = ["N815"]
 
 [tool.mypy]
-strict = false
+python_version = "3.14"
+install_types = true
+non_interactive = true
 ignore_missing_imports = true
+show_column_numbers = true
+show_error_codes = true
+pretty = true
 allow_subclassing_any = true
 allow_untyped_calls = true
-pretty = true
-show_error_codes = true
-implicit_reexport = true
 allow_untyped_decorators = true
+implicit_reexport = true
 warn_return_any = true
-exclude = ["tests/*"]
-
-[tool.poetry.dependencies]
-python = ">=3.11,<3.12"
-azure-identity = "^1.23.1"
-msal = "^1.35.1"
-pydantic = "2.10"
-msgraph-sdk = "^1.45.0"
-cachetools = "^6.2.0"
-loguru = "^0.7.3"
-httpx = "0.28.1"
-
-[tool.poetry.dev-dependencies]
-pytest = "*"
-pytest-cov = "*"
-pytest-asyncio = "*"
-requests-mock = "*"
-flake8 = "^4.0.1"
-mypy = "^1.11.2"
-pytest-clarity = "^1.0.1"
-Faker = "^13.12.0"
+exclude = ["tests/", ".tmp/"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
 testpaths = ["tests"]
-addopts = "  --strict-markers\n  --tb=short\n  --cov=graph_api\n  --cov=azure_ad\n  --cov-branch\n  --cache-clear\n  --cov-report=html\n  --cov-report=term-missing:skip-covered\n  --cov-fail-under=5\n  --asyncio-mode=auto\n"
+addopts = """
+    --strict-markers
+    --tb=short
+    --cache-clear
+    --cov=graph_api
+    --cov=azure_ad
+    --cov-branch
+    --cov-report=term-missing:skip-covered
+    --asyncio-mode=auto
+    -ra
+"""
 
 [tool.coverage.run]
-omit = ["tests/*", "main.py"]
-
-[tool.poetry.dependencies.sekoia-automation-sdk]
-version = "^1.29.1"
-extras = ["all"]
-
-[tool.poetry.dependencies.sekoia-automation-models]
-version = "^1.7.0"
-
-[tool.poetry.dev-dependencies.black]
-version = "^26.1.0"
-allow-prereleases = true
+omit = ["tests/*", "main.py", ".tmp/*"]

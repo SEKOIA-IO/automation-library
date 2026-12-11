@@ -1,6 +1,5 @@
 from unittest.mock import AsyncMock, Mock, patch
 
-import asyncio
 import httpx
 import pytest
 
@@ -115,7 +114,7 @@ async def test_entraid_connector_async_run_handles_timeout_exception(entraid_con
 async def test_entraid_connector_async_run_handles_asyncio_timeout(entraid_connector):
     entraid_connector._stop_event.clear()
     entraid_connector.configuration.frequency = 0
-    entraid_connector.single_run = AsyncMock(side_effect=asyncio.TimeoutError("asyncio timeout"))
+    entraid_connector.single_run = AsyncMock(side_effect=TimeoutError("asyncio timeout"))
     mocked_close = AsyncMock()
     entraid_connector._client.close = mocked_close
 

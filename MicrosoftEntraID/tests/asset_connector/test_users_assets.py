@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
-import requests_mock
 from kiota_abstractions.api_error import APIError
 from msgraph.generated.models.user import User
 from sekoia_automation.module import Module
@@ -56,7 +55,8 @@ def make_graph_user(user_id: str, created_date_time: datetime.datetime) -> User:
 
 def mock_graph_service_client_for_users(mock_client, mock_user_list):
     """
-    Returns a mock GraphServiceClient with users.get() async method returning a mock response with .value = mock_user_list and .odata_next_link = None.
+    Returns a mock GraphServiceClient with users.get() async method returning a mock response
+    with .value = mock_user_list and .odata_next_link = None.
     """
     mock_users = MagicMock()
     mock_users.get = AsyncMock(return_value=MagicMock(value=mock_user_list, odata_next_link=None))
@@ -66,7 +66,8 @@ def mock_graph_service_client_for_users(mock_client, mock_user_list):
 
 def mock_graph_service_client_by_user_id(mock_client, mock_user):
     """
-    Returns a mock GraphServiceClient with users.by_user_id() async method returning a mock response with .value = mock_user and .odata_next_link = None.
+    Returns a mock GraphServiceClient with users.by_user_id() async method returning a mock response
+    with .value = mock_user and .odata_next_link = None.
     """
     mock_by_user_id = MagicMock()
     mock_by_user_id.get = AsyncMock(return_value=mock_user)
@@ -100,7 +101,6 @@ def test_configuration(test_entra_id_asset_connector):
 def test_map_fields(test_entra_id_asset_connector):
     # Mocking the UserOCSFModel and UserOCSF for testing
     from msgraph.generated.models.user import User
-    from sekoia_automation.asset_connector.models.ocsf.user import Group as UserOCSFGroup
 
     # Mocking the user and groups
     asset_user = User(
@@ -108,7 +108,7 @@ def test_map_fields(test_entra_id_asset_connector):
         id="user_id",
         display_name="Test User",
         mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
         account_enabled=True,
         department="Engineering",
         job_title="Software Engineer",
@@ -144,7 +144,6 @@ def test_map_fields(test_entra_id_asset_connector):
 def test_map_fields_without_org(test_entra_id_asset_connector):
     """Test mapping when organization fields are not available."""
     from msgraph.generated.models.user import User
-    from sekoia_automation.asset_connector.models.ocsf.user import Group as UserOCSFGroup
 
     # Mocking the user without company name or office location
     asset_user = User(
@@ -152,7 +151,7 @@ def test_map_fields_without_org(test_entra_id_asset_connector):
         id="user_id",
         display_name="Test User",
         mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
         account_enabled=True,
     )
     has_mfa = False
@@ -175,7 +174,7 @@ def test_map_fields_with_admin_user_type(test_entra_id_asset_connector):
         id="admin_user_id",
         display_name="Admin User",
         mail="admin@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
         account_enabled=True,
     )
     has_mfa = True
@@ -273,14 +272,14 @@ async def test_fetch_new_users(test_entra_id_asset_connector):
         user_principal_name="user1@example.com",
         display_name="User One",
         mail="user1@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
     )
     mock_user2 = User(
         id="user2",
         user_principal_name="user2@example.com",
         display_name="User Two",
         mail="user2@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
     )
     mock_users_response = MagicMock()
     mock_users_response.value = [mock_user1, mock_user2]
@@ -359,7 +358,7 @@ async def test_update_checkpoint(test_entra_id_asset_connector):
     """Test that update_checkpoint saves the exact creation date and the users seen at it."""
     # Arrange
     test_entra_id_asset_connector.record_new_user(
-        make_graph_user("user1", datetime.datetime(2022, 1, 1, tzinfo=datetime.timezone.utc))
+        make_graph_user("user1", datetime.datetime(2022, 1, 1, tzinfo=datetime.UTC))
     )
 
     # Act
@@ -374,9 +373,9 @@ async def test_update_checkpoint(test_entra_id_asset_connector):
 async def test_update_checkpoint_keeps_every_user_of_the_last_date(test_entra_id_asset_connector):
     """Test that users sharing the checkpoint date are all recorded, and older ones dropped."""
     # Arrange
-    same_date = datetime.datetime(2023, 1, 1, tzinfo=datetime.timezone.utc)
+    same_date = datetime.datetime(2023, 1, 1, tzinfo=datetime.UTC)
     test_entra_id_asset_connector.record_new_user(
-        make_graph_user("older", datetime.datetime(2022, 1, 1, tzinfo=datetime.timezone.utc))
+        make_graph_user("older", datetime.datetime(2022, 1, 1, tzinfo=datetime.UTC))
     )
     test_entra_id_asset_connector.record_new_user(make_graph_user("user1", same_date))
     test_entra_id_asset_connector.record_new_user(make_graph_user("user2", same_date))
@@ -627,7 +626,7 @@ async def test_fetch_new_users_with_last_run_date(test_entra_id_asset_connector)
         user_principal_name="user1@example.com",
         display_name="User One",
         mail="user1@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
     )
     mock_users_response = MagicMock()
     mock_users_response.value = [mock_user]
@@ -815,7 +814,6 @@ async def test_get_assets_with_last_run_date(test_entra_id_asset_connector):
 def test_map_fields_with_none_values(test_entra_id_asset_connector):
     """Test that map_fields handles None values correctly."""
     from msgraph.generated.models.user import User
-    from sekoia_automation.asset_connector.models.ocsf.user import Group as UserOCSFGroup
 
     # Create user with None values (but keep id as a string since it's required)
     asset_user = User(
@@ -852,7 +850,7 @@ def test_map_fields_with_groups(test_entra_id_asset_connector):
         id="user_id",
         display_name="Test User",
         mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
     )
     has_mfa = True
     asset_groups = [
@@ -880,7 +878,7 @@ def test_map_fields_domain_extraction(test_entra_id_asset_connector):
         id="user_id",
         display_name="Test User",
         mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
     )
 
     result = test_entra_id_asset_connector.map_fields(asset_user, False, [], False)
@@ -898,7 +896,7 @@ def test_map_fields_domain_extraction_no_domain(test_entra_id_asset_connector):
         id="user_id",
         display_name="Test User",
         mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
     )
 
     result = test_entra_id_asset_connector.map_fields(asset_user, False, [], False)
@@ -916,7 +914,7 @@ def test_map_fields_user_type_detection_admin(test_entra_id_asset_connector):
         id="user_id",
         display_name="Admin User",
         mail="admin@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
         employee_type="Administrator",
     )
 
@@ -936,7 +934,7 @@ def test_map_fields_user_type_detection_service(test_entra_id_asset_connector):
         id="user_id",
         display_name="Service Account",
         mail="service@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
         employee_type="Service Account",
     )
 
@@ -952,14 +950,14 @@ def test_map_fields_enrichment_with_sign_in_activity(test_entra_id_asset_connect
     from msgraph.generated.models.user import User
 
     sign_in_activity = SignInActivity()
-    sign_in_activity.last_sign_in_date_time = datetime.datetime(2025, 12, 1, 10, 0, 0, tzinfo=datetime.timezone.utc)
+    sign_in_activity.last_sign_in_date_time = datetime.datetime(2025, 12, 1, 10, 0, 0, tzinfo=datetime.UTC)
 
     asset_user = User(
         user_principal_name="testuser@example.com",
         id="user_id",
         display_name="Test User",
         mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
         account_enabled=True,
         sign_in_activity=sign_in_activity,
     )
@@ -982,7 +980,7 @@ def test_map_fields_enrichment_with_employment_info(test_entra_id_asset_connecto
         id="user_id",
         display_name="Test User",
         mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
         department="Engineering",
         job_title="Senior Engineer",
         employee_id="EMP123",
@@ -1006,7 +1004,7 @@ def test_map_fields_enrichment_without_optional_fields(test_entra_id_asset_conne
         id="user_id",
         display_name="Test User",
         mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.timezone.utc),
+        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
     )
 
     result = test_entra_id_asset_connector.map_fields(asset_user, False, [], False)
@@ -1025,7 +1023,7 @@ async def test_reset_checkpoint(test_entra_id_asset_connector):
     """Test that reset_checkpoint clears both the creation date and the refresh cursor."""
     # Arrange: set a checkpoint first
     test_entra_id_asset_connector.record_new_user(
-        make_graph_user("user1", datetime.datetime(2022, 1, 1, tzinfo=datetime.timezone.utc))
+        make_graph_user("user1", datetime.datetime(2022, 1, 1, tzinfo=datetime.UTC))
     )
     test_entra_id_asset_connector._pending_refresh_cursor = "2021-01-01T00:00:00+00:00"
     await test_entra_id_asset_connector.update_checkpoint()
@@ -1165,7 +1163,7 @@ def test_refresh_users_per_cycle_defaults_to_1000(test_entra_id_asset_connector)
 async def test_get_assets_collects_users_created_in_the_checkpoint_second(test_entra_id_asset_connector):
     """A user created in the same second as the last one collected must not be skipped."""
     # Arrange
-    checkpoint = datetime.datetime(2024, 5, 6, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    checkpoint = datetime.datetime(2024, 5, 6, 12, 0, 0, tzinfo=datetime.UTC)
     with test_entra_id_asset_connector.context as cache:
         cache["most_recent_date_seen"] = checkpoint.isoformat()
         cache["most_recent_date_seen_ids"] = ["already_collected"]
@@ -1203,7 +1201,7 @@ async def test_fetch_refreshed_users_queries_a_slice_from_the_cursor(test_entra_
     async def users_get(request_configuration=None):
         captured["params"] = request_configuration.query_parameters
         return MagicMock(
-            value=[make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))],
+            value=[make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))],
             odata_next_link=None,
         )
 
@@ -1230,10 +1228,10 @@ async def test_fetch_refreshed_users_advances_the_cursor(test_entra_id_asset_con
     """A full slice moves the cursor to the creation date of its last user."""
     # Arrange
     configure_refresh(test_entra_id_asset_connector, 2)
-    last_date = datetime.datetime(2024, 3, 1, tzinfo=datetime.timezone.utc)
+    last_date = datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)
     test_entra_id_asset_connector.list_users = mock_list_users(
         [
-            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc)),
+            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
             make_graph_user("user2", last_date),
         ]
     )
@@ -1261,7 +1259,7 @@ async def test_fetch_refreshed_users_restarts_at_the_end_of_the_inventory(test_e
     with test_entra_id_asset_connector.context as cache:
         cache["refresh_cursor_date"] = "2024-01-01T00:00:00+00:00"
     test_entra_id_asset_connector.list_users = mock_list_users(
-        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))]
+        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))]
     )
     test_entra_id_asset_connector.fetch_user = mock_fetch_user
 
@@ -1281,8 +1279,8 @@ async def test_fetch_refreshed_users_skips_users_already_sent(test_entra_id_asse
     configure_refresh(test_entra_id_asset_connector, 2)
     test_entra_id_asset_connector.list_users = mock_list_users(
         [
-            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc)),
-            make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.timezone.utc)),
+            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
+            make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)),
         ]
     )
     test_entra_id_asset_connector.fetch_user = mock_fetch_user
@@ -1302,7 +1300,7 @@ async def test_fetch_refreshed_users_saves_the_cursor_when_nothing_is_refreshed(
     # Arrange
     configure_refresh(test_entra_id_asset_connector, 1)
     test_entra_id_asset_connector.list_users = mock_list_users(
-        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))]
+        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))]
     )
     test_entra_id_asset_connector.fetch_user = mock_fetch_user
 
@@ -1319,7 +1317,7 @@ async def test_fetch_refreshed_users_skips_a_creation_date_larger_than_a_slice(t
     """More users sharing a creation date than a slice holds must not stall the walk."""
     # Arrange
     configure_refresh(test_entra_id_asset_connector, 2)
-    shared_date = datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc)
+    shared_date = datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)
     with test_entra_id_asset_connector.context as cache:
         cache["refresh_cursor_date"] = shared_date.isoformat()
     test_entra_id_asset_connector.list_users = mock_list_users(
@@ -1402,7 +1400,7 @@ async def test_get_assets_refreshes_existing_users_after_the_new_ones(test_entra
 async def test_list_users_stops_at_the_limit_across_pages(test_entra_id_asset_connector):
     """Pagination is followed until the limit is reached, not until the pages run out."""
     # Arrange
-    date = datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc)
+    date = datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)
     first_page = MagicMock(value=[make_graph_user("user1", date)], odata_next_link="https://next")
     second_page = MagicMock(value=[make_graph_user("user2", date), make_graph_user("user3", date)])
     second_page.odata_next_link = None
@@ -1461,7 +1459,7 @@ async def test_fetch_refreshed_users_continues_a_walk_in_progress(test_entra_id_
         cache["last_refresh_completed_at"] = time.time()
         cache["refresh_cursor_date"] = "2024-01-01T00:00:00+00:00"
     test_entra_id_asset_connector.list_users = mock_list_users(
-        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))]
+        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))]
     )
     test_entra_id_asset_connector.fetch_user = mock_fetch_user
 
@@ -1478,7 +1476,7 @@ async def test_fetch_refreshed_users_records_the_end_of_the_walk(test_entra_id_a
     # Arrange
     configure_refresh(test_entra_id_asset_connector, 5)
     test_entra_id_asset_connector.list_users = mock_list_users(
-        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))]
+        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))]
     )
     test_entra_id_asset_connector.fetch_user = mock_fetch_user
     before = time.time()
@@ -1505,8 +1503,8 @@ async def test_fetch_refreshed_users_lists_users_without_creation_date_at_the_st
     captured: dict = {}
     test_entra_id_asset_connector.list_users = mock_list_users(
         [
-            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc)),
-            make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.timezone.utc)),
+            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
+            make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)),
         ],
         captured,
         undated_users=[make_graph_user("undated", None)],
@@ -1531,7 +1529,7 @@ async def test_fetch_refreshed_users_skips_users_without_creation_date_mid_walk(
     with test_entra_id_asset_connector.context as cache:
         cache["refresh_cursor_date"] = "2024-01-01T00:00:00+00:00"
     test_entra_id_asset_connector.list_users = mock_list_users(
-        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))],
+        [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))],
         undated_users=[make_graph_user("undated", None)],
     )
     test_entra_id_asset_connector.fetch_user = mock_fetch_user
@@ -1548,11 +1546,11 @@ async def test_fetch_refreshed_users_skips_a_user_that_cannot_be_read(test_entra
     """A failing user is logged and skipped; the walk still moves past it."""
     # Arrange
     configure_refresh(test_entra_id_asset_connector, 3)
-    last_date = datetime.datetime(2024, 4, 1, tzinfo=datetime.timezone.utc)
+    last_date = datetime.datetime(2024, 4, 1, tzinfo=datetime.UTC)
     test_entra_id_asset_connector.list_users = mock_list_users(
         [
-            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc)),
-            make_graph_user("restricted", datetime.datetime(2024, 3, 1, tzinfo=datetime.timezone.utc)),
+            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
+            make_graph_user("restricted", datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)),
             make_graph_user("deleted", last_date),
         ]
     )
@@ -1576,7 +1574,7 @@ async def test_fetch_refreshed_users_saves_the_cursor_when_every_user_fails(test
     # Arrange
     configure_refresh(test_entra_id_asset_connector, 1)
     test_entra_id_asset_connector.list_users = mock_list_users(
-        [make_graph_user("restricted", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))]
+        [make_graph_user("restricted", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))]
     )
     test_entra_id_asset_connector.fetch_user = failing_fetch_user_for("restricted")
 
@@ -1592,10 +1590,10 @@ async def test_fetch_refreshed_users_saves_the_cursor_when_every_user_fails(test
 async def test_fetch_new_users_skips_a_user_that_cannot_be_read(test_entra_id_asset_connector):
     """A failing new user is skipped but the checkpoint still moves past it."""
     # Arrange
-    restricted_date = datetime.datetime(2024, 3, 1, tzinfo=datetime.timezone.utc)
+    restricted_date = datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)
     test_entra_id_asset_connector.list_users = mock_list_users(
         [
-            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc)),
+            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
             make_graph_user("restricted", restricted_date),
         ]
     )
@@ -1635,7 +1633,7 @@ async def test_asset_fetch_cycle_sleeps_once_the_walk_is_complete(test_entra_id_
     # Arrange
     connector = test_entra_id_asset_connector
     configure_refresh(connector, 2)
-    dates = [datetime.datetime(2024, month, 1, tzinfo=datetime.timezone.utc) for month in (1, 2, 3)]
+    dates = [datetime.datetime(2024, month, 1, tzinfo=datetime.UTC) for month in (1, 2, 3)]
     tenant = [make_graph_user(f"user{index}", date) for index, date in enumerate(dates, start=1)]
     with connector.context as cache:
         cache["most_recent_date_seen"] = dates[-1].isoformat()
@@ -1675,7 +1673,7 @@ async def test_asset_fetch_cycle_sleeps_once_the_walk_is_complete(test_entra_id_
 async def test_fetch_user_or_skip_raises_on_errors_not_about_the_user(test_entra_id_asset_connector):
     """Only 403 and 404 skip a user: an outage or throttling must not move the checkpoints."""
     # Arrange
-    user = make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))
+    user = make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))
     test_entra_id_asset_connector.fetch_user = failing_fetch_user_for("user1", status=503)
 
     # Act / Assert
@@ -1687,7 +1685,7 @@ async def test_fetch_user_or_skip_raises_on_errors_not_about_the_user(test_entra
 @pytest.mark.parametrize("status", [403, 404])
 async def test_fetch_user_or_skip_skips_users_graph_refuses(test_entra_id_asset_connector, status):
     # Arrange
-    user = make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))
+    user = make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))
     test_entra_id_asset_connector.fetch_user = failing_fetch_user_for("user1", status=status)
 
     # Act / Assert
@@ -1701,9 +1699,9 @@ async def test_fetch_refreshed_users_stops_before_a_user_failing_on_an_outage(te
     configure_refresh(test_entra_id_asset_connector, 3)
     test_entra_id_asset_connector.list_users = mock_list_users(
         [
-            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc)),
-            make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.timezone.utc)),
-            make_graph_user("user3", datetime.datetime(2024, 4, 1, tzinfo=datetime.timezone.utc)),
+            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
+            make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)),
+            make_graph_user("user3", datetime.datetime(2024, 4, 1, tzinfo=datetime.UTC)),
         ]
     )
     test_entra_id_asset_connector.fetch_user = failing_fetch_user_for("user2", status=503)
@@ -1725,7 +1723,7 @@ async def test_fetch_refreshed_users_walks_on_when_users_without_creation_date_c
     """A rejected `createdDateTime eq null` query must not hold back the dated walk."""
     # Arrange
     configure_refresh(test_entra_id_asset_connector, 2)
-    dated = mock_list_users([make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.timezone.utc))])
+    dated = mock_list_users([make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))])
 
     async def list_users(user_filter, limit=None):
         if user_filter == "createdDateTime eq null":
@@ -1749,7 +1747,7 @@ async def test_get_assets_keeps_the_new_users_when_the_refresh_listing_fails(tes
     """A refresh listing error stops the refresh only, not the cycle."""
     # Arrange
     configure_refresh(test_entra_id_asset_connector, 2)
-    new_user = make_graph_user("new", datetime.datetime(2024, 5, 1, tzinfo=datetime.timezone.utc))
+    new_user = make_graph_user("new", datetime.datetime(2024, 5, 1, tzinfo=datetime.UTC))
 
     async def list_users(user_filter, limit=None):
         if user_filter is None:

@@ -47,7 +47,7 @@ class GetUserResults(BaseModel):
 
 class GetUserAction(MicrosoftGraphAction):
     name = "Get User"
-    description = "Get information about an Azure Active Directory user. Requires the User.Read.All app permission."  # noqa: E501
+    description = "Get information about an Azure Active Directory user. Requires the User.Read.All app permission."
     # results_model doesn't support async model
     # results_model = GetUserResults
 
@@ -73,9 +73,7 @@ class GetUserAction(MicrosoftGraphAction):
 
 class DisableUserAction(MicrosoftGraphAction):
     name = "Disable User"
-    description = (
-        "Disable an Azure Active Directory user. Requires the User.ReadWrite.All app permission."  # noqa: E501
-    )
+    description = "Disable an Azure Active Directory user. Requires the User.ReadWrite.All app permission."
 
     async def query_disable_user(self, user_param, req_body, req_conf):
         return await self.client.users.by_user_id(user_param).patch(body=req_body, request_configuration=req_conf)
@@ -94,9 +92,7 @@ class DisableUserAction(MicrosoftGraphAction):
 
 class EnableUserAction(MicrosoftGraphAction):
     name = "Enable User"
-    description = (
-        "Enable an Azure Active Directory user. Requires the User.ReadWrite.All app permission."  # noqa: E501
-    )
+    description = "Enable an Azure Active Directory user. Requires the User.ReadWrite.All app permission."
 
     async def query_enable_user(self, user_param, req_body, req_conf):
         return await self.client.users.by_user_id(user_param).patch(body=req_body, request_configuration=req_conf)
@@ -115,7 +111,9 @@ class EnableUserAction(MicrosoftGraphAction):
 
 class ResetUserPasswordAction(MicrosoftGraphAction):
     name = "Reset User Password [DEPRECATED]"
-    description = "Reset a user's password. You will need UserAuthenticationMethod.ReadWrite. All delegated permission."  # noqa: E501
+    description = (
+        "Reset a user's password. You will need UserAuthenticationMethod.ReadWrite. All delegated permission."
+    )
 
     async def query_list_user_methods(self, user_param, req_conf):
         return await self.client.users.by_user_id(user_param).authentication.password_methods.get(
@@ -171,14 +169,14 @@ class ResetUserPasswordAction(MicrosoftGraphAction):
         user_param = arguments.id or arguments.userPrincipalName
 
         try:
-            response_listMethods = await self.query_list_user_methods(user_param, request_configuration)
+            response_list_methods = await self.query_list_user_methods(user_param, request_configuration)
         except ClientAuthenticationError as error:
             self.error(f"Authentication of the delegated account failed: {error.message}")
             return None
 
-        response_listMethods.raise_for_status()
+        response_list_methods.raise_for_status()
 
-        id_methods = response_listMethods.json().get("value")[0].get("id")
+        id_methods = response_list_methods.json().get("value")[0].get("id")
         request_body = ResetPasswordPostRequestBody(new_password=arguments.userNewPassword)
 
         response = await self.query_reset_user_password(user_param, id_methods, request_body, request_configuration)

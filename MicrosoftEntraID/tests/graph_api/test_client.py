@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -14,7 +14,7 @@ async def test_client_get_signins(graph_api_client: GraphApi, signins_page_1, si
     items = [
         x
         async for x in graph_api_client.get_signin_logs(
-            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=timezone.utc)
+            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=UTC)
         )
     ]
 
@@ -30,7 +30,7 @@ async def test_client_get_signins_empty(graph_api_client: GraphApi) -> None:
     items = [
         x
         async for x in graph_api_client.get_signin_logs(
-            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=timezone.utc)
+            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=UTC)
         )
     ]
 
@@ -45,7 +45,7 @@ async def test_client_get_signins_empty_1(graph_api_client: GraphApi, signins_pa
     items = [
         x
         async for x in graph_api_client.get_signin_logs(
-            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=timezone.utc)
+            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=UTC)
         )
     ]
 
@@ -65,7 +65,7 @@ async def test_client_get_directory_audits(
     items = [
         x
         async for x in graph_api_client.get_directory_audit_logs(
-            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=timezone.utc)
+            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=UTC)
         )
     ]
 
@@ -81,7 +81,7 @@ async def test_client_get_directory_audits_empty(graph_api_client: GraphApi) -> 
     items = [
         x
         async for x in graph_api_client.get_directory_audit_logs(
-            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=timezone.utc)
+            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=UTC)
         )
     ]
 
@@ -96,7 +96,7 @@ async def test_client_get_directory_audits_empty_1(graph_api_client: GraphApi, d
     items = [
         x
         async for x in graph_api_client.get_directory_audit_logs(
-            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=timezone.utc)
+            datetime.fromisoformat("2025-09-01T00:00:00").replace(tzinfo=UTC)
         )
     ]
 

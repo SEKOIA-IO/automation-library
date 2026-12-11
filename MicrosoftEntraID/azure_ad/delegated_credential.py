@@ -54,7 +54,7 @@ class ConfidentialUsernamePasswordCredential:
         self._password = password
         self._access_token: AccessToken | None = None
 
-    def get_token(self, *scopes: str, claims: str | None = None, **kwargs: Any) -> AccessToken:
+    def get_token(self, *scopes: str, claims: str | None = None, **kwargs: Any) -> AccessToken:  # noqa: ARG002 (TokenCredential protocol)
         # A claims challenge requires a new token
         if (
             not claims

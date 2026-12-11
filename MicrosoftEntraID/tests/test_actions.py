@@ -1,5 +1,5 @@
 import json
-from typing import Any, Optional, Type
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -21,7 +21,7 @@ from azure_ad.user import (
 )
 
 
-def configured_action(action: Type[MicrosoftGraphAction]):
+def configured_action(action: type[MicrosoftGraphAction]):
     module = AzureADModule()
     a = action(module)
 
@@ -37,7 +37,7 @@ def configured_action(action: Type[MicrosoftGraphAction]):
 
 
 class CustomRequestAdapter(RequestAdapter):
-    def __init__(self, send_async: Optional[requests.Response] = None):
+    def __init__(self, send_async: requests.Response | None = None):
         self._send_async = send_async
 
     def get_serialization_writer_factory(self) -> Any:

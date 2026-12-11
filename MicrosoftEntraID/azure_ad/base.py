@@ -83,7 +83,7 @@ class SingleUserArguments(BaseModel):
 class RequiredSingleUserArguments(SingleUserArguments):
     @model_validator(mode="before")
     @classmethod
-    def validate_id_or_userPrincipalName(cls, values):
+    def validate_id_or_user_principal_name(cls, values):
         if not (values.get("id") or values.get("userPrincipalName")):
             raise ValueError("'id' or 'userPrincipalName' should be specified")
         return values

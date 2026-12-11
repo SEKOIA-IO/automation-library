@@ -48,8 +48,7 @@ class AzureADAccountValidator(AccountValidator):
             user_id = await self._check_list_users()
         except Exception as e:
             self.error(
-                f"Permission check failed — List users with signInActivity "
-                f"(User.Read.All + AuditLog.Read.All): {e}"
+                f"Permission check failed — List users with signInActivity (User.Read.All + AuditLog.Read.All): {e}"
             )
             return False
 
