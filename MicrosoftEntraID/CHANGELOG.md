@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-11 - 2.11.2
+
+### Fixed
+
+- Upgrade `sekoia-automation-sdk` to `1.29.1` so that the checkpoints and caches stored in the same file no longer overwrite each other, which could make the connector collect already forwarded events again after a restart
+
 ## 2026-11-30 - 2.11.1
 
 ### Added
