@@ -92,3 +92,43 @@ async def test_get_user_1():
 
     results = await action.run({"userPrincipalName": "test@test.test"})
     assert results == expected_user
+
+
+SELECTED_FIELDS = [
+    "id",
+    "accountEnabled",
+    "assignedLicenses",
+    "city",
+    "companyName",
+    "country",
+    "createdDateTime",
+    "creationType",
+    "deletedDateTime",
+    "department",
+    "displayName",
+    "identities",
+    "jobTitle",
+    "lastPasswordChangeDateTime",
+    "mail",
+    "mobilePhone",
+    "userPrincipalName",
+]
+
+
+@pytest.mark.parametrize(
+    "arguments, expected_user_param",
+    [({"id": "testUserId"}, "testUserId"), ({"userPrincipalName": "test@test.test"}, "test@test.test")],
+)
+@pytest.mark.asyncio
+async def test_get_user_selects_the_fields_of_the_results_model(arguments, expected_user_param):
+    action = configured_action(GetUserAction)
+    response = requests.Response()
+    response._content = b"{}"
+    response.status_code = 200
+
+    with patch.object(GetUserAction, "query_get_user", AsyncMock(return_value=response)) as query:
+        await action.run(arguments)
+
+    user_param, request_configuration = query.call_args.args
+    assert user_param == expected_user_param
+    assert request_configuration.query_parameters.select == SELECTED_FIELDS

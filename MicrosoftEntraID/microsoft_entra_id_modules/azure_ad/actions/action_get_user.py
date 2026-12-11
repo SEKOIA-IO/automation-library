@@ -2,7 +2,7 @@ from kiota_abstractions.base_request_configuration import RequestConfiguration
 from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_http.middleware.options import ResponseHandlerOption
 from msgraph.generated.users.item.user_item_request_builder import UserItemRequestBuilder
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel
 
 from microsoft_entra_id_modules.azure_ad.actions.action_base import (
     MicrosoftGraphAction,
@@ -11,23 +11,23 @@ from microsoft_entra_id_modules.azure_ad.actions.action_base import (
 
 
 class GetUserResults(BaseModel):
-    id: str | None
+    id: str | None = None
     accountEnabled: bool
-    assignedLicenses: list | None
-    city: str | None
-    companyName: str | None
-    country: str | None
-    createdDateTime: str | None
-    creationType: str | None
-    deletedDateTime: str | None
-    department: str | None
-    displayName: str | None
-    identities: list | None
-    jobTitle: str | None
-    lastPasswordChangeDateTime: str | None
-    mail: str | None
-    mobilePhone: str | None
-    userPrincipalName: str | None
+    assignedLicenses: list | None = None
+    city: str | None = None
+    companyName: str | None = None
+    country: str | None = None
+    createdDateTime: str | None = None
+    creationType: str | None = None
+    deletedDateTime: str | None = None
+    department: str | None = None
+    displayName: str | None = None
+    identities: list | None = None
+    jobTitle: str | None = None
+    lastPasswordChangeDateTime: str | None = None
+    mail: str | None = None
+    mobilePhone: str | None = None
+    userPrincipalName: str | None = None
 
 
 class GetUserAction(MicrosoftGraphAction):
@@ -41,8 +41,8 @@ class GetUserAction(MicrosoftGraphAction):
 
     async def run(self, arguments: RequiredSingleUserArguments):
         query_params = UserItemRequestBuilder.UserItemRequestBuilderGetQueryParameters(
-            # select requires a list of strings, so we need to convert the keys of the schema to a list
-            select=list(GetUserResults.schema()["properties"].keys()),
+            # select requires a list of strings: the field names of the results model
+            select=list(GetUserResults.model_fields),
         )
         request_configuration = RequestConfiguration(
             options=[ResponseHandlerOption(NativeResponseHandler())], query_parameters=query_params
