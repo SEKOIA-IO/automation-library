@@ -1,0 +1,189 @@
+{
+  "uuid": "6887ba40-6f45-4921-8506-a9a1ab6a2fb4",
+  "name": "Get attack pattern by MITRE ID",
+  "description": "Get the OpenCTI attack pattern of a MITRE ATT&CK technique ID (description, platforms, tactics). Returns found: false when unknown.",
+  "docker_parameters": "opencti_get_attack_pattern_by_mitre_id",
+  "slug": "get_attack_pattern_by_mitre_id",
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Arguments",
+    "type": "object",
+    "properties": {
+      "mitre_id": {
+        "description": "MITRE ATT&CK technique ID, e.g. T1059 or T1059.001",
+        "type": "string",
+        "pattern": "^\\s*[Tt]\\d{4}(\\.\\d{3})?\\s*$"
+      },
+      "include_revoked": {
+        "description": "Also match revoked techniques",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "mitre_id"
+    ]
+  },
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Results",
+    "type": "object",
+    "properties": {
+      "found": {
+        "description": "Whether an attack pattern matched",
+        "type": "boolean"
+      },
+      "id": {
+        "type": "string",
+        "description": "OpenCTI internal id"
+      },
+      "standard_id": {
+        "type": "string",
+        "description": "STIX id"
+      },
+      "entity_type": {
+        "type": "string",
+        "description": "OpenCTI entity type"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Name"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "aliases": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Aliases (threats, arsenal, attack patterns...)"
+      },
+      "x_mitre_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "x_mitre_platforms": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "x_mitre_detection": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "confidence": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "revoked": {
+        "type": "boolean"
+      },
+      "created": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "modified": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "created_at": {
+        "type": "string"
+      },
+      "updated_at": {
+        "type": "string"
+      },
+      "createdBy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Author {id, name, entity_type}"
+      },
+      "createdById": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "objectMarking": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Markings {id, definition_type, definition}"
+      },
+      "objectMarkingIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "objectLabel": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Labels {id, value}"
+      },
+      "objectLabelIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "externalReferences": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "External references {id, source_name, url, external_id}"
+      },
+      "externalReferencesIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "killChainPhases": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Tactics {id, kill_chain_name, phase_name, x_opencti_order}"
+      },
+      "killChainPhasesIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "found"
+    ]
+  }
+}
