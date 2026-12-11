@@ -1,0 +1,301 @@
+mapping:
+  ocsf_class: "Device Inventory Info"
+  class_uid: 5001
+  ocsf_version: "1.6.0"
+
+  samples:
+    - name: "Company laptop"
+      description: "Device returned by the Cloud Identity devices.list endpoint"
+      data: |
+        {
+          "name": "devices/a1b2c3d4-0000-4000-8000-000000000001",
+          "deviceId": "7c1f0000-0000-4000-8000-000000000001",
+          "createTime": "2025-01-10T08:00:00Z",
+          "lastSyncTime": "2026-12-01T09:30:00Z",
+          "ownerType": "COMPANY",
+          "model": "ThinkPad X1",
+          "osVersion": "Windows 10.0.22631",
+          "deviceType": "WINDOWS",
+          "serialNumber": "PF3ABCDE",
+          "wifiMacAddresses": [
+            "a4:83:e7:00:00:01"
+          ],
+          "manufacturer": "Lenovo",
+          "managementState": "APPROVED",
+          "encryptionState": "ENCRYPTED",
+          "hostname": "LAPTOP-JANE.corp.example.com"
+        }
+    - name: "Device user"
+      description: "Device user returned by the Cloud Identity devices.deviceUsers.list endpoint"
+      data: |
+        {
+          "name": "devices/a1b2c3d4-0000-4000-8000-000000000001/deviceUsers/u-1",
+          "userEmail": "jane.doe@example.com",
+          "managementState": "APPROVED",
+          "lastSyncTime": "2026-12-01T09:30:00Z"
+        }
+
+  fields:
+    - source: "static: 2"
+      target: "activity_id"
+      type: "integer"
+      logic: "Static value"
+      description: "OCSF activity ID, always 2 for Collect"
+
+    - source: "static: Collect"
+      target: "activity_name"
+      type: "string"
+      logic: "Static value"
+      description: "OCSF activity name"
+
+    - source: "static: Discovery"
+      target: "category_name"
+      type: "string"
+      logic: "Static value"
+      description: "OCSF category name"
+
+    - source: "static: 5"
+      target: "category_uid"
+      type: "integer"
+      logic: "Static value"
+      description: "OCSF category UID"
+
+    - source: "static: Device Inventory Info"
+      target: "class_name"
+      type: "string"
+      logic: "Static value"
+      description: "OCSF class name"
+
+    - source: "static: 5001"
+      target: "class_uid"
+      type: "integer"
+      logic: "Static value"
+      description: "OCSF class UID"
+
+    - source: "static: Device Inventory Info: Collect"
+      target: "type_name"
+      type: "string"
+      logic: "Static value"
+      description: "OCSF type name"
+
+    - source: "static: 500102"
+      target: "type_uid"
+      type: "integer"
+      logic: "Static value"
+      description: "OCSF type UID"
+
+    - source: "static: Informational"
+      target: "severity"
+      type: "string"
+      logic: "Static value"
+      description: "Event severity"
+
+    - source: "static: 1"
+      target: "severity_id"
+      type: "integer"
+      logic: "Static value"
+      description: "OCSF severity ID"
+
+    - source: "static: Google Workspace"
+      target: "metadata.product.name"
+      type: "string"
+      logic: "Static value"
+      description: "Source product name"
+
+    - source: "static: Google"
+      target: "metadata.product.vendor_name"
+      type: "string"
+      logic: "Static value"
+      description: "Source product vendor"
+
+    - source: "static: N/A"
+      target: "metadata.product.version"
+      type: "string"
+      logic: "Static value"
+      description: "Product version"
+
+    - source: "static: 1.6.0"
+      target: "metadata.version"
+      type: "string"
+      logic: "Static value"
+      description: "OCSF schema version"
+
+    - source: "lastSyncTime"
+      target: "time / device.last_seen_time"
+      type: "timestamp"
+      logic: "Parse ISO-8601 timestamp; convert to Unix epoch float"
+      description: "Last time the device synced with Google"
+
+    - source: "createTime"
+      target: "device.created_time"
+      type: "timestamp"
+      logic: "Parse ISO-8601 timestamp; convert to Unix epoch float; omitted when empty"
+      description: "Import date of a company-owned device"
+
+    - source: "name"
+      target: "device.uid"
+      type: "string"
+      logic: "Part after 'devices/'"
+      description: "Unique Google identifier of the device"
+
+    - source: "serialNumber"
+      target: "device.uid_alt"
+      type: "string"
+      logic: "Direct mapping"
+      description: "Serial number"
+
+    - source: "hostname"
+      target: "device.hostname / device.domain"
+      type: "string"
+      logic: "Lower case; a fully qualified name is split on its first label. The device is not collected without a usable hostname"
+      description: "Short hostname and domain"
+
+    - source: "deviceType"
+      target: "device.type_id / device.type"
+      type: "integer / string"
+      logic: "WINDOWS, MAC_OS, LINUX, CHROME_OS → 2 / Desktop; ANDROID, IOS, GOOGLE_SYNC → 5 / Mobile; otherwise 99 / Other"
+      description: "OCSF device type"
+
+    - source: "deviceType"
+      target: "device.os.type_id / device.os.type"
+      type: "integer / string"
+      logic: "WINDOWS → 100 / windows; MAC_OS → 300 / macos; LINUX → 200 / linux; ANDROID → 201 / android; IOS → 301 / ios; otherwise 99 / other"
+      description: "Operating system type"
+
+    - source: "osVersion"
+      target: "device.os.name"
+      type: "string"
+      logic: "Direct mapping"
+      description: "Operating system and version"
+
+    - source: "manufacturer"
+      target: "device.vendor_name"
+      type: "string"
+      logic: "Direct mapping"
+      description: "Device manufacturer"
+
+    - source: "model"
+      target: "device.model"
+      type: "string"
+      logic: "Direct mapping"
+      description: "Device model"
+
+    - source: "imei"
+      target: "device.imei_list[]"
+      type: "array"
+      logic: "Single-item list; omitted when empty"
+      description: "IMEI of a GSM device"
+
+    - source: "meid"
+      target: "device.meid"
+      type: "string"
+      logic: "Direct mapping"
+      description: "MEID of a CDMA device"
+
+    - source: "wifiMacAddresses[]"
+      target: "device.network_interfaces[].mac"
+      type: "string"
+      logic: "One interface of type 2 / Wireless per address"
+      description: "Wi-Fi MAC addresses"
+
+    - source: "managementState"
+      target: "device.is_managed"
+      type: "boolean"
+      logic: "APPROVED, BLOCKED → true; PENDING, UNPROVISIONED, WIPED → false; otherwise omitted"
+      description: "Whether the device is managed"
+
+    - source: "ownerType"
+      target: "device.is_personal"
+      type: "boolean"
+      logic: "BYOD → true; COMPANY → false; otherwise omitted"
+      description: "Whether the device belongs to its user"
+
+    - source: "static: compliance / hygiene"
+      target: "enrichments[0].name / enrichments[0].value"
+      type: "string"
+      logic: "Static value"
+      description: "Enrichment describing the device hygiene"
+
+    - source: "encryptionState"
+      target: "enrichments[0].data.Storage_encryption.partitions.full"
+      type: "string"
+      logic: "ENCRYPTED → Enabled; NOT_ENCRYPTED → Disabled; otherwise omitted"
+      description: "Storage encryption"
+
+    - source: "deviceUsers.userEmail"
+      target: "enrichments[0].data.Users[]"
+      type: "array"
+      logic: "Sorted emails from devices.deviceUsers.list, without users whose managementState is WIPED; omitted when empty"
+      description: "Users of the device"
+
+  not_mapped:
+    - field: "compromisedState"
+      reason: "No OCSF device field holds it"
+
+  ocsf_samples:
+    - name: "Company laptop – OCSF output"
+      description: "Transformed OCSF DeviceOCSFModel for the company laptop sample"
+      data: |
+        {
+          "activity_id": 2,
+          "activity_name": "Collect",
+          "category_name": "Discovery",
+          "category_uid": 5,
+          "class_name": "Device Inventory Info",
+          "class_uid": 5001,
+          "type_name": "Device Inventory Info: Collect",
+          "type_uid": 500102,
+          "severity": "Informational",
+          "severity_id": 1,
+          "time": 1796117400.0,
+          "metadata": {
+            "product": {
+              "name": "Google Workspace",
+              "vendor_name": "Google",
+              "version": "N/A"
+            },
+            "version": "1.6.0"
+          },
+          "device": {
+            "type_id": 2,
+            "type": "Desktop",
+            "uid": "a1b2c3d4-0000-4000-8000-000000000001",
+            "os": {
+              "name": "Windows 10.0.22631",
+              "type": "windows",
+              "type_id": 100
+            },
+            "hostname": "laptop-jane",
+            "created_time": 1736496000.0,
+            "domain": "corp.example.com",
+            "is_managed": true,
+            "is_personal": false,
+            "last_seen_time": 1796117400.0,
+            "model": "ThinkPad X1",
+            "network_interfaces": [
+              {
+                "mac": "a4:83:e7:00:00:01",
+                "type": "Wireless",
+                "type_id": 2
+              }
+            ],
+            "uid_alt": "PF3ABCDE",
+            "vendor_name": "Lenovo"
+          },
+          "enrichments": [
+            {
+              "name": "compliance",
+              "value": "hygiene",
+              "data": {
+                "Storage_encryption": {
+                  "partitions": {
+                    "full": "Enabled"
+                  }
+                },
+                "Users": [
+                  "jane.doe@example.com"
+                ]
+              }
+            }
+          ]
+        }
