@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import httpx
 import pytest
 
-from azure_ad.connector_entraid_graph_api import MicrosoftEntraIdGraphApiConnector
+from microsoft_entra_id_modules.azure_ad.connector_entraid_graph_api import MicrosoftEntraIdGraphApiConnector
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ async def test_entraid_connector_async_run_handles_pool_timeout(entraid_connecto
     async def fake_sleep(_: int):
         entraid_connector._stop_event.set()
 
-    with patch("azure_ad.connector_entraid_graph_api.asyncio.sleep", new=fake_sleep):
+    with patch("microsoft_entra_id_modules.azure_ad.connector_entraid_graph_api.asyncio.sleep", new=fake_sleep):
         await entraid_connector.async_run()
 
     entraid_connector.log_exception.assert_not_called()
@@ -98,7 +98,7 @@ async def test_entraid_connector_async_run_handles_timeout_exception(entraid_con
     async def fake_sleep(_: int):
         entraid_connector._stop_event.set()
 
-    with patch("azure_ad.connector_entraid_graph_api.asyncio.sleep", new=fake_sleep):
+    with patch("microsoft_entra_id_modules.azure_ad.connector_entraid_graph_api.asyncio.sleep", new=fake_sleep):
         await entraid_connector.async_run()
 
     entraid_connector.log_exception.assert_not_called()
@@ -121,7 +121,7 @@ async def test_entraid_connector_async_run_handles_asyncio_timeout(entraid_conne
     async def fake_sleep(_: int):
         entraid_connector._stop_event.set()
 
-    with patch("azure_ad.connector_entraid_graph_api.asyncio.sleep", new=fake_sleep):
+    with patch("microsoft_entra_id_modules.azure_ad.connector_entraid_graph_api.asyncio.sleep", new=fake_sleep):
         await entraid_connector.async_run()
 
     entraid_connector.log_exception.assert_not_called()

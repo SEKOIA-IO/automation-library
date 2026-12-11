@@ -14,6 +14,8 @@ from msgraph.generated.audit_logs.sign_ins.sign_ins_request_builder import SignI
 from msgraph.generated.models.directory_audit import DirectoryAudit
 from msgraph.generated.models.sign_in import SignIn
 
+from microsoft_entra_id_modules.graph_client import create_graph_client
+
 _factory = JsonSerializationWriterFactory()
 
 
@@ -27,20 +29,11 @@ class GraphApi:
 
     @property
     def client(self) -> GraphServiceClient:  # pragma: no cover
-        if self._credentials is None:
-            self._credentials = ClientSecretCredential(
+        if self._client is None or self._credentials is None:
+            self._credentials, self._client = create_graph_client(
                 tenant_id=self._tenant_id,
                 client_id=self._client_id,
                 client_secret=self._client_secret,
-            )
-
-            # Reset client to force re-creation with new credentials even if already set
-            self._client = None
-
-        if self._client is None:
-            self._client = GraphServiceClient(
-                credentials=self._credentials,
-                scopes=["https://graph.microsoft.com/.default"],
             )
 
         return self._client

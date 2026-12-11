@@ -2,7 +2,9 @@ from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_http.middleware.options import ResponseHandlerOption
 from msgraph.generated.users.item.messages.messages_request_builder import MessagesRequestBuilder
 
-from azure_ad.base import MicrosoftGraphAction
+from microsoft_entra_id_modules.azure_ad.actions.action_base import (
+    MicrosoftGraphAction,
+)
 
 
 class GetUserAuthenticationMethodsAction(MicrosoftGraphAction):

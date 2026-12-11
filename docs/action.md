@@ -77,7 +77,7 @@ class EnableUserAction(Action):
         )
 ```
 
-**Reference implementation**: See [Azure AD Enable User code](../AzureActiveDirectory/azure_ad/user.py)
+**Reference implementation**: See [Azure AD Enable User code](../MicrosoftEntraID/microsoft_entra_id_modules/azure_ad/actions/action_enable_user.py)
 
 ## Registration
 

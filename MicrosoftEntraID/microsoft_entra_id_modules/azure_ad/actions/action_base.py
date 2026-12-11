@@ -3,30 +3,12 @@ from functools import cached_property
 from traceback import format_exc
 
 import sentry_sdk
-from azure.identity.aio import ClientSecretCredential  # async credentials only
-from kiota_authentication_azure.azure_identity_authentication_provider import AzureIdentityAuthenticationProvider
-from msgraph import GraphRequestAdapter, GraphServiceClient
+from msgraph import GraphServiceClient
 from pydantic import BaseModel, Field, model_validator
 from sekoia_automation.action import Action
-from sekoia_automation.module import Module
 
-
-class AzureADConfiguration(BaseModel):
-    tenant_id: str = Field(..., description="ID of the Azure AD tenant")
-    username: str | None = Field(default=None, description="")
-    password: str | None = Field(default=None, description="", json_schema_extra={"secret": True})
-    client_id: str = Field(
-        ...,
-        description="Client ID. An application needs to be created in the Azure Portal and assigned relevent permissions. Its Client ID should then be used in this configuration.",  # noqa: E501
-    )
-    client_secret: str = Field(
-        description="Client Secret associated with the registered application. Admin Consent has to be granted to the application for it to work.",  # noqa: E501
-        json_schema_extra={"secret": True},
-    )
-
-
-class AzureADModule(Module):
-    configuration: AzureADConfiguration
+from microsoft_entra_id_modules.azure_ad.module import AzureADModule
+from microsoft_entra_id_modules.graph_client import create_graph_client
 
 
 class AsyncAction(Action):
@@ -50,14 +32,11 @@ class MicrosoftGraphAction(AsyncAction):
     @cached_property
     def client(self) -> GraphServiceClient:
         if self._client is None:
-            credentials = ClientSecretCredential(
+            _, self._client = create_graph_client(
                 tenant_id=self.module.configuration.tenant_id,
                 client_id=self.module.configuration.client_id,
                 client_secret=self.module.configuration.client_secret,
             )
-            auth_provider = AzureIdentityAuthenticationProvider(credentials)
-            adapter = GraphRequestAdapter(auth_provider)
-            self._client = GraphServiceClient(request_adapter=adapter)
 
         return self._client
 

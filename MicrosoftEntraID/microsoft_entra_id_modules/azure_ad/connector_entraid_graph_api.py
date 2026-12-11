@@ -12,10 +12,10 @@ from sekoia_automation.aio.connector import AsyncConnector
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 
-from graph_api.client import GraphApi
+from microsoft_entra_id_modules.graph_api.client import GraphApi
 
-from .base import AzureADModule
 from .metrics import EVENTS_LAG, FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
+from .module import AzureADModule
 
 # Catches TimeoutError, asyncio.TimeoutError and httpx timeout subclasses
 # (including PoolTimeout, ConnectTimeout, ReadTimeout, WriteTimeout).

@@ -16,7 +16,7 @@ from msgraph.generated.models.sign_in_status import SignInStatus
 from msgraph.generated.models.user_identity import UserIdentity
 from sekoia_automation import constants
 
-from graph_api.client import GraphApi
+from microsoft_entra_id_modules.graph_api.client import GraphApi
 
 
 @pytest.fixture

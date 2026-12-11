@@ -9,7 +9,6 @@ dependencies = [
     "sekoia-automation-models>=1.7.0,<2",
     "msgraph-sdk>=1.45.0,<2",
     "microsoft-kiota-abstractions>=1.9.10,<2",
-    "microsoft-kiota-authentication-azure>=1.9.10,<2",
     "microsoft-kiota-http>=1.9.10,<2",
     "microsoft-kiota-serialization-json>=1.9.10,<2",
     "azure-core>=1.38.3,<2",
@@ -51,9 +50,9 @@ select = ["A", "ARG", "E", "F", "I", "N", "RUF", "UP", "W"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ARG"]
 # Pydantic models whose fields mirror the Microsoft Graph API and the action arguments (camelCase)
-"azure_ad/base.py" = ["N815"]
-"azure_ad/get_sign_ins.py" = ["N815"]
-"azure_ad/user.py" = ["N815"]
+"microsoft_entra_id_modules/azure_ad/actions/action_base.py" = ["N815"]
+"microsoft_entra_id_modules/azure_ad/actions/action_get_signins.py" = ["N815"]
+"microsoft_entra_id_modules/azure_ad/actions/action_get_user.py" = ["N815"]
 
 [tool.mypy]
 python_version = "3.14"
@@ -68,7 +67,7 @@ allow_untyped_calls = true
 allow_untyped_decorators = true
 implicit_reexport = true
 warn_return_any = true
-exclude = ["tests/", ".tmp/"]
+exclude = ["tests/", "test_end_to_end/", ".tmp/"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
@@ -77,8 +76,7 @@ addopts = """
     --strict-markers
     --tb=short
     --cache-clear
-    --cov=graph_api
-    --cov=azure_ad
+    --cov=microsoft_entra_id_modules
     --cov-branch
     --cov-report=term-missing:skip-covered
     --asyncio-mode=auto

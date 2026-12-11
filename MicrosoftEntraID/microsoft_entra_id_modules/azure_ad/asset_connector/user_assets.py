@@ -6,8 +6,7 @@ from typing import ClassVar
 from azure.identity.aio import ClientSecretCredential  # async credentials only
 from kiota_abstractions.api_error import APIError
 from kiota_abstractions.base_request_configuration import RequestConfiguration
-from kiota_authentication_azure.azure_identity_authentication_provider import AzureIdentityAuthenticationProvider
-from msgraph import GraphRequestAdapter, GraphServiceClient
+from msgraph import GraphServiceClient
 from msgraph.generated.models.group import Group
 from msgraph.generated.models.microsoft_authenticator_authentication_method import (
     MicrosoftAuthenticatorAuthenticationMethod,
@@ -36,7 +35,8 @@ from sekoia_automation.asset_connector.models.ocsf.user import User as UserOCSF
 from sekoia_automation.storage import PersistentJSON
 from sekoia_automation_models.sid import normalize_sid
 
-from azure_ad.base import AzureADModule
+from microsoft_entra_id_modules.azure_ad.module import AzureADModule
+from microsoft_entra_id_modules.graph_client import create_graph_client
 
 
 class EntraIDAssetConnectorConfiguration(DefaultAssetConnectorConfiguration):
@@ -138,14 +138,11 @@ class EntraIDAssetConnector(AsyncAssetConnector):
     @property
     def client(self) -> GraphServiceClient:
         if self._client is None:
-            self._credentials = ClientSecretCredential(
+            self._credentials, self._client = create_graph_client(
                 tenant_id=self.module.configuration.tenant_id,
                 client_id=self.module.configuration.client_id,
                 client_secret=self.module.configuration.client_secret,
             )
-            auth_provider = AzureIdentityAuthenticationProvider(self._credentials)
-            adapter = GraphRequestAdapter(auth_provider)
-            self._client = GraphServiceClient(request_adapter=adapter)
 
         return self._client
 
