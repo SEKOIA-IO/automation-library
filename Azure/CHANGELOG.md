@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-04 - 2.9.7
+
+### Fixed
+
+- Azure Network Watcher: forward every flow tuple of a record, instead of only the last one
+
 ## 2026-11-20 - 2.9.6
 
 ### Fixed
