@@ -1,6 +1,7 @@
+from kiota_abstractions.base_request_configuration import RequestConfiguration
 from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_http.middleware.options import ResponseHandlerOption
-from msgraph.generated.users.item.messages.messages_request_builder import MessagesRequestBuilder
+from msgraph.generated.users.item.user_item_request_builder import UserItemRequestBuilder
 from pydantic.v1 import BaseModel
 
 from microsoft_entra_id_modules.azure_ad.actions.action_base import (
@@ -39,11 +40,11 @@ class GetUserAction(MicrosoftGraphAction):
         return await self.client.users.by_user_id(user_param).get(request_configuration=req_conf)
 
     async def run(self, arguments: RequiredSingleUserArguments):
-        query_params = MessagesRequestBuilder.MessagesRequestBuilderGetQueryParameters(
+        query_params = UserItemRequestBuilder.UserItemRequestBuilderGetQueryParameters(
             # select requires a list of strings, so we need to convert the keys of the schema to a list
             select=list(GetUserResults.schema()["properties"].keys()),
         )
-        request_configuration = MessagesRequestBuilder.MessagesRequestBuilderGetRequestConfiguration(
+        request_configuration = RequestConfiguration(
             options=[ResponseHandlerOption(NativeResponseHandler())], query_parameters=query_params
         )
         user_param = arguments.id or arguments.userPrincipalName

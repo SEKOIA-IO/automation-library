@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - organize the tests like the package: one test file per source file
   - add end-to-end tests of the actions and the connectors, run against a real tenant
   - cover the whole package with the unit tests (100% of lines and branches, now enforced)
+  - build the Microsoft Graph requests of the actions with the generic `RequestConfiguration` and the query parameters of their own endpoint, instead of the deprecated configuration classes of the messages endpoint
 
 ### Fixed
 

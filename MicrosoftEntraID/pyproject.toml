@@ -84,6 +84,11 @@ addopts = """
     -ra
 """
 asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    # Raised when msgraph and kiota are imported (warn() in the body of their generated classes), not by our code
+    "ignore:This class is deprecated. Please use the generic RequestConfiguration:DeprecationWarning:msgraph",
+    "ignore:GetQueryParameters is deprecated:DeprecationWarning:kiota_abstractions",
+]
 
 [tool.coverage.run]
 omit = ["tests/*", "main.py", ".tmp/*"]

@@ -1,7 +1,8 @@
+from kiota_abstractions.base_request_configuration import RequestConfiguration
+from kiota_abstractions.default_query_parameters import QueryParameters
 from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_http.middleware.options import ResponseHandlerOption
 from msgraph.generated.models.user import User
-from msgraph.generated.users.item.messages.messages_request_builder import MessagesRequestBuilder
 
 from microsoft_entra_id_modules.azure_ad.actions.action_base import (
     MicrosoftGraphAction,
@@ -18,7 +19,7 @@ class EnableUserAction(MicrosoftGraphAction):
 
     async def run(self, arguments: RequiredSingleUserArguments):
         request_body = User(account_enabled=True)
-        request_configuration = MessagesRequestBuilder.MessagesRequestBuilderGetRequestConfiguration(
+        request_configuration: RequestConfiguration[QueryParameters] = RequestConfiguration(
             options=[ResponseHandlerOption(NativeResponseHandler())],
         )
         user_param = arguments.id or arguments.userPrincipalName
