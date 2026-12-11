@@ -18,9 +18,14 @@ from microsoft_entra_id_modules.graph_api.client import GraphApi
 from .metrics import EVENTS_LAG, FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
 from .module import AzureADModule
 
-# Catches TimeoutError, asyncio.TimeoutError and httpx timeout subclasses
-# (including PoolTimeout, ConnectTimeout, ReadTimeout, WriteTimeout).
-GRAPH_TIMEOUT_EXCEPTIONS = (TimeoutError, asyncio.TimeoutError, httpx.TimeoutException)
+# Transient errors of the Graph HTTP client: TimeoutError, asyncio.TimeoutError and the httpx transport
+# errors, i.e. timeouts (PoolTimeout, ConnectTimeout, ReadTimeout, WriteTimeout), network errors
+# (ConnectError, ReadError, ...) and protocol errors such as an HTTP/2 GOAWAY sent by Graph
+# (RemoteProtocolError "<ConnectionTerminated error_code:0, ...>").
+GRAPH_TRANSIENT_EXCEPTIONS = (TimeoutError, asyncio.TimeoutError, httpx.TransportError)
+
+# Number of consecutive transient errors reported as warnings before they are reported as errors
+MAX_TRANSIENT_FAILURES_AS_WARNING = 3
 
 
 class MicrosoftEntraIdGraphApiConnectorConfig(DefaultConnectorConfiguration):
@@ -53,6 +58,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
         self.signin_cache = self.load_cache("signin", maxsize=500)
         self.directory_alerts_cache = self.load_cache("directory", maxsize=500)
         self._client: GraphApi | None = None
+        self._consecutive_transient_failures = 0
 
     def load_cache(self, key: str, maxsize: int) -> Cache[str | None, bool]:
         context = self.last_event_date_signin._context if key == "signin" else self.last_event_date_directory._context
@@ -100,6 +106,12 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
                 await self._client.close()
             finally:
                 self._client = None
+
+    async def _safe_reset_graph_client(self) -> None:
+        try:
+            await self._reset_graph_client()
+        except Exception as reset_error:
+            self.log(message=f"Failed to reset Graph client cleanly: {reset_error}", level="warning")
 
     async def run_directory(self) -> int:
         events: list[DirectoryAudit] = []
@@ -182,6 +194,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
             try:
                 processing_start = time.time()
                 result = await self.single_run()
+                self._consecutive_transient_failures = 0
                 last_event_date_signin = self.last_event_date_signin.offset
                 last_event_date_directory = self.last_event_date_directory.offset
                 last_event_date = max(last_event_date_signin, last_event_date_directory)
@@ -208,24 +221,29 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
                 if result == 0:
                     await asyncio.sleep(self.configuration.frequency)
 
-            except GRAPH_TIMEOUT_EXCEPTIONS as error:
-                self.log(
-                    message=f"A timeout was raised by the client ({type(error).__name__}), resetting Graph client",
-                    level="warning",
+            except GRAPH_TRANSIENT_EXCEPTIONS as error:
+                # The checkpoints only move forward once events are pushed: the next run resumes from them
+                self._consecutive_transient_failures += 1
+                level = (
+                    "warning" if self._consecutive_transient_failures < MAX_TRANSIENT_FAILURES_AS_WARNING else "error"
                 )
-                try:
-                    await self._reset_graph_client()
-                except Exception as reset_error:
-                    self.log(message=f"Failed to reset Graph client cleanly: {reset_error}", level="warning")
+                self.log(
+                    message=(
+                        f"A transient error was raised by the Graph client ({type(error).__name__}: {error}), "
+                        f"{self._consecutive_transient_failures} in a row, resetting Graph client"
+                    ),
+                    level=level,
+                )
+                await self._safe_reset_graph_client()
                 await asyncio.sleep(self.configuration.frequency)
 
             except Exception as error:
-                self.log_exception(error)
+                self.log_exception(error, message=f"An exception occurred ({type(error).__name__})")
 
                 # Reset client if HTTP transport is closed
                 if "HTTP transport has already been closed" in str(error) or "transport" in str(error).lower():
                     self.log(message="Looks like http transport closed, resetting client....", level="warning")
-                    await self._reset_graph_client()
+                    await self._safe_reset_graph_client()
 
                 await asyncio.sleep(self.configuration.frequency)
 
