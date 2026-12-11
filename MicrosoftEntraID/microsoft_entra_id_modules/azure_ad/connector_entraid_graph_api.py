@@ -9,6 +9,7 @@ from loguru import logger
 from msgraph.generated.models.directory_audit import DirectoryAudit
 from msgraph.generated.models.sign_in import SignIn
 from sekoia_automation.aio.connector import AsyncConnector
+from sekoia_automation.aio.helpers import get_or_create_event_loop
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 
@@ -75,7 +76,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
             ctx[key] = list(cache.keys())
 
     @property
-    def client(self) -> GraphApi:  # pragma: no cover
+    def client(self) -> GraphApi:
         if not self._client:
             self._client = GraphApi(
                 tenant_id=self.module.configuration.tenant_id,
@@ -85,7 +86,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
 
         return self._client
 
-    def stop(self, *args: Any, **kwargs: Any | None) -> None:  # pragma: no cover
+    def stop(self, *args: Any, **kwargs: Any | None) -> None:
         """
         Stop the connector.
 
@@ -105,7 +106,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
         total_events = 0
         new_offset = self.last_event_date_directory.offset
         async for event in self.client.get_directory_audit_logs(start_date=self.last_event_date_directory.offset):
-            if not self.running:  # pragma: no cover
+            if not self.running:
                 break
 
             if event.id in self.directory_alerts_cache:
@@ -140,7 +141,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
         total_events = 0
         new_offset = self.last_event_date_signin.offset
         async for event in self.client.get_signin_logs(start_date=self.last_event_date_signin.offset):
-            if not self.running:  # pragma: no cover
+            if not self.running:
                 break
 
             if event.id in self.signin_cache:
@@ -176,7 +177,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
 
         return directory_results + signin_results
 
-    async def async_run(self) -> None:  # pragma: no cover
+    async def async_run(self) -> None:
         while self.running:
             try:
                 processing_start = time.time()
@@ -234,6 +235,7 @@ class MicrosoftEntraIdGraphApiConnector(AsyncConnector):
         if self._session:
             await self._session.close()
 
-    def run(self) -> None:  # pragma: no cover
-        loop = asyncio.get_event_loop()
+    def run(self) -> None:
+        # Python 3.14 no longer creates a loop on asyncio.get_event_loop()
+        loop = get_or_create_event_loop()
         loop.run_until_complete(self.async_run())

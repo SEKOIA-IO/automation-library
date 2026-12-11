@@ -79,9 +79,11 @@ addopts = """
     --cov=microsoft_entra_id_modules
     --cov-branch
     --cov-report=term-missing:skip-covered
+    --cov-fail-under=100
     --asyncio-mode=auto
     -ra
 """
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.coverage.run]
 omit = ["tests/*", "main.py", ".tmp/*"]

@@ -28,7 +28,7 @@ class GraphApi:
         self._credentials: ClientSecretCredential | None = None
 
     @property
-    def client(self) -> GraphServiceClient:  # pragma: no cover
+    def client(self) -> GraphServiceClient:
         if self._client is None or self._credentials is None:
             self._credentials, self._client = create_graph_client(
                 tenant_id=self._tenant_id,

@@ -70,19 +70,26 @@ def session_faker(faker_locale: list[str], faker_seed: int) -> Faker:
     return instance
 
 
-@pytest.fixture(scope="session")
-def event_loop():
+@pytest.fixture
+def without_event_loop():
     """
-    Create event loop for pytest.mark.asyncio.
+    Run the test with no current event loop, as when the SDK calls a synchronous entrypoint.
 
-    Yields:
-        loop:
+    Python 3.14 no longer creates one implicitly on `asyncio.get_event_loop()`.
+    Closes the loop the code under test created.
     """
-    loop = asyncio.get_event_loop()
+    asyncio.set_event_loop(None)
 
-    yield loop
+    yield
 
-    loop.close()
+    loop = None
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        pass
+    if loop is not None:
+        loop.close()
+    asyncio.set_event_loop(None)
 
 
 @pytest.fixture

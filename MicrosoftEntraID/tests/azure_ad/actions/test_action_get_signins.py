@@ -5,7 +5,7 @@ import pytest
 import requests
 
 from microsoft_entra_id_modules.azure_ad.actions.action_get_signins import GetSignInsAction
-from tests.azure_ad.actions.helpers import configured_action
+from tests.azure_ad.actions.helpers import configured_action, graph_client_mock
 
 SIGN_INS: list[dict] = [
     {
@@ -246,3 +246,13 @@ async def test_get_signins(user_identifier, expected_filter):
         async_mock.assert_awaited_once()
         request_configuration = async_mock.await_args.args[0]
         assert request_configuration.query_parameters.filter == expected_filter
+
+
+@pytest.mark.asyncio
+async def test_query_get_user_signin_lists_the_sign_ins():
+    action = configured_action(GetSignInsAction)
+    client = graph_client_mock(action)
+    client.audit_logs.sign_ins.get = AsyncMock(return_value="response")
+
+    assert await action.query_get_user_signin("configuration") == "response"
+    client.audit_logs.sign_ins.get.assert_awaited_once_with(request_configuration="configuration")

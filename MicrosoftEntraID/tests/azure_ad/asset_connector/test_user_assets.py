@@ -2,22 +2,31 @@ import datetime
 import json
 import time
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 from kiota_abstractions.api_error import APIError
+from msgraph.generated.models.group import Group
+from msgraph.generated.models.microsoft_authenticator_authentication_method import (
+    MicrosoftAuthenticatorAuthenticationMethod,
+)
+from msgraph.generated.models.password_authentication_method import PasswordAuthenticationMethod
+from msgraph.generated.models.phone_authentication_method import PhoneAuthenticationMethod
+from msgraph.generated.models.software_oath_authentication_method import SoftwareOathAuthenticationMethod
 from msgraph.generated.models.user import User
-from sekoia_automation.module import Module
+from sekoia_automation.asset_connector.models.ocsf.user import UserTypeId, UserTypeStr
 
+from microsoft_entra_id_modules.azure_ad.asset_connector import user_assets
 from microsoft_entra_id_modules.azure_ad.asset_connector.user_assets import (
     EntraIDAssetConnector,
     EntraIDAssetConnectorConfiguration,
 )
+from microsoft_entra_id_modules.azure_ad.module import AzureADModule
 
 
 @pytest.fixture
 def test_entra_id_asset_connector(symphony_storage):
-    module = Module()
+    module = AzureADModule()
     module_configuration: dict = {
         "tenant_id": "fake_tenant_id",
         "client_id": "fake_client_id",
@@ -80,25 +89,10 @@ def mock_graph_service_client_by_user_id(mock_client, mock_user):
     return mock_client
 
 
-def mock_graph_service_client_for_groups(mock_client, mock_group_list):
-    """
-    Returns a mock GraphServiceClient with users.by_user_id().member_of.get() async method
-    returning a mock response with .value = mock_group_list and .odata_next_link = None.
-    """
-    mock_member_of = MagicMock()
-    mock_member_of.get = AsyncMock(return_value=MagicMock(value=mock_group_list, odata_next_link=None))
-    mock_by_user_id = MagicMock()
-    mock_by_user_id.member_of = mock_member_of
-    mock_users = MagicMock()
-    mock_users.by_user_id.return_value = mock_by_user_id
-    mock_client.users = mock_users
-    return mock_client
-
-
 def test_configuration(test_entra_id_asset_connector):
-    assert test_entra_id_asset_connector.module.configuration["tenant_id"] == "fake_tenant_id"
-    assert test_entra_id_asset_connector.module.configuration["client_id"] == "fake_client_id"
-    assert test_entra_id_asset_connector.module.configuration["client_secret"] == "fake_client_secret"
+    assert test_entra_id_asset_connector.module.configuration.tenant_id == "fake_tenant_id"
+    assert test_entra_id_asset_connector.module.configuration.client_id == "fake_client_id"
+    assert test_entra_id_asset_connector.module.configuration.client_secret == "fake_client_secret"
 
 
 def test_map_fields(test_entra_id_asset_connector):
@@ -190,78 +184,6 @@ def test_map_fields_with_admin_user_type(test_entra_id_asset_connector):
     assert result.user.uid == "admin_user_id"
     assert result.user.type_id == UserTypeId.ADMIN
     assert result.user.type == UserTypeStr.ADMIN
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_groups(test_entra_id_asset_connector):
-    # Arrange
-    user_id = "test-user-id"
-    mock_group = MagicMock()
-    mock_group.display_name = "Test Group"
-    mock_group.id = "group-id"
-    from msgraph.generated.models.group import Group
-
-    mock_group.__class__ = Group
-    mock_client = mock_graph_service_client()
-    # Patch the client to return the mock response
-    test_entra_id_asset_connector._client = mock_graph_service_client_for_groups(mock_client, [mock_group])
-
-    # Act
-    groups = await test_entra_id_asset_connector.fetch_user_groups(user_id)
-
-    # Assert
-    assert len(groups) == 1
-    assert groups[0].name == "Test Group"
-    assert groups[0].uid == "group-id"
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_mfa(test_entra_id_asset_connector):
-    user_id = "test-user-id"
-    test_entra_id_asset_connector.client = mock_graph_service_client()
-
-    # Mock authentication methods
-    from msgraph.generated.models.microsoft_authenticator_authentication_method import (
-        MicrosoftAuthenticatorAuthenticationMethod,
-    )
-    from msgraph.generated.models.phone_authentication_method import PhoneAuthenticationMethod
-    from msgraph.generated.models.software_oath_authentication_method import SoftwareOathAuthenticationMethod
-
-    # Case 1: User has Microsoft Authenticator (should return True)
-    mock_method = MicrosoftAuthenticatorAuthenticationMethod()
-    mock_response = MagicMock()
-    mock_response.value = [mock_method]
-    test_entra_id_asset_connector.client.users.by_user_id.return_value.authentication.methods.get = AsyncMock(
-        return_value=mock_response
-    )
-    has_mfa = await test_entra_id_asset_connector.fetch_user_mfa(user_id)
-    assert has_mfa is True
-
-    # Case 2: User has Software OATH (should return True)
-    mock_method = SoftwareOathAuthenticationMethod()
-    mock_response.value = [mock_method]
-    test_entra_id_asset_connector.client.users.by_user_id.return_value.authentication.methods.get = AsyncMock(
-        return_value=mock_response
-    )
-    has_mfa = await test_entra_id_asset_connector.fetch_user_mfa(user_id)
-    assert has_mfa is True
-
-    # Case 3: User has Phone Authentication (should return True)
-    mock_method = PhoneAuthenticationMethod()
-    mock_response.value = [mock_method]
-    test_entra_id_asset_connector.client.users.by_user_id.return_value.authentication.methods.get = AsyncMock(
-        return_value=mock_response
-    )
-    has_mfa = await test_entra_id_asset_connector.fetch_user_mfa(user_id)
-    assert has_mfa is True
-
-    # Case 4: User has no MFA methods (should return False)
-    mock_response.value = []
-    test_entra_id_asset_connector.client.users.by_user_id.return_value.authentication.methods.get = AsyncMock(
-        return_value=mock_response
-    )
-    has_mfa = await test_entra_id_asset_connector.fetch_user_mfa(user_id)
-    assert has_mfa is False
 
 
 @pytest.mark.asyncio
@@ -406,202 +328,6 @@ async def test_update_checkpoint_with_nothing_collected(test_entra_id_asset_conn
 
 
 @pytest.mark.asyncio
-async def test_close_client_with_credentials(test_entra_id_asset_connector):
-    """Test that close_client closes credentials and clears client when credentials exist."""
-    # Arrange
-    mock_credentials = AsyncMock()
-    test_entra_id_asset_connector._credentials = mock_credentials
-    test_entra_id_asset_connector._client = MagicMock()
-
-    # Act
-    await test_entra_id_asset_connector.close_client()
-
-    # Assert
-    mock_credentials.close.assert_awaited_once()
-    assert test_entra_id_asset_connector._credentials is None
-    assert test_entra_id_asset_connector._client is None
-
-
-@pytest.mark.asyncio
-async def test_close_client_without_credentials(test_entra_id_asset_connector):
-    """Test that close_client works correctly when credentials are not set."""
-    # Arrange
-    test_entra_id_asset_connector._credentials = None
-    test_entra_id_asset_connector._client = MagicMock()
-
-    # Act
-    await test_entra_id_asset_connector.close_client()
-
-    # Assert
-    assert test_entra_id_asset_connector._credentials is None
-    assert test_entra_id_asset_connector._client is None
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_admin_roles_returns_true(test_entra_id_asset_connector):
-    """Test that fetch_user_admin_roles returns True when user has admin roles."""
-    # Arrange
-    user_id = "test-user-id"
-    mock_role = MagicMock()
-    mock_roles_response = MagicMock()
-    mock_roles_response.value = [mock_role]
-    mock_client = mock_graph_service_client()
-    mock_client.users.by_user_id.return_value.transitive_member_of.graph_directory_role.get = AsyncMock(
-        return_value=mock_roles_response
-    )
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act
-    is_admin = await test_entra_id_asset_connector.fetch_user_admin_roles(user_id)
-
-    # Assert
-    assert is_admin is True
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_admin_roles_returns_false(test_entra_id_asset_connector):
-    """Test that fetch_user_admin_roles returns False when user has no admin roles."""
-    # Arrange
-    user_id = "test-user-id"
-    mock_roles_response = MagicMock()
-    mock_roles_response.value = []
-    mock_client = mock_graph_service_client()
-    mock_client.users.by_user_id.return_value.transitive_member_of.graph_directory_role.get = AsyncMock(
-        return_value=mock_roles_response
-    )
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act
-    is_admin = await test_entra_id_asset_connector.fetch_user_admin_roles(user_id)
-
-    # Assert
-    assert is_admin is False
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_admin_roles_error_handling(test_entra_id_asset_connector):
-    """Test that fetch_user_admin_roles raises ValueError when API call fails."""
-    # Arrange
-    user_id = "test-user-id"
-    mock_client = mock_graph_service_client()
-    mock_client.users.by_user_id.return_value.transitive_member_of.graph_directory_role.get = AsyncMock(
-        side_effect=Exception("API Error")
-    )
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act & Assert
-    with pytest.raises(ValueError, match="Error fetching user admin roles"):
-        await test_entra_id_asset_connector.fetch_user_admin_roles(user_id)
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_with_user_id(test_entra_id_asset_connector):
-    """Test that fetch_user calls all sub-methods when user.id is set."""
-    from msgraph.generated.models.user import User
-
-    # Arrange
-    mock_user = User(id="user-id", user_principal_name="user@example.com")
-    test_entra_id_asset_connector.fetch_user_mfa = AsyncMock(return_value=True)
-    test_entra_id_asset_connector.fetch_user_groups = AsyncMock(return_value=[])
-    test_entra_id_asset_connector.fetch_user_admin_roles = AsyncMock(return_value=False)
-    test_entra_id_asset_connector.map_fields = MagicMock(return_value=MagicMock())
-
-    # Act
-    await test_entra_id_asset_connector.fetch_user(mock_user)
-
-    # Assert
-    test_entra_id_asset_connector.fetch_user_mfa.assert_awaited_once_with("user-id")
-    test_entra_id_asset_connector.fetch_user_groups.assert_awaited_once_with("user-id")
-    test_entra_id_asset_connector.fetch_user_admin_roles.assert_awaited_once_with("user-id")
-    test_entra_id_asset_connector.map_fields.assert_called_once_with(mock_user, True, [], False)
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_without_user_id(test_entra_id_asset_connector):
-    """Test that fetch_user skips sub-methods when user.id is None."""
-    from msgraph.generated.models.user import User
-
-    # Arrange
-    mock_user = User(id=None, user_principal_name="user@example.com")
-    test_entra_id_asset_connector.fetch_user_mfa = AsyncMock(return_value=True)
-    test_entra_id_asset_connector.fetch_user_groups = AsyncMock(return_value=[])
-    test_entra_id_asset_connector.fetch_user_admin_roles = AsyncMock(return_value=False)
-    test_entra_id_asset_connector.map_fields = MagicMock(return_value=MagicMock())
-
-    # Act
-    await test_entra_id_asset_connector.fetch_user(mock_user)
-
-    # Assert: no sub-methods should be called when id is None
-    test_entra_id_asset_connector.fetch_user_mfa.assert_not_called()
-    test_entra_id_asset_connector.fetch_user_groups.assert_not_called()
-    test_entra_id_asset_connector.fetch_user_admin_roles.assert_not_called()
-    test_entra_id_asset_connector.map_fields.assert_called_once_with(mock_user, False, [], False)
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_groups_empty_response(test_entra_id_asset_connector):
-    """Test that fetch_user_groups returns empty list when API response has no groups."""
-    # Arrange
-    user_id = "test-user-id"
-    mock_response = MagicMock()
-    mock_response.value = []
-    mock_response.odata_next_link = None
-    mock_client = mock_graph_service_client()
-    mock_client.users.by_user_id.return_value.member_of.get = AsyncMock(return_value=mock_response)
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act
-    groups = await test_entra_id_asset_connector.fetch_user_groups(user_id)
-
-    # Assert
-    assert groups == []
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_groups_filters_non_group_items(test_entra_id_asset_connector):
-    """Test that fetch_user_groups filters out non-Group items from the response."""
-    from msgraph.generated.models.group import Group
-
-    user_id = "test-user-id"
-    mock_group = MagicMock()
-    mock_group.__class__ = Group
-    mock_group.display_name = "Real Group"
-    mock_group.id = "group-id"
-
-    non_group_item = MagicMock()  # Not a Group instance
-
-    mock_response = MagicMock()
-    mock_response.value = [mock_group, non_group_item]
-    mock_response.odata_next_link = None
-    mock_client = mock_graph_service_client()
-    mock_client.users.by_user_id.return_value.member_of.get = AsyncMock(return_value=mock_response)
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act
-    groups = await test_entra_id_asset_connector.fetch_user_groups(user_id)
-
-    # Assert: only the real Group should be returned
-    assert len(groups) == 1
-    assert groups[0].name == "Real Group"
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_mfa_none_response(test_entra_id_asset_connector):
-    """Test that fetch_user_mfa returns False when API returns None."""
-    # Arrange
-    user_id = "test-user-id"
-    mock_client = mock_graph_service_client()
-    mock_client.users.by_user_id.return_value.authentication.methods.get = AsyncMock(return_value=None)
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act
-    has_mfa = await test_entra_id_asset_connector.fetch_user_mfa(user_id)
-
-    # Assert
-    assert has_mfa is False
-
-
-@pytest.mark.asyncio
 async def test_fetch_new_users_empty_response(test_entra_id_asset_connector):
     """Test that fetch_new_users yields nothing when API returns empty users list."""
     # Arrange
@@ -672,36 +398,6 @@ async def test_get_assets_calls_close_client_on_error(test_entra_id_asset_connec
 
 
 @pytest.mark.asyncio
-async def test_fetch_user_groups_error_handling(test_entra_id_asset_connector):
-    """Test that fetch_user_groups raises ValueError when API call fails."""
-    # Arrange
-    user_id = "test-user-id"
-    mock_client = mock_graph_service_client()
-    mock_client.users.by_user_id.return_value.member_of.get = AsyncMock(side_effect=Exception("API Error"))
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act & Assert
-    with pytest.raises(ValueError, match="Error fetching user groups"):
-        await test_entra_id_asset_connector.fetch_user_groups(user_id)
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_mfa_error_handling(test_entra_id_asset_connector):
-    """Test that fetch_user_mfa raises ValueError when API call fails."""
-    # Arrange
-    user_id = "test-user-id"
-    mock_client = mock_graph_service_client()
-    mock_client.users.by_user_id.return_value.authentication.methods.get = AsyncMock(
-        side_effect=Exception("API Error")
-    )
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act & Assert
-    with pytest.raises(ValueError, match="Error fetching user MFA"):
-        await test_entra_id_asset_connector.fetch_user_mfa(user_id)
-
-
-@pytest.mark.asyncio
 async def test_fetch_new_users_error_handling(test_entra_id_asset_connector):
     """Test that fetch_new_users raises ValueError when API call fails."""
     # Arrange
@@ -713,55 +409,6 @@ async def test_fetch_new_users_error_handling(test_entra_id_asset_connector):
     with pytest.raises(ValueError, match="Error fetching users"):
         async for _ in test_entra_id_asset_connector.fetch_new_users():
             pass
-
-
-@pytest.mark.asyncio
-async def test_fetch_user_groups_with_pagination(test_entra_id_asset_connector):
-    """Test that fetch_user_groups handles pagination correctly."""
-    # Arrange
-    from msgraph.generated.models.group import Group
-
-    user_id = "test-user-id"
-    mock_group1 = MagicMock()
-    mock_group1.display_name = "Group 1"
-    mock_group1.id = "group-1"
-    mock_group1.__class__ = Group
-
-    mock_group2 = MagicMock()
-    mock_group2.display_name = "Group 2"
-    mock_group2.id = "group-2"
-    mock_group2.__class__ = Group
-
-    # First page response
-    mock_response1 = MagicMock()
-    mock_response1.value = [mock_group1]
-    mock_response1.odata_next_link = "next-page-link"
-
-    # Second page response
-    mock_response2 = MagicMock()
-    mock_response2.value = [mock_group2]
-    mock_response2.odata_next_link = None
-
-    mock_client = mock_graph_service_client()
-    mock_member_of = MagicMock()
-    mock_member_of.get = AsyncMock(side_effect=[mock_response1, mock_response2])
-    mock_by_user_id = MagicMock()
-    mock_by_user_id.member_of = mock_member_of
-    mock_by_user_id.member_of.with_url.return_value.get = AsyncMock(return_value=mock_response2)
-    mock_users = MagicMock()
-    mock_users.by_user_id.return_value = mock_by_user_id
-    mock_client.users = mock_users
-    test_entra_id_asset_connector._client = mock_client
-
-    # Act
-    groups = await test_entra_id_asset_connector.fetch_user_groups(user_id)
-
-    # Assert
-    assert len(groups) == 2
-    assert groups[0].name == "Group 1"
-    assert groups[0].uid == "group-1"
-    assert groups[1].name == "Group 2"
-    assert groups[1].uid == "group-2"
 
 
 @pytest.mark.asyncio
@@ -869,82 +516,6 @@ def test_map_fields_with_groups(test_entra_id_asset_connector):
     assert len(result.user.groups) == 2
     assert result.user.groups[0].name == "Group 1"
     assert result.user.groups[1].name == "Group 2"
-
-
-def test_map_fields_domain_extraction(test_entra_id_asset_connector):
-    """Test that domain is correctly extracted from userPrincipalName."""
-    from msgraph.generated.models.user import User
-
-    # Create user with domain
-    asset_user = User(
-        user_principal_name="testuser@example.com",
-        id="user_id",
-        display_name="Test User",
-        mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
-    )
-
-    result = test_entra_id_asset_connector.map_fields(asset_user, False, [], False)
-
-    assert result.user.domain == "example.com"
-
-
-def test_map_fields_domain_extraction_no_domain(test_entra_id_asset_connector):
-    """Test that domain is None when userPrincipalName has no @ sign."""
-    from msgraph.generated.models.user import User
-
-    # Create user without @ in userPrincipalName
-    asset_user = User(
-        user_principal_name="testuser",
-        id="user_id",
-        display_name="Test User",
-        mail="testuser@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
-    )
-
-    result = test_entra_id_asset_connector.map_fields(asset_user, False, [], False)
-
-    assert result.user.domain is None
-
-
-def test_map_fields_user_type_detection_admin(test_entra_id_asset_connector):
-    """Test that user type is correctly set to Admin based on employee_type."""
-    from msgraph.generated.models.user import User
-    from sekoia_automation.asset_connector.models.ocsf.user import UserTypeId, UserTypeStr
-
-    asset_user = User(
-        user_principal_name="admin@example.com",
-        id="user_id",
-        display_name="Admin User",
-        mail="admin@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
-        employee_type="Administrator",
-    )
-
-    result = test_entra_id_asset_connector.map_fields(asset_user, False, [], True)
-
-    assert result.user.type_id == UserTypeId.ADMIN
-    assert result.user.type == UserTypeStr.ADMIN
-
-
-def test_map_fields_user_type_detection_service(test_entra_id_asset_connector):
-    """Test that user type is correctly set to Service based on employee_type."""
-    from msgraph.generated.models.user import User
-    from sekoia_automation.asset_connector.models.ocsf.user import UserTypeId, UserTypeStr
-
-    asset_user = User(
-        user_principal_name="service@example.com",
-        id="user_id",
-        display_name="Service Account",
-        mail="service@example.com",
-        created_date_time=datetime.datetime(2025, 7, 18, 14, 26, 43, tzinfo=datetime.UTC),
-        employee_type="Service Account",
-    )
-
-    result = test_entra_id_asset_connector.map_fields(asset_user, False, [], False)
-
-    assert result.user.type_id == UserTypeId.USER
-    assert result.user.type == UserTypeStr.USER
 
 
 def test_map_fields_enrichment_with_sign_in_activity(test_entra_id_asset_connector):
@@ -1696,30 +1267,6 @@ async def test_fetch_user_or_skip_skips_users_graph_refuses(test_entra_id_asset_
 
 
 @pytest.mark.asyncio
-async def test_fetch_refreshed_users_stops_before_a_user_failing_on_an_outage(test_entra_id_asset_connector):
-    """An outage stops the walk at the failing user: the cursor does not move past it."""
-    # Arrange
-    configure_refresh(test_entra_id_asset_connector, 3)
-    test_entra_id_asset_connector.list_users = mock_list_users(
-        [
-            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
-            make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)),
-            make_graph_user("user3", datetime.datetime(2024, 4, 1, tzinfo=datetime.UTC)),
-        ]
-    )
-    test_entra_id_asset_connector.fetch_user = failing_fetch_user_for("user2", status=503)
-
-    # Act
-    assets = [asset async for asset in test_entra_id_asset_connector.fetch_refreshed_users(set())]
-    await test_entra_id_asset_connector.update_checkpoint()
-
-    # Assert
-    assert uids(assets) == ["user1"]
-    assert test_entra_id_asset_connector.refresh_cursor_date == "2024-02-01T00:00:00+00:00"
-    assert test_entra_id_asset_connector.last_refresh_completed_at == 0.0
-
-
-@pytest.mark.asyncio
 async def test_fetch_refreshed_users_walks_on_when_users_without_creation_date_cannot_be_listed(
     test_entra_id_asset_connector,
 ):
@@ -1824,3 +1371,317 @@ def test_map_fields_sends_the_account_sid(test_entra_id_asset_connector, on_prem
 
     assert result.user.account.uid == expected
     assert result.user.uid == "user-id"
+
+
+# Per-user enrichment
+
+
+def graph_page(items, next_link=None):
+    return MagicMock(value=items, odata_next_link=next_link)
+
+
+def graph_group(group_id: str) -> Group:
+    return Group(id=group_id, display_name=f"Group {group_id}")
+
+
+def test_client_is_built_once_from_the_module_configuration(test_entra_id_asset_connector):
+    credentials, client = Mock(), Mock()
+
+    with patch.object(user_assets, "create_graph_client", return_value=(credentials, client)) as create:
+        assert test_entra_id_asset_connector.client is client
+        assert test_entra_id_asset_connector.client is client
+
+    create.assert_called_once_with(
+        tenant_id="fake_tenant_id", client_id="fake_client_id", client_secret="fake_client_secret"
+    )
+    assert test_entra_id_asset_connector._credentials is credentials
+
+
+@pytest.mark.parametrize(
+    "pages, expected_group_ids",
+    [
+        pytest.param([graph_page([graph_group("1")])], ["1"], id="one-page"),
+        pytest.param([graph_page([])], [], id="empty"),
+        pytest.param([None], [], id="no-response"),
+        pytest.param([graph_page([graph_group("1"), MagicMock()])], ["1"], id="non-group-members"),
+        pytest.param(
+            [graph_page([graph_group("1")], "page-2"), graph_page([graph_group("2"), MagicMock()])],
+            ["1", "2"],
+            id="pagination",
+        ),
+        pytest.param(
+            [graph_page([graph_group("1")], "page-2"), graph_page([], "page-3"), graph_page([graph_group("3")])],
+            ["1", "3"],
+            id="empty-page-in-the-middle",
+        ),
+        pytest.param([graph_page([graph_group("1")], "page-2"), None], ["1"], id="next-page-missing"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_fetch_user_groups(test_entra_id_asset_connector, pages, expected_group_ids):
+    member_of = MagicMock()
+    member_of.get = AsyncMock(return_value=pages[0])
+    member_of.with_url.return_value.get = AsyncMock(side_effect=pages[1:])
+    client = MagicMock()
+    client.users.by_user_id.return_value.member_of = member_of
+    test_entra_id_asset_connector.client = client
+
+    groups = await test_entra_id_asset_connector.fetch_user_groups("user-id")
+
+    assert [(group.uid, group.name) for group in groups] == [(gid, f"Group {gid}") for gid in expected_group_ids]
+    client.users.by_user_id.assert_called_with("user-id")
+
+
+@pytest.mark.parametrize(
+    "methods, expected",
+    [
+        pytest.param([MicrosoftAuthenticatorAuthenticationMethod()], True, id="authenticator"),
+        pytest.param([SoftwareOathAuthenticationMethod()], True, id="software-oath"),
+        pytest.param([PhoneAuthenticationMethod()], True, id="phone"),
+        pytest.param([PasswordAuthenticationMethod(), PhoneAuthenticationMethod()], True, id="password-then-phone"),
+        pytest.param([PasswordAuthenticationMethod()], False, id="password-only"),
+        pytest.param([], False, id="no-methods"),
+        pytest.param(None, False, id="no-response"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_fetch_user_mfa(test_entra_id_asset_connector, methods, expected):
+    client = MagicMock()
+    client.users.by_user_id.return_value.authentication.methods.get = AsyncMock(
+        return_value=None if methods is None else graph_page(methods)
+    )
+    test_entra_id_asset_connector.client = client
+
+    assert await test_entra_id_asset_connector.fetch_user_mfa("user-id") is expected
+
+
+@pytest.mark.parametrize(
+    "roles, expected",
+    [([MagicMock()], True), ([], False), (None, False)],
+)
+@pytest.mark.asyncio
+async def test_fetch_user_admin_roles(test_entra_id_asset_connector, roles, expected):
+    client = MagicMock()
+    client.users.by_user_id.return_value.transitive_member_of.graph_directory_role.get = AsyncMock(
+        return_value=None if roles is None else graph_page(roles)
+    )
+    test_entra_id_asset_connector.client = client
+
+    assert await test_entra_id_asset_connector.fetch_user_admin_roles("user-id") is expected
+
+
+@pytest.mark.parametrize(
+    "method, request_path, message",
+    [
+        ("fetch_user_groups", ["member_of"], "Error fetching user groups"),
+        ("fetch_user_mfa", ["authentication", "methods"], "Error fetching user MFA"),
+        (
+            "fetch_user_admin_roles",
+            ["transitive_member_of", "graph_directory_role"],
+            "Error fetching user admin roles",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_fetch_user_details_wrap_graph_errors(test_entra_id_asset_connector, method, request_path, message):
+    client = MagicMock()
+    request_builder = client.users.by_user_id.return_value
+    for attribute in request_path:
+        request_builder = getattr(request_builder, attribute)
+    request_builder.get = AsyncMock(side_effect=Exception("API Error"))
+    test_entra_id_asset_connector.client = client
+
+    with pytest.raises(ValueError, match=f"{message}: API Error"):
+        await getattr(test_entra_id_asset_connector, method)("user-id")
+
+
+@pytest.mark.parametrize(
+    "user_id, expected_details",
+    [("user-id", (True, ["group"], True)), (None, (False, [], False))],
+)
+@pytest.mark.asyncio
+async def test_fetch_user_enriches_users_with_an_id(test_entra_id_asset_connector, user_id, expected_details):
+    user = User(id=user_id, user_principal_name="user@example.com")
+    connector = test_entra_id_asset_connector
+    connector.fetch_user_mfa = AsyncMock(return_value=True)
+    connector.fetch_user_groups = AsyncMock(return_value=["group"])
+    connector.fetch_user_admin_roles = AsyncMock(return_value=True)
+    connector.map_fields = MagicMock()
+
+    assert await connector.fetch_user(user) is connector.map_fields.return_value
+
+    connector.map_fields.assert_called_once_with(user, *expected_details)
+    for fetch in (connector.fetch_user_mfa, connector.fetch_user_groups, connector.fetch_user_admin_roles):
+        assert fetch.await_args_list == ([((user_id,),)] if user_id else [])
+
+
+@pytest.mark.parametrize("has_credentials", [True, False])
+@pytest.mark.asyncio
+async def test_close_client(test_entra_id_asset_connector, has_credentials):
+    credentials = AsyncMock() if has_credentials else None
+    test_entra_id_asset_connector._credentials = credentials
+    test_entra_id_asset_connector._client = MagicMock()
+
+    await test_entra_id_asset_connector.close_client()
+
+    if credentials is not None:
+        credentials.close.assert_awaited_once_with()
+    assert test_entra_id_asset_connector._credentials is None
+    assert test_entra_id_asset_connector._client is None
+
+
+@pytest.mark.parametrize(
+    "user_principal_name, expected_domain",
+    [("testuser@example.com", "example.com"), ("testuser", None)],
+)
+def test_map_fields_extracts_the_domain(test_entra_id_asset_connector, user_principal_name, expected_domain):
+    user = User(id="user_id", user_principal_name=user_principal_name)
+
+    assert test_entra_id_asset_connector.map_fields(user, False, [], False).user.domain == expected_domain
+
+
+@pytest.mark.parametrize(
+    "employee_type, is_admin, expected_type_id, expected_type",
+    [
+        ("Administrator", True, UserTypeId.ADMIN, UserTypeStr.ADMIN),
+        ("Service Account", False, UserTypeId.USER, UserTypeStr.USER),
+    ],
+)
+def test_map_fields_detects_the_user_type(
+    test_entra_id_asset_connector, employee_type, is_admin, expected_type_id, expected_type
+):
+    user = User(id="user_id", user_principal_name="user@example.com", employee_type=employee_type)
+
+    result = test_entra_id_asset_connector.map_fields(user, False, [], is_admin)
+
+    assert result.user.type_id == expected_type_id
+    assert result.user.type == expected_type
+
+
+# Refresh walk
+
+
+def graph_api_error(status: int) -> APIError:
+    return APIError(message="Graph error", response_status_code=status)
+
+
+def wrapped(error: BaseException) -> ValueError:
+    try:
+        raise error
+    except BaseException as cause:
+        try:
+            raise ValueError("wrapped") from cause
+        except ValueError as wrapper:
+            return wrapper
+
+
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        pytest.param(graph_api_error(403), True, id="forbidden"),
+        pytest.param(graph_api_error(404), True, id="not-found"),
+        pytest.param(graph_api_error(503), False, id="outage"),
+        pytest.param(wrapped(graph_api_error(404)), True, id="wrapped-not-found"),
+        pytest.param(wrapped(graph_api_error(429)), False, id="wrapped-throttling"),
+        pytest.param(ValueError("no graph error"), False, id="not-a-graph-error"),
+        pytest.param(wrapped(ValueError("no graph error")), False, id="wrapped-not-a-graph-error"),
+    ],
+)
+def test_is_unreadable_user_error(error, expected):
+    assert EntraIDAssetConnector.is_unreadable_user_error(error) is expected
+
+
+@pytest.mark.parametrize(
+    "cursor, completed_at, expected_cursor, expected_completed_at",
+    [
+        (None, None, None, 0.0),
+        ("2024-02-01T00:00:00+00:00", None, "2024-02-01T00:00:00+00:00", 0.0),
+        (None, 1234.5, None, 1234.5),
+        ("", 1234.5, None, 1234.5),
+    ],
+)
+def test_save_refresh_progress(
+    test_entra_id_asset_connector, cursor, completed_at, expected_cursor, expected_completed_at
+):
+    test_entra_id_asset_connector.save_refresh_progress(cursor, completed_at)
+
+    assert test_entra_id_asset_connector.refresh_cursor_date == expected_cursor
+    assert test_entra_id_asset_connector.last_refresh_completed_at == expected_completed_at
+
+
+@pytest.mark.parametrize(
+    "users, cursor, expected",
+    [
+        pytest.param(
+            [make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC))], None, "", id="end"
+        ),
+        pytest.param(
+            [make_graph_user("user1", None), make_graph_user("user2", None)], None, "", id="undated-last-user"
+        ),
+        pytest.param(
+            [
+                make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
+                make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)),
+            ],
+            None,
+            "2024-03-01T00:00:00+00:00",
+            id="next-slice",
+        ),
+    ],
+)
+def test_next_refresh_cursor(test_entra_id_asset_connector, users, cursor, expected):
+    assert test_entra_id_asset_connector.next_refresh_cursor(users, cursor, slice_size=2) == expected
+
+
+@pytest.mark.asyncio
+async def test_list_users_handles_a_missing_response(test_entra_id_asset_connector):
+    client = MagicMock()
+    client.users.get = AsyncMock(return_value=None)
+    test_entra_id_asset_connector.client = client
+
+    assert [user async for user in test_entra_id_asset_connector.list_users("createdDateTime eq null")] == []
+
+
+@pytest.mark.parametrize(
+    "failing_user, expected_uids, expected_cursor",
+    [
+        ("user1", [], None),
+        ("user2", ["user1"], "2024-02-01T00:00:00+00:00"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_fetch_refreshed_users_stops_before_a_user_failing_on_an_outage(
+    test_entra_id_asset_connector, failing_user, expected_uids, expected_cursor
+):
+    """An outage stops the walk at the failing user: the cursor does not move past it."""
+    configure_refresh(test_entra_id_asset_connector, 3)
+    test_entra_id_asset_connector.list_users = mock_list_users(
+        [
+            make_graph_user("user1", datetime.datetime(2024, 2, 1, tzinfo=datetime.UTC)),
+            make_graph_user("user2", datetime.datetime(2024, 3, 1, tzinfo=datetime.UTC)),
+            make_graph_user("user3", datetime.datetime(2024, 4, 1, tzinfo=datetime.UTC)),
+        ]
+    )
+    test_entra_id_asset_connector.fetch_user = failing_fetch_user_for(failing_user, status=503)
+
+    assets = [asset async for asset in test_entra_id_asset_connector.fetch_refreshed_users(set())]
+    await test_entra_id_asset_connector.update_checkpoint()
+
+    assert uids(assets) == expected_uids
+    assert test_entra_id_asset_connector.refresh_cursor_date == expected_cursor
+    assert test_entra_id_asset_connector.last_refresh_completed_at == 0.0
+
+
+@pytest.mark.asyncio
+async def test_get_assets_pushes_assets_without_uid(test_entra_id_asset_connector):
+    asset_without_uid = MagicMock()
+    asset_without_uid.user.uid = None
+
+    async def fetch_new_users(last_run_date=None):
+        yield asset_without_uid
+
+    test_entra_id_asset_connector.fetch_new_users = fetch_new_users
+    test_entra_id_asset_connector.fetch_refreshed_users = Mock(return_value=empty_async_generator())
+
+    assert [asset async for asset in test_entra_id_asset_connector.get_assets()] == [asset_without_uid]
+    test_entra_id_asset_connector.fetch_refreshed_users.assert_called_once_with(set())
