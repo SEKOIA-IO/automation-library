@@ -2,13 +2,14 @@ from functools import cached_property
 
 from azure.core.exceptions import ClientAuthenticationError
 from azure.identity import UsernamePasswordCredential
+from kiota_abstractions.base_request_configuration import RequestConfiguration
+from kiota_abstractions.default_query_parameters import QueryParameters
 from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_http.middleware.options import ResponseHandlerOption
 from msgraph import GraphServiceClient
 from msgraph.generated.users.item.authentication.methods.item.reset_password.reset_password_post_request_body import (
     ResetPasswordPostRequestBody,
 )
-from msgraph.generated.users.item.messages.messages_request_builder import MessagesRequestBuilder
 
 from microsoft_entra_id_modules.azure_ad.actions.action_base import (
     MicrosoftGraphAction,
@@ -71,7 +72,7 @@ class ResetUserPasswordAction(MicrosoftGraphAction):
         )
 
     async def run(self, arguments: RequiredTwoUserArguments):
-        request_configuration = MessagesRequestBuilder.MessagesRequestBuilderGetRequestConfiguration(
+        request_configuration: RequestConfiguration[QueryParameters] = RequestConfiguration(
             options=[ResponseHandlerOption(NativeResponseHandler())],
         )
         user_param = arguments.id or arguments.userPrincipalName

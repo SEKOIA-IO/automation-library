@@ -1,6 +1,7 @@
+from kiota_abstractions.base_request_configuration import RequestConfiguration
 from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_http.middleware.options import ResponseHandlerOption
-from msgraph.generated.users.item.messages.messages_request_builder import MessagesRequestBuilder
+from msgraph.generated.audit_logs.sign_ins.sign_ins_request_builder import SignInsRequestBuilder
 from pydantic.v1 import BaseModel
 
 from microsoft_entra_id_modules.azure_ad.actions.action_base import (
@@ -115,10 +116,10 @@ class GetSignInsAction(MicrosoftGraphAction):
 
     async def run(self, arguments: IdArguments):
         user_identifier = (arguments.id or "").replace("'", "''")
-        query_params = MessagesRequestBuilder.MessagesRequestBuilderGetQueryParameters(
+        query_params = SignInsRequestBuilder.SignInsRequestBuilderGetQueryParameters(
             filter=f"userId eq '{user_identifier}' or userPrincipalName eq '{user_identifier}'"
         )
-        request_configuration = MessagesRequestBuilder.MessagesRequestBuilderGetRequestConfiguration(
+        request_configuration = RequestConfiguration(
             options=[ResponseHandlerOption(NativeResponseHandler())], query_parameters=query_params
         )
 
