@@ -3,6 +3,7 @@ import asyncio
 from kiota_abstractions.base_request_configuration import RequestConfiguration
 from msgraph.generated.users.users_request_builder import UsersRequestBuilder
 from sekoia_automation.account_validator import AccountValidator
+from sekoia_automation.aio.helpers import get_or_create_event_loop
 
 from microsoft_entra_id_modules.azure_ad.module import AzureADModule
 from microsoft_entra_id_modules.graph_api.client import GraphApi
@@ -13,7 +14,7 @@ class AzureADAccountValidator(AccountValidator):
     _client: GraphApi | None = None
 
     @property
-    def client(self) -> GraphApi:  # pragma: no cover
+    def client(self) -> GraphApi:
         if not self._client:
             self._client = GraphApi(
                 tenant_id=self.module.configuration.tenant_id,
@@ -79,8 +80,10 @@ class AzureADAccountValidator(AccountValidator):
 
     def validate(self) -> bool:
         try:
-            loop = asyncio.get_event_loop()
-            return loop.run_until_complete(self._run_all_checks())
+            # Python 3.14 no longer creates a loop on asyncio.get_event_loop()
+            loop = get_or_create_event_loop()
+            all_passed: bool = loop.run_until_complete(self._run_all_checks())
+            return all_passed
         except Exception as e:
             self.error(f"Impossible to connect to the Azure AD tenant: {e}")
             return False

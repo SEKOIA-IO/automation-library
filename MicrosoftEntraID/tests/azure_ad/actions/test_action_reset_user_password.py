@@ -7,7 +7,7 @@ from azure.core.exceptions import ClientAuthenticationError
 
 from microsoft_entra_id_modules.azure_ad.actions import action_reset_user_password
 from microsoft_entra_id_modules.azure_ad.actions.action_reset_user_password import ResetUserPasswordAction
-from tests.azure_ad.actions.helpers import configured_action
+from tests.azure_ad.actions.helpers import configured_action, graph_client_mock
 
 
 @pytest.mark.asyncio
@@ -102,3 +102,29 @@ async def test_reset_user_password_validation_message():
 
     with pytest.raises(ValueError, match="'userNewPassword' and either 'id' or 'userPrincipalName' must be specified"):
         await action.run({"userPrincipalName": "test@test.test"})
+
+
+@pytest.mark.asyncio
+async def test_query_list_user_methods_lists_the_password_methods():
+    action = configured_action(ResetUserPasswordAction)
+    client = graph_client_mock(action)
+    methods = client.users.by_user_id.return_value.authentication.password_methods
+    methods.get = AsyncMock(return_value="response")
+
+    assert await action.query_list_user_methods("user-id", "configuration") == "response"
+    client.users.by_user_id.assert_called_once_with("user-id")
+    methods.get.assert_awaited_once_with(request_configuration="configuration")
+
+
+@pytest.mark.asyncio
+async def test_query_reset_user_password_resets_the_password_method():
+    action = configured_action(ResetUserPasswordAction)
+    client = graph_client_mock(action)
+    method = client.users.by_user_id.return_value.authentication.methods.by_authentication_method_id.return_value
+    method.reset_password.post = AsyncMock(return_value="response")
+
+    assert await action.query_reset_user_password("user-id", "method-id", "body", "configuration") == "response"
+    client.users.by_user_id.return_value.authentication.methods.by_authentication_method_id.assert_called_once_with(
+        "method-id"
+    )
+    method.reset_password.post.assert_awaited_once_with(body="body", request_configuration="configuration")

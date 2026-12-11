@@ -6,6 +6,7 @@ from azure.core.exceptions import ClientAuthenticationError
 from microsoft_entra_id_modules.azure_ad.delegated_credential import (
     DEFAULT_EXPIRES_IN_SECONDS,
     ConfidentialUsernamePasswordCredential,
+    format_authentication_error,
 )
 
 SCOPE = "UserAuthenticationMethod.ReadWrite.All"
@@ -93,3 +94,29 @@ def test_credential_raises_error_with_aadsts_code():
             build_credential().get_token(SCOPE)
 
     assert "Hint: The application requires a client secret" in error.value.message
+
+
+@pytest.mark.parametrize(
+    "result, expected",
+    [
+        pytest.param(
+            {"error": "invalid_grant", "error_description": "AADSTS50126: bad password", "error_codes": [50126]},
+            "invalid_grant: AADSTS50126: bad password Hint: Invalid username or password for the delegated account.",
+            id="known-code",
+        ),
+        pytest.param(
+            {"error": "invalid_grant", "error_description": "AADSTS50126: x", "error_codes": [50126, 50076]},
+            "invalid_grant: AADSTS50126: x Hint: Invalid username or password for the delegated account. "
+            "MFA is required for the delegated account: ROPC does not support MFA.",
+            id="several-known-codes",
+        ),
+        pytest.param(
+            {"error": "invalid_request", "error_description": "AADSTS90002: unknown tenant", "error_codes": [90002]},
+            "invalid_request: AADSTS90002: unknown tenant",
+            id="unknown-code",
+        ),
+        pytest.param({"error": "server_error", "error_description": "boom"}, "server_error: boom", id="no-codes"),
+    ],
+)
+def test_format_authentication_error(result, expected):
+    assert format_authentication_error(result) == expected

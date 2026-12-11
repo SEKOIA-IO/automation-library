@@ -22,10 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - one Python file per action, named after its JSON descriptor (`actions/action_<name>.py` for `action_<name>.json`); the module configuration moves to `module.py`
   - organize the tests like the package: one test file per source file
   - add end-to-end tests of the actions and the connectors, run against a real tenant
+  - cover the whole package with the unit tests (100% of lines and branches, now enforced)
 
 ### Fixed
 
 - Upgrade `sekoia-automation-sdk` to `1.29.1` so that the checkpoints and caches stored in the same file no longer overwrite each other, which could make the connector collect already forwarded events again after a restart
+- Create the event loop when none exists, in the account validator and at the start of the Graph API connector: Python 3.14 no longer creates one implicitly, which made the account validation always fail and the connector crash at start
 
 ## 2026-11-30 - 2.11.1
 

@@ -1,4 +1,5 @@
 from typing import Any
+from unittest.mock import MagicMock
 
 import requests
 from kiota_abstractions.request_adapter import RequestAdapter
@@ -20,6 +21,13 @@ def configured_action(action: type[MicrosoftGraphAction]):
     )
 
     return a
+
+
+def graph_client_mock(action: MicrosoftGraphAction) -> MagicMock:
+    """Replace the Microsoft Graph client of an action (a cached property) with a mock."""
+    client = MagicMock(name="GraphServiceClient")
+    action.__dict__["client"] = client
+    return client
 
 
 class CustomRequestAdapter(RequestAdapter):
