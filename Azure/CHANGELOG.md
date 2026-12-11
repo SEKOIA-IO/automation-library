@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-04 - 2.9.10
+
+### Fixed
+
+- Azure Blob connectors: the events lag is measured from the last blob that produced events and is 0 when there is nothing to collect (it was capped at one hour)
+- Azure Blob connectors: a blob that can't be read no longer blocks the collection, and errors are retried after a pause
+
 ## 2026-11-20 - 2.9.6
 
 ### Fixed
