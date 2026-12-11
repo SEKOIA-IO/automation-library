@@ -24,8 +24,10 @@ env:
   REGISTRY: ghcr.io
   SECONDARY_REGISTRY: registry.sekoia.io
   IMAGE_PREFIX_NAME: sekoia-io
-  # Runner image of the HWL actions (action_*.yml) of a module
+  # Runner image of the HWL actions (hwl/actions) of a module
   HWL_BASE_IMAGE: ghcr.io/sekoialab/symphony-hwl-automation:0.1.0
+  # Validator of the HWL files (hwl/) of a module
+  SEKOIA_HWL_VERSION: "0.13.0"
 
 permissions: {}
 
@@ -40,6 +42,7 @@ jobs:
       modules: ${{ steps.detect.outputs.modules }}
       python_modules: ${{ steps.detect.outputs.python_modules }}
       hwl_modules: ${{ steps.detect.outputs.hwl_modules }}
+      hwl_files_modules: ${{ steps.detect.outputs.hwl_files_modules }}
       releases: ${{ steps.detect.outputs.releases }}
     steps:
       - name: Check-out the repo under $GITHUB_WORKSPACE
@@ -58,6 +61,10 @@ jobs:
 
           list_modules() {
             git ls-files -z -- ':(glob)*/manifest.json' | tr '\0' '\n' | cut -d/ -f1 | LC_ALL=C sort -u
+          }
+
+          has_hwl_actions() {
+            compgen -G "$1/hwl/actions/*.yml" >/dev/null || compgen -G "$1/hwl/actions/*.yaml" >/dev/null
           }
 
           # Modules having changed files
@@ -89,17 +96,20 @@ jobs:
           to_json() { printf '%s\n' "$@" | jq -R -s -c 'split("\n") | map(select(length > 0))'; }
           echo "modules=$(to_json "${modules[@]}")" >> "$GITHUB_OUTPUT"
 
-          # A module has a Python image (and tests) if it has a pyproject.toml, and an HWL
-          # image if it has HWL actions
+          # A module has a Python image (and tests) if it has a pyproject.toml, an HWL
+          # image if it has HWL actions, and HWL files to validate if it has an hwl directory
           python_modules=()
           hwl_modules=()
+          hwl_files_modules=()
           for dir in "${modules[@]}"; do
             [ -n "$dir" ] || continue
             [ -f "$dir/pyproject.toml" ] && python_modules+=("$dir")
-            compgen -G "$dir/action_*.yml" >/dev/null && hwl_modules+=("$dir")
+            has_hwl_actions "$dir" && hwl_modules+=("$dir")
+            [ -d "$dir/hwl" ] && hwl_files_modules+=("$dir")
           done
           echo "python_modules=$(to_json "${python_modules[@]}")" >> "$GITHUB_OUTPUT"
           echo "hwl_modules=$(to_json "${hwl_modules[@]}")" >> "$GITHUB_OUTPUT"
+          echo "hwl_files_modules=$(to_json "${hwl_files_modules[@]}")" >> "$GITHUB_OUTPUT"
 
           # Modules to release: those with an increased version on develop, or
           # the module given to a manual run
@@ -145,7 +155,7 @@ jobs:
               python=false
               [ -f "$dir/pyproject.toml" ] && python=true
               hwl=false
-              compgen -G "$dir/action_*.yml" >/dev/null && hwl=true
+              has_hwl_actions "$dir" && hwl=true
 
               echo "$dir: releasing $tag (fission packages: $fission, python image: $python, hwl image: $hwl)"
               releases=$(jq -c \
@@ -305,10 +315,42 @@ jobs:
           file: .github/docker/hwl.Dockerfile
           build-args: HWL_BASE_IMAGE=${{ env.HWL_BASE_IMAGE }}
 
+  # Validate the HWL files of a module as one set: its actions, connection, tables
+  # and dialects. Symphony validates them again when they are synchronized.
+  validate-hwl:
+    permissions:
+      contents: read  # for actions/checkout to fetch code
+    name: Validate ${{ matrix.module }} HWL files
+    runs-on: ubuntu-latest
+    needs: detect
+    if: needs.detect.outputs.hwl_files_modules != '[]' && needs.detect.outputs.hwl_files_modules != ''
+    strategy:
+      matrix:
+        module: ${{fromJSON(needs.detect.outputs.hwl_files_modules)}}
+      fail-fast: false
+    steps:
+      - name: Check-out the repo under $GITHUB_WORKSPACE
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.13"
+
+      - name: Install sekoia-hwl
+        run: pip install "sekoia-hwl==${SEKOIA_HWL_VERSION}"
+
+      - name: Validate HWL files
+        run: hwl validate "${MODULE_PATH}/hwl"
+        env:
+          MODULE_PATH: ${{ matrix.module }}
+
   test-gate:
     name: Build & Test Gate
     runs-on: ubuntu-latest
-    needs: [detect, test, build-docker, build-hwl-docker]
+    needs: [detect, test, build-docker, validate-hwl, build-hwl-docker]
     if: always()
 
     steps:
@@ -329,8 +371,12 @@ jobs:
       pull-requests: read  # to find the pull request of the released commit
     name: Release ${{ matrix.module.tag }}
     runs-on: ubuntu-latest
-    needs: detect
-    if: needs.detect.outputs.releases != '[]' && needs.detect.outputs.releases != ''
+    # Nothing is released while HWL files of the run are invalid. validate-hwl is
+    # skipped when no module of the run has an hwl directory.
+    needs: [detect, validate-hwl]
+    if: >-
+      !cancelled() && needs.validate-hwl.result != 'failure'
+      && needs.detect.outputs.releases != '[]' && needs.detect.outputs.releases != ''
     strategy:
       matrix:
         module: ${{ fromJSON(needs.detect.outputs.releases) }}
