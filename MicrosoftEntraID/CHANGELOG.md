@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.12.1] - 2026-12-11
+
+### Fixed
+
+- Microsoft Entra ID GraphAPI connector:
+  - stop failing with "HTTP transport has already been closed" each time the access token expires, by closing the credential only with the Graph client instead of after every token request (kiota closed it, which closed its HTTP transport for good)
+  - report transient Graph network errors (timeouts, connection errors, HTTP/2 connection terminated by Graph) as warnings and reset the Graph client, then as errors from the third consecutive failure unless another error or a successful poll happened in between
+  - add the exception type to the logged errors, and keep polling when the reset of the Graph client fails
+- Account validator: close the Graph client once the permission checks are done
+
 ## [2.12.0] - 2026-12-11
 
 ### Changed

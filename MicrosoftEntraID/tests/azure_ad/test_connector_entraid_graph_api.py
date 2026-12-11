@@ -153,18 +153,23 @@ async def test_async_run_forwards_events(entraid_connector, fake_sleep, pushed_e
     entraid_connector._session.close.assert_awaited_once()
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        httpx.PoolTimeout("pool timeout"),
-        httpx.TimeoutException("timeout"),
-        TimeoutError("timeout"),
-        TimeoutError("asyncio timeout"),
-    ],
-)
+TRANSIENT_ERRORS = [
+    pytest.param(httpx.PoolTimeout("pool timeout"), id="pool-timeout"),
+    pytest.param(httpx.ReadTimeout("read timeout"), id="read-timeout"),
+    pytest.param(TimeoutError("timeout"), id="timeout"),
+    pytest.param(httpx.ConnectError("connection refused"), id="connect-error"),
+    pytest.param(httpx.ReadError("connection reset"), id="read-error"),
+    pytest.param(
+        httpx.RemoteProtocolError("<ConnectionTerminated error_code:0, last_stream_id:2147483647>"),
+        id="http2-connection-terminated",
+    ),
+]
+
+
+@pytest.mark.parametrize("error", TRANSIENT_ERRORS)
 @pytest.mark.parametrize("reset_error", [None, RuntimeError("close failed")])
 @pytest.mark.asyncio
-async def test_async_run_resets_the_client_on_timeout(entraid_connector, fake_sleep, error, reset_error):
+async def test_async_run_resets_the_client_on_transient_errors(entraid_connector, fake_sleep, error, reset_error):
     entraid_connector._stop_event.clear()
     entraid_connector.single_run = AsyncMock(side_effect=error)
     client = entraid_connector._client
@@ -174,34 +179,96 @@ async def test_async_run_resets_the_client_on_timeout(entraid_connector, fake_sl
 
     entraid_connector.log_exception.assert_not_called()
     messages = [call.kwargs["message"] for call in entraid_connector.log.call_args_list]
-    assert type(error).__name__ in messages[0]
-    assert len(messages) == (2 if reset_error else 1)
-    if reset_error:
-        assert "close failed" in messages[1]
+    assert f"({type(error).__name__}: {error}), 1 in a row" in messages[0]
+    assert entraid_connector.log.call_args_list[0].kwargs["level"] == "warning"
+    assert messages[1:] == (["Failed to reset Graph client cleanly: close failed"] if reset_error else [])
     client.close.assert_awaited_once()
     assert entraid_connector._client is None
     fake_sleep.assert_awaited_once_with(60)
 
 
+@pytest.fixture
+def no_sleep():
+    with patch.object(connector_entraid_graph_api.asyncio, "sleep", AsyncMock()) as mocked_sleep:
+        yield mocked_sleep
+
+
+def run_outcomes(connector: MicrosoftEntraIdGraphApiConnector, outcomes: list[int | Exception]) -> None:
+    """single_run returns (or raises) the outcomes in turn, and stops the connector after the last one."""
+    outcomes = list(outcomes)
+
+    async def single_run() -> int:
+        outcome = outcomes.pop(0)
+        if not outcomes:
+            connector._stop_event.set()
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    connector.single_run = single_run
+
+
 @pytest.mark.parametrize(
-    "error, resets_client",
+    "outcomes, expected_levels",
     [
-        (RuntimeError("HTTP transport has already been closed"), True),
-        (RuntimeError("Broken Transport"), True),
-        (ValueError("unexpected payload"), False),
+        pytest.param([httpx.ConnectError("")] * 3, ["warning", "warning", "error"], id="third-in-a-row"),
+        pytest.param([httpx.ConnectError("")] * 4, ["warning", "warning", "error", "error"], id="fourth-in-a-row"),
+        pytest.param(
+            [httpx.ReadError(""), httpx.ReadError(""), 1, httpx.ReadError(""), httpx.ReadError("")],
+            ["warning", "warning", "info", "warning", "warning"],
+            id="reset-by-a-successful-poll",
+        ),
+        pytest.param(
+            [httpx.ReadError(""), httpx.ReadError(""), RuntimeError("other"), httpx.ReadError("")],
+            ["warning", "warning", "warning"],
+            id="reset-by-another-error",
+        ),
     ],
 )
 @pytest.mark.asyncio
-async def test_async_run_logs_unexpected_errors(entraid_connector, fake_sleep, error, resets_client):
+async def test_async_run_escalates_consecutive_transient_errors(
+    entraid_connector, no_sleep, outcomes, expected_levels
+):
     entraid_connector._stop_event.clear()
-    entraid_connector.single_run = AsyncMock(side_effect=error)
-    client = entraid_connector._client
+    entraid_connector._reset_graph_client = AsyncMock()
+    run_outcomes(entraid_connector, outcomes)
 
     await entraid_connector.async_run()
 
-    entraid_connector.log_exception.assert_called_once_with(error)
-    assert entraid_connector.log.called is resets_client
+    assert [call.kwargs["level"] for call in entraid_connector.log.call_args_list] == expected_levels
+    assert entraid_connector._reset_graph_client.await_count == expected_levels.count(
+        "warning"
+    ) + expected_levels.count("error")
+
+
+@pytest.mark.parametrize(
+    "error, resets_client, reset_error",
+    [
+        (RuntimeError("HTTP transport has already been closed"), True, None),
+        (RuntimeError("HTTP transport has already been closed"), True, RuntimeError("cleanup failed")),
+        (RuntimeError("Broken Transport"), True, None),
+        (ValueError("unexpected payload"), False, None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_async_run_logs_unexpected_errors(entraid_connector, fake_sleep, error, resets_client, reset_error):
+    entraid_connector._stop_event.clear()
+    entraid_connector.single_run = AsyncMock(side_effect=error)
+    client = entraid_connector._client
+    client.close.side_effect = reset_error
+
+    await entraid_connector.async_run()
+
+    entraid_connector.log_exception.assert_called_once_with(
+        error, message=f"An exception occurred ({type(error).__name__})"
+    )
+    messages = [call.kwargs["message"] for call in entraid_connector.log.call_args_list]
+    expected_messages = ["Looks like http transport closed, resetting client...."] if resets_client else []
+    if resets_client and reset_error:
+        expected_messages.append("Failed to reset Graph client cleanly: cleanup failed")
+    assert messages == expected_messages
     assert (entraid_connector._client is None) is resets_client
+    # Closed once by the reset, or once at the end of async_run
     client.close.assert_awaited_once()
     fake_sleep.assert_awaited_once_with(60)
 

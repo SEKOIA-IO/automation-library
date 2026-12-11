@@ -155,3 +155,29 @@ async def test_run_all_checks_reports_each_failing_check(validator, failures, ex
     error_messages = " ".join(call.args[0] for call in validator.error.call_args_list)
     for expected in expected_messages:
         assert expected in error_messages
+
+
+@pytest.mark.parametrize(
+    "checks_error, close_error",
+    [
+        (None, None),
+        (None, RuntimeError("cleanup failed")),
+        (RuntimeError("boom"), None),
+        (RuntimeError("boom"), RuntimeError("cleanup failed")),
+    ],
+)
+@pytest.mark.asyncio
+async def test_run_all_checks_closes_the_graph_client(validator, checks_error, close_error):
+    """The Graph client is closed and forgotten once the checks are done, and a failed close hides nothing."""
+    graph_api = Mock(close=AsyncMock(side_effect=close_error))
+    validator._client = graph_api
+    validator._run_checks = AsyncMock(return_value=True, side_effect=checks_error)
+
+    if checks_error:
+        with pytest.raises(RuntimeError, match="boom"):
+            await validator._run_all_checks()
+    else:
+        assert await validator._run_all_checks() is True
+
+    graph_api.close.assert_awaited_once_with()
+    assert validator._client is None

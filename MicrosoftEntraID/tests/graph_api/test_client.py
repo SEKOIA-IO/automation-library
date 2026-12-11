@@ -187,3 +187,17 @@ def test_encode_log_serializes_graph_models(signins_page_1) -> None:
 
     assert '"id": "0"' in encoded
     assert '"userPrincipalName": "u1@example.com"' in encoded
+
+
+@pytest.mark.asyncio
+async def test_close_closes_the_real_credential_of_the_graph_client() -> None:
+    graph_api = GraphApi(
+        client_id="client_id", client_secret="client_secret", tenant_id="00000000-0000-0000-0000-000000000000"
+    )
+    _ = graph_api.client
+    credential = graph_api._credentials
+    credential.close = AsyncMock()
+
+    await graph_api.close()
+
+    credential.close.assert_awaited_once_with()
