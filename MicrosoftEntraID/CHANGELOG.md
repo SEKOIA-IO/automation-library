@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - migrate the module from Poetry to uv, with mise tasks, and run it on Python 3.14
   - refresh the dependencies (`pydantic` is no longer pinned to 2.10, which does not support Python 3.14) and declare the ones imported directly by the module
   - lint and format the code with ruff instead of black, isort and flake8
+- Code organization:
+  - move the `azure_ad` and `graph_api` packages into a `microsoft_entra_id_modules` package
+  - create the Microsoft Graph clients authenticated with the client secret in a single place (`graph_client.py`), shared by the actions, the connectors and the account validator
+  - one Python file per action, named after its JSON descriptor (`actions/action_<name>.py` for `action_<name>.json`); the module configuration moves to `module.py`
+  - organize the tests like the package: one test file per source file
+  - add end-to-end tests of the actions and the connectors, run against a real tenant
 
 ### Fixed
 

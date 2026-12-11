@@ -4,8 +4,8 @@ from kiota_abstractions.base_request_configuration import RequestConfiguration
 from msgraph.generated.users.users_request_builder import UsersRequestBuilder
 from sekoia_automation.account_validator import AccountValidator
 
-from azure_ad.base import AzureADModule
-from graph_api.client import GraphApi
+from microsoft_entra_id_modules.azure_ad.module import AzureADModule
+from microsoft_entra_id_modules.graph_api.client import GraphApi
 
 
 class AzureADAccountValidator(AccountValidator):

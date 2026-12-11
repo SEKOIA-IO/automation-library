@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from graph_api.client import GraphApi
+from microsoft_entra_id_modules.graph_api.client import GraphApi
 
 
 @pytest.mark.asyncio

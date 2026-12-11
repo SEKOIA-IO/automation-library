@@ -9,7 +9,10 @@ from kiota_abstractions.api_error import APIError
 from msgraph.generated.models.user import User
 from sekoia_automation.module import Module
 
-from azure_ad.asset_connector.user_assets import EntraIDAssetConnector, EntraIDAssetConnectorConfiguration
+from microsoft_entra_id_modules.azure_ad.asset_connector.user_assets import (
+    EntraIDAssetConnector,
+    EntraIDAssetConnectorConfiguration,
+)
 
 
 @pytest.fixture
@@ -1129,7 +1132,7 @@ def test_batch_push_interval_defaults_to_10_when_the_configuration_lacks_it(test
 
 
 def test_batch_push_interval_default_matches_the_descriptor():
-    descriptor = json.loads((Path(__file__).parents[2] / "connector_entra_id_user_assets.json").read_text())
+    descriptor = json.loads((Path(__file__).parents[3] / "connector_entra_id_user_assets.json").read_text())
 
     field = descriptor["arguments"]["properties"]["batch_push_interval"]
     assert field["default"] == EntraIDAssetConnectorConfiguration.model_fields["batch_push_interval"].default

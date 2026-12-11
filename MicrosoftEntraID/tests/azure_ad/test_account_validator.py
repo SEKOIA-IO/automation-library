@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from sekoia_automation.module import Module
 
-from azure_ad.account_validator import AzureADAccountValidator
+from microsoft_entra_id_modules.azure_ad.account_validator import AzureADAccountValidator
 
 
 @pytest.fixture
@@ -36,7 +36,7 @@ def test_configuration(test_azure_ad_account_validator):
     assert test_azure_ad_account_validator.module.configuration["client_secret"] == "fake_client_secret"
 
 
-@patch("azure_ad.account_validator.asyncio.get_event_loop")
+@patch("microsoft_entra_id_modules.azure_ad.account_validator.asyncio.get_event_loop")
 def test_validate_all_checks_pass(mock_get_event_loop, test_azure_ad_account_validator):
     """validate() returns True when _run_all_checks succeeds."""
     mock_loop = Mock()
@@ -50,7 +50,7 @@ def test_validate_all_checks_pass(mock_get_event_loop, test_azure_ad_account_val
     test_azure_ad_account_validator.error.assert_not_called()
 
 
-@patch("azure_ad.account_validator.asyncio.get_event_loop")
+@patch("microsoft_entra_id_modules.azure_ad.account_validator.asyncio.get_event_loop")
 def test_validate_fatal_connection_error(mock_get_event_loop, test_azure_ad_account_validator):
     """validate() returns False and logs an error when the event loop raises."""
     mock_loop = Mock()
