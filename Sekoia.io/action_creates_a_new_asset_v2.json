@@ -26,19 +26,6 @@
         "in": "body",
         "type": "string"
       },
-      "entity_uuid": {
-        "anyOf": [
-          {
-            "format": "uuid",
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "in": "body"
-      },
       "name": {
         "minLength": 2,
         "in": "body",
