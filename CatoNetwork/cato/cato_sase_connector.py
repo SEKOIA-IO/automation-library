@@ -86,7 +86,7 @@ class CatoModuleConfig(BaseModel):
 class CatoModule(Module):
     """CatoModule."""
 
-    configuration: CatoModuleConfig  # type: ignore[override]
+    configuration: CatoModuleConfig
 
 
 class CatoSaseConnectorConfig(DefaultConnectorConfiguration):
