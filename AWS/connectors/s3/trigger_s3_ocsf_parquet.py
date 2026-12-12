@@ -4,7 +4,7 @@ import io
 from collections.abc import AsyncGenerator
 from typing import Any
 
-import orjson
+import meteorjson
 
 from aws_helpers.parquet import iter_parquet_dataframes
 from aws_helpers.utils import AsyncReader, seekable_file
@@ -23,7 +23,7 @@ class BaseAwsS3OcsfTrigger:
         """
         Extract the records from the SQS message
         """
-        return [orjson.loads(sqs_message)]
+        return [meteorjson.loads(sqs_message)]
 
     def _get_object_from_notification(self, notification: dict[str, Any]) -> tuple[str | None, str | None]:
         """
@@ -50,9 +50,9 @@ class BaseAwsS3OcsfTrigger:
 
             # read by batches to bound memory
             for df in iter_parquet_dataframes(file, PARQUET_BATCH_SIZE):
-                for record in orjson.loads(df.to_json(orient="records")):
+                for record in meteorjson.loads(df.to_json(orient="records")):
                     if len(record) > 0:
-                        yield orjson.dumps(record).decode("utf-8")
+                        yield meteorjson.dumps(record).decode("utf-8")
 
 
 class AwsS3OcsfTrigger(BaseAwsS3OcsfTrigger, AbstractAwsS3QueuedConnector, AwsAccountProvider):

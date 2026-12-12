@@ -7,7 +7,7 @@ from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import orjson
+import meteorjson
 from aiolimiter import AsyncLimiter
 from dateutil.parser import isoparse
 from loguru import logger
@@ -198,7 +198,7 @@ class TrellixEpoConnector(AsyncConnector):
 
             if new_events:
                 pushed_ids = await self.push_data_to_intakes(
-                    [orjson.dumps(event.attributes.model_dump()).decode("utf-8") for event in new_events]
+                    [meteorjson.dumps(event.attributes.model_dump()).decode("utf-8") for event in new_events]
                 )
                 result.extend(pushed_ids)
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(pushed_ids))
@@ -295,7 +295,7 @@ class TrellixEpoConnector(AsyncConnector):
         attributes = event.attributes.model_dump(mode="json")
         timestamp = self._event_timestamp(event)
         attributes["timestamp"] = None if timestamp is None else timestamp.isoformat()
-        content = orjson.dumps({"type": event.type, "attributes": attributes}, option=orjson.OPT_SORT_KEYS)
+        content = meteorjson.dumps({"type": event.type, "attributes": attributes}, option=meteorjson.OPT_SORT_KEYS)
 
         return "sha256:" + hashlib.sha256(content).hexdigest()
 

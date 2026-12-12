@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-import orjson
+import meteorjson
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
 from loguru import logger
@@ -232,13 +232,13 @@ class SalesforceConnector(AsyncConnector):
 
             if records is not None:
                 log_file_results.extend(
-                    await self.push_data_to_intakes([orjson.dumps(event).decode("utf-8") for event in records])
+                    await self.push_data_to_intakes([meteorjson.dumps(event).decode("utf-8") for event in records])
                 )
 
             # Process csv file row by row to avoid memory issues
             if csv_path is not None:
                 async for row in csv_file_as_rows(csv_path):
-                    log_file_results.extend(await self.push_data_to_intakes([orjson.dumps(row).decode("utf-8")]))
+                    log_file_results.extend(await self.push_data_to_intakes([meteorjson.dumps(row).decode("utf-8")]))
 
                 await delete_file(csv_path)
 

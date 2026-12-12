@@ -9,10 +9,10 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "sekoia-automation-sdk>=1.26.0,<2",
+    "sekoia-automation-sdk>=1.30.0,<2",
     "gql[aiohttp]>=3.5.0,<3.6",
     "aiolimiter>=1.1.0,<2",
-    "orjson>=3.7.7,<4",
+    "meteorjson>=3.13,<4",
     "python-dateutil>=2.8.2,<3",
 ]
 
@@ -46,6 +46,7 @@ select = ["A", "ARG", "E", "F", "I", "N", "RUF", "UP", "W"]
 [tool.mypy]
 strict = true
 allow_untyped_calls = true  # gql and the SDK are partially untyped
+allow_subclassing_any = true  # the SDK does not ship a py.typed marker
 plugins = ["pydantic.mypy"]
 python_version = "3.14"
 install_types = true

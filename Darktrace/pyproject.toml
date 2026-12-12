@@ -16,7 +16,8 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "sekoia-automation-sdk>=1.24.0,<2",
+    "sekoia-automation-sdk>=1.30.0,<2",
+    "meteorjson>=3.13,<4",
     "structlog>=26.1.0,<27",
     "urllib3>=2.7.0,<3",
 ]

@@ -8,7 +8,7 @@ from tempfile import mkdtemp
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
-import orjson
+import meteorjson
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -145,8 +145,8 @@ async def test_next_batch_first_run_full_push_advances_marker(connector: CatoSas
 
     load.assert_awaited_once_with(None)
     pushed = connector.push_events_to_intakes.call_args.kwargs["events"]
-    assert [orjson.loads(event)["index"] for event in pushed] == [0, 1, 2]
-    assert "event_time" in orjson.loads(pushed[0])
+    assert [meteorjson.loads(event)["index"] for event in pushed] == [0, 1, 2]
+    assert "event_time" in meteorjson.loads(pushed[0])
     assert connector.latest_events_feed_id == "marker-1"
 
 

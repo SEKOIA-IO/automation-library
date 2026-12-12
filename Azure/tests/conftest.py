@@ -8,7 +8,7 @@ from shutil import rmtree
 from tempfile import mkdtemp
 from typing import List
 
-import orjson
+import meteorjson
 import pytest
 from faker import Faker
 from sekoia_automation import constants
@@ -170,7 +170,7 @@ def flow_logs_content(current_datetime) -> bytes:
         ]
     }
 
-    return orjson.dumps(result)
+    return meteorjson.dumps(result)
 
 
 @pytest.fixture
@@ -215,12 +215,12 @@ def blob_content(session_faker) -> bytes:
         ]
     }
 
-    return orjson.dumps(result)
+    return meteorjson.dumps(result)
 
 
 @pytest.fixture
 def blob_content_simple_format(session_faker) -> bytes:
-    result = orjson.dumps(
+    result = meteorjson.dumps(
         {
             "time": datetime.now().isoformat(),
             "systemId": "systemId",

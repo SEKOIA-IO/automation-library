@@ -5,8 +5,8 @@ description = "Sekoia.io Automation Module to work with Trellix EDR and ePO even
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-    "sekoia-automation-sdk>=1.27.0,<2",
-    "orjson>=3.7.7,<4",
+    "sekoia-automation-sdk>=1.30.0,<2",
+    "meteorjson>=3.13,<4",
     "python-dateutil>=2.8.2,<3",
     "async-lru>=2.0.2,<3",
     "aiohttp>=3.13.4,<3.14",  # aioresponses 0.7.9 (tests) is not compatible with aiohttp 3.14 (ClientResponse stream_writer)

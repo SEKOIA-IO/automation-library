@@ -14,11 +14,11 @@ classifiers = [
 ]
 dependencies = [
     "requests",
-    "sekoia-automation-sdk>=1.29.0,<2",
+    "sekoia-automation-sdk>=1.30.0,<2",
     "tenacity",
     "websocket-client",
     "gevent",
-    "orjson",
+    "meteorjson>=3.13,<4",
     "structlog>=25.5.0,<26",
 ]
 

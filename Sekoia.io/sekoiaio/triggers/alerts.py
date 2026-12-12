@@ -6,7 +6,7 @@ from posixpath import join as urljoin
 from threading import Event, Lock, Thread
 from typing import Any, ClassVar
 
-import orjson
+import meteorjson
 import requests
 import urllib3
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -76,7 +76,7 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
         work_dir.mkdir(parents=True, exist_ok=True)
 
         with alert_path.open("w") as fp:
-            fp.write(orjson.dumps(alert).decode("utf-8"))
+            fp.write(meteorjson.dumps(alert).decode("utf-8"))
 
         directory = str(work_dir.relative_to(self._data_path))
         file_path = str(alert_path.relative_to(work_dir))
@@ -243,7 +243,7 @@ class AlertCommentCreatedTrigger(SecurityAlertsTrigger):
         work_dir.mkdir(parents=True, exist_ok=True)
 
         with alert_path.open("w") as fp:
-            fp.write(orjson.dumps(alert).decode("utf-8"))
+            fp.write(meteorjson.dumps(alert).decode("utf-8"))
 
         directory = str(work_dir.relative_to(self._data_path))
         file_path = str(alert_path.relative_to(work_dir))
@@ -944,14 +944,14 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
         work_dir.mkdir(parents=True, exist_ok=True)
 
         with alert_path.open("w") as fp:
-            fp.write(orjson.dumps(alert).decode("utf-8"))
+            fp.write(meteorjson.dumps(alert).decode("utf-8"))
 
         # Write events if provided
         events_file_path: str | None = None
         if events is not None:
             events_path = work_dir.joinpath("events.json")
             with events_path.open("w") as fp:
-                fp.write(orjson.dumps(events).decode("utf-8"))
+                fp.write(meteorjson.dumps(events).decode("utf-8"))
             events_file_path = str(events_path.relative_to(work_dir))
 
         directory = str(work_dir.relative_to(self._data_path))

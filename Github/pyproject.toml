@@ -16,9 +16,9 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "sekoia-automation-sdk>=1.24.0,<2",
+    "sekoia-automation-sdk>=1.30.0,<2",
     "structlog>=25.5.0,<26",
-    "orjson>=3.11.8,<4",
+    "meteorjson>=3.13,<4",
     "aiohttp<3.14",  # new version doesn't play along with aioresponses
     "aiolimiter>=1.2.1,<2",
     "jwt>=1.4.0,<2",

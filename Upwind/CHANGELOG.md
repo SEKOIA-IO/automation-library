@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+## 2026-12-12 - 0.4.2
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
 ## [0.4.1] - 2026-08-18
 
 ### Changed

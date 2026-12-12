@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any, Generator
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
@@ -197,7 +197,7 @@ class BaseMicrosoftDefenderGraphAPIConnector(Connector):
                     if len(batch_of_events) > 0:
                         self.log(message=f"Forwarding {len(batch_of_events)} records", level="info")
 
-                        batch_of_events = [orjson.dumps(event).decode("utf-8") for event in batch_of_events]
+                        batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in batch_of_events]
                         self.push_events_to_intakes(events=batch_of_events)
                         OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(batch_of_events))
 

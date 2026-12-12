@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 import requests
 from pydantic import Field
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -138,7 +138,7 @@ class SecurityEventsConnector(Connector):
             # If messages aren't valid UTF-8 message, replace invalid characters.
             decoded_value = unnulled_value.decode("utf-8", "replace")
 
-            payload = orjson.loads(decoded_value)
+            payload = meteorjson.loads(decoded_value)
         except Exception as any_exception:
             raise FetchEventsException(human_readable_api_exception(any_exception))
 
@@ -208,7 +208,7 @@ class SecurityEventsConnector(Connector):
 
         # Fetch next batch
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             # push events
             if batch_of_events:

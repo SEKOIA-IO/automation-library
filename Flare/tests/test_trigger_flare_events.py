@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
-import orjson
+import meteorjson
 import pytest
 import requests
 from prometheus_client import REGISTRY
@@ -447,7 +447,7 @@ def test_next_batch_cuts_oversized_content(mock_sleep, data_storage, content):
     assert content.startswith(kept)
     # As much content as fits: one more character would not
     pushed["data"]["content"] = content[: len(kept) + 1]
-    assert len(orjson.dumps(pushed)) > EVENT_BYTES_MAX_SIZE
+    assert len(meteorjson.dumps(pushed)) > EVENT_BYTES_MAX_SIZE
 
 
 @patch("flareio_modules.trigger_flare_events.time.sleep")
@@ -494,7 +494,7 @@ def test_next_batch_cuts_oversized_file_list(mock_sleep, data_storage, count):
     kept = len(pushed_data["files"])
     assert files[:kept] == pushed_data["files"]
     # As close to the limit as whole items allow
-    assert len(serialized.encode("utf-8")) + len(orjson.dumps(files[kept])) + 1 > EVENT_BYTES_MAX_SIZE
+    assert len(serialized.encode("utf-8")) + len(meteorjson.dumps(files[kept])) + 1 > EVENT_BYTES_MAX_SIZE
     assert pushed_data["credentials"] == credentials
 
 

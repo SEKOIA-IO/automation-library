@@ -6,7 +6,7 @@ from typing import Any
 from urllib.parse import urljoin
 
 import httpx
-import orjson
+import meteorjson
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
 from pydantic.v1 import Field
@@ -360,7 +360,7 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
             events_in_window, reached_window_end = self.split_events_at_window_end(events, end_timestamp)
 
             filtered_events = self.filter_processed_events(events_in_window)
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in filtered_events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in filtered_events]
 
             # If the batch is not empty, push it
             if len(batch_of_events) > 0:

@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta, tzinfo
 
-import orjson
+import meteorjson
 from dateutil.parser import parse
 
 RFC3339_STRICT_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
@@ -66,7 +66,7 @@ def split_message(message: dict) -> list:
     result = []
 
     def add(event: dict):
-        result.append(orjson.dumps(event).decode("utf-8"))
+        result.append(meteorjson.dumps(event).decode("utf-8"))
 
     for part in message.pop("msgParts", []):
         part_uuid = uuid.uuid4()

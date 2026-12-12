@@ -4,7 +4,7 @@ import io
 from pathlib import Path
 from unittest.mock import Mock
 
-import orjson
+import meteorjson
 from botocore.paginate import Paginator
 
 S3_CONFIGURATIONS = {
@@ -128,4 +128,4 @@ def read_file(storage: Path, directory: str, filename: str) -> list[str]:
     """
     filepath = storage.joinpath(directory).joinpath(filename)
     with filepath.open("rb") as f:
-        return orjson.loads(f.read())
+        return meteorjson.loads(f.read())

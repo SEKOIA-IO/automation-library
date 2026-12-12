@@ -1,6 +1,6 @@
 """Tests to handle EDR affectedhost events."""
 
-import orjson
+import meteorjson
 import pytest
 from faker import Faker
 
@@ -28,7 +28,7 @@ async def test_edr_affectedhost_events(session_faker: Faker):
     }
 
     response = TrellixResponse[EdrAffectedhostAttributes](
-        **orjson.loads(orjson.dumps(expected_response).decode("utf-8")),
+        **meteorjson.loads(meteorjson.dumps(expected_response).decode("utf-8")),
     )
 
     assert isinstance(response, TrellixResponse)

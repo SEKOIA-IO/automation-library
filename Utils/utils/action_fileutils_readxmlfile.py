@@ -2,7 +2,7 @@ from io import StringIO
 from typing import Any
 from uuid import uuid4
 
-import orjson
+import meteorjson
 from lxml import etree
 from lxml.html import document_fromstring
 from sekoia_automation.action import Action
@@ -72,7 +72,7 @@ class FileUtilsReadXMLFile(Action):
                 f.write(result)
             else:
                 try:
-                    f.write(orjson.dumps(result).decode("utf-8"))
+                    f.write(meteorjson.dumps(result).decode("utf-8"))
                 except TypeError, ValueError:
                     f.write(result)
 

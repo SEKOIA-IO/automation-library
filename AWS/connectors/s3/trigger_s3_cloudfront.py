@@ -6,7 +6,7 @@ from collections.abc import AsyncGenerator
 from itertools import groupby, islice
 from typing import Any
 
-import orjson
+import meteorjson
 import pandas as pd
 
 from aws_helpers.utils import AsyncReader
@@ -77,7 +77,7 @@ class BaseAwsS3CloudFrontTrigger:
         """
         Transform the records to str data.
         """
-        return [orjson.dumps(result).decode("utf-8") for result in results]
+        return [meteorjson.dumps(result).decode("utf-8") for result in results]
 
     def logs_aggregation(self, data: list[dict[str, Any]]) -> list[str]:
         """

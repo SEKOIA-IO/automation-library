@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any, Dict, List, Optional, Tuple
 
-import orjson
+import meteorjson
 from cachetools import Cache, LRUCache
 from requests.exceptions import ConnectionError as RequestsConnectionError
 from requests.exceptions import HTTPError
@@ -121,11 +121,11 @@ class CortexQueryEDRTrigger(CortexConnector):
             if len(events) > 1:
                 del alert["events"][1:]
 
-            combined_data.append(orjson.dumps(alert).decode("utf-8"))
+            combined_data.append(meteorjson.dumps(alert).decode("utf-8"))
 
             for event in events_to_split:
                 event["alert_id"] = shared_id
-                combined_data.append(orjson.dumps(event).decode("utf-8"))
+                combined_data.append(meteorjson.dumps(event).decode("utf-8"))
 
         return combined_data
 
@@ -176,7 +176,7 @@ class CortexQueryEDRTrigger(CortexConnector):
 
         current_lag: int = 0
         if len(events) > 0:
-            most_recent_timestamp = orjson.loads(events[0]).get("detection_timestamp")
+            most_recent_timestamp = meteorjson.loads(events[0]).get("detection_timestamp")
             self.timestamp_cursor = most_recent_timestamp
 
             # compute the current_lag in seconds

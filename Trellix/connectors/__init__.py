@@ -18,4 +18,4 @@ class TrellixModuleConfig(BaseModel):
 class TrellixModule(Module):
     """TrellixModule."""
 
-    configuration: TrellixModuleConfig  # type: ignore[override]
+    configuration: TrellixModuleConfig

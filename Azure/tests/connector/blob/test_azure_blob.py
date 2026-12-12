@@ -5,7 +5,7 @@ from copy import copy
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
-import orjson
+import meteorjson
 import pytest
 from azure.storage.blob import BlobProperties
 from sekoia_automation.module import Module
@@ -131,7 +131,7 @@ def gzip_lines(*lines: bytes) -> bytes:
 
 
 def make_lines(count: int, start: int = 0) -> list[bytes]:
-    return [orjson.dumps({"id": index, "message": "event"}) for index in range(start, start + count)]
+    return [meteorjson.dumps({"id": index, "message": "event"}) for index in range(start, start + count)]
 
 
 @pytest.fixture

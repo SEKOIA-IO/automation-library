@@ -9,12 +9,12 @@ description = ""
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-	"sekoia-automation-sdk>=1.27.0,<2",
+	"sekoia-automation-sdk>=1.30.0,<2",
 	"sekoia-automation-models>=1.5.0,<2",
 	"boto3>=1.43.0",
 	"botocore>=1.43.0",
 	"aiobotocore>=3.7.0,<4",
-	"orjson>=3.11.9,<4",
+	"meteorjson>=3.13,<4",
 	"pandas>=3.0.3,<4",
 	"pyarrow>=24.0.0,<25",
 	"loguru>=0.7.3,<0.8",

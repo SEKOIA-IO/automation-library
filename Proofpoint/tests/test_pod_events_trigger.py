@@ -6,7 +6,7 @@ from queue import Queue
 from threading import Thread
 from unittest.mock import Mock
 
-import orjson
+import meteorjson
 import pytest
 from dateutil.parser import isoparse
 from websocket import WebSocketTimeoutException
@@ -90,7 +90,7 @@ def test_consumer_on_message(consumer, queue):
     original = copy.deepcopy(ORIGINAL_MESSAGE)
     consumer.on_message(None, original)
 
-    message = orjson.loads(original)
+    message = meteorjson.loads(original)
     assert consumer.most_recent_date_seen == isoparse(message["ts"])
 
 
@@ -107,7 +107,7 @@ def test_consumer_on_websocket_timeout(consumer, trigger):
 
 
 def test_forward_on_message(forwarder, trigger, queue):
-    expected_message = orjson.loads(ORIGINAL_MESSAGE)
+    expected_message = meteorjson.loads(ORIGINAL_MESSAGE)
     message = copy.deepcopy(expected_message)
 
     queue.put(("2023-04-27T11:23:44+00:00", message), block=False)
@@ -129,7 +129,7 @@ def test_forward_on_message(forwarder, trigger, queue):
     urls = []
     for call in trigger.push_events_to_intakes.call_args_list:
         for serialized_event in call.kwargs["events"]:
-            event = orjson.loads(serialized_event.encode("utf-8"))
+            event = meteorjson.loads(serialized_event.encode("utf-8"))
             if event.get("type") == "message":
                 messages.append(event)
             elif event.get("type") == "msgParts":
@@ -176,7 +176,7 @@ def test_pod_events_on_message_maillog(symphony_storage, queue, checkpoint):
     trigger.push_events_to_intakes = Mock()
     forwarder = EventsForwarder(trigger, queue, checkpoint, 1)
 
-    expected_maillog = orjson.loads(ORIGINAL_MAILLOG)
+    expected_maillog = meteorjson.loads(ORIGINAL_MAILLOG)
     maillog = copy.deepcopy(expected_maillog)
     queue.put(("2023-04-17T11:23:44+00:00", maillog), block=False)
 
@@ -186,11 +186,11 @@ def test_pod_events_on_message_maillog(symphony_storage, queue, checkpoint):
 
     assert trigger.push_events_to_intakes.called
     assert not trigger.log_exception.called
-    assert orjson.loads(trigger.push_events_to_intakes.call_args_list[0].kwargs["events"][0]) == expected_maillog
+    assert meteorjson.loads(trigger.push_events_to_intakes.call_args_list[0].kwargs["events"][0]) == expected_maillog
 
 
 def test_event_forwarder_next_batch(forwarder, queue, checkpoint):
-    expected_message = orjson.loads(ORIGINAL_MESSAGE)
+    expected_message = meteorjson.loads(ORIGINAL_MESSAGE)
     message = copy.deepcopy(expected_message)
 
     nb_events = 1001
@@ -210,7 +210,7 @@ def test_event_forwarder_next_batch(forwarder, queue, checkpoint):
 
 def test_consumer_on_message_with_string_timestamp(consumer, queue):
     timestamp_str = "2024-01-15T10:30:45Z"
-    event = orjson.dumps({"ts": timestamp_str, "guid": "test-guid", "msgParts": []}).decode("utf-8")
+    event = meteorjson.dumps({"ts": timestamp_str, "guid": "test-guid", "msgParts": []}).decode("utf-8")
 
     consumer.on_message(None, event)
 
