@@ -7,7 +7,7 @@ from functools import cached_property
 from threading import Event
 
 import httpx
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from pydantic.v1 import Field
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -185,7 +185,7 @@ class UbikaCloudProtectorBaseConnector(Connector):
 
         # Fetch next batch
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             # if the batch is full, push it
             if len(batch_of_events) > 0:

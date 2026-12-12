@@ -11,7 +11,7 @@ from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import aiofiles
-import orjson
+import meteorjson
 import pytest
 from aiofiles.threadpool.binary import AsyncBufferedReader
 
@@ -112,7 +112,7 @@ def test_data(session_faker) -> str:
 
 @pytest.fixture
 def sqs_message(session_faker) -> str:
-    return orjson.dumps(
+    return meteorjson.dumps(
         {
             "cid": session_faker.uuid4(),
             "timestamp": 1662307838018,

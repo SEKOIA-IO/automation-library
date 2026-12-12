@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import aiofiles
-import orjson
+import meteorjson
 import pandas
 import pyarrow
 import pyarrow.parquet
@@ -120,7 +120,7 @@ def test_aws_s3_ocsf_trigger_get_notification(
     notif = connector._get_notifs_from_sqs_message(ocsf_file_notification)
 
     assert len(notif) == 1
-    assert orjson.loads(ocsf_file_notification) == notif[0]
+    assert meteorjson.loads(ocsf_file_notification) == notif[0]
 
 
 def test_aws_s3_ocsf_trigger_get_object_from_notification(
@@ -134,7 +134,7 @@ def test_aws_s3_ocsf_trigger_get_object_from_notification(
         connector: AwsS3RecordsTrigger
     """
 
-    notif = orjson.loads(ocsf_file_notification)
+    notif = meteorjson.loads(ocsf_file_notification)
     bucket_name, object_name = connector._get_object_from_notification(notif)
 
     assert bucket_name == "amzn-s3-demo-bucket"
@@ -145,8 +145,10 @@ def test_aws_s3_ocsf_trigger_get_object_from_notification(
 async def test_aws_s3_ocsf_trigger_parse_content_matches_full_file_conversion(connector: AwsS3OcsfTrigger):
     current_dir = path.dirname(__file__)
     expected = [
-        orjson.dumps(record).decode("utf-8")
-        for record in orjson.loads(pandas.read_parquet(f"{current_dir}/test_ocsf.parquet").to_json(orient="records"))
+        meteorjson.dumps(record).decode("utf-8")
+        for record in meteorjson.loads(
+            pandas.read_parquet(f"{current_dir}/test_ocsf.parquet").to_json(orient="records")
+        )
         if len(record) > 0
     ]
 
@@ -175,8 +177,8 @@ async def test_aws_s3_ocsf_trigger_keeps_full_file_types_across_batches(
     table = pyarrow.table({"class_uid": [4001, 4001, 4001], "dst_port": [443, None, 80]})
     pyarrow.parquet.write_table(table, file_path, write_statistics=write_statistics)
     expected = [
-        orjson.dumps(record).decode("utf-8")
-        for record in orjson.loads(pandas.read_parquet(file_path).to_json(orient="records"))
+        meteorjson.dumps(record).decode("utf-8")
+        for record in meteorjson.loads(pandas.read_parquet(file_path).to_json(orient="records"))
     ]
 
     with patch("connectors.s3.trigger_s3_ocsf_parquet.PARQUET_BATCH_SIZE", 1):

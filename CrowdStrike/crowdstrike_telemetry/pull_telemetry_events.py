@@ -6,7 +6,7 @@ from collections.abc import AsyncGenerator, Generator
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 from aws_helpers.sqs_wrapper import SqsConfiguration, SqsWrapper
 from aws_helpers.utils import AsyncReader, normalize_s3_key
 from connectors.metrics import INCOMING_EVENTS
@@ -179,7 +179,7 @@ class CrowdStrikeTelemetryConnector(AbstractAwsS3QueuedConnector, AwsAccountProv
                     timestamps_to_log.append(message_timestamp)
                     try:
                         # This are custom CrowdStrike messages, we just parse them as it is
-                        message_records.append(orjson.loads(message))
+                        message_records.append(meteorjson.loads(message))
                     except (ValueError, TypeError) as e:  # pragma: no cover
                         self.log_exception(e, message=f"Invalid JSON in message.\nInvalid message is: {message}")
 
@@ -234,7 +234,7 @@ class CrowdStrikeTelemetryConnector(AbstractAwsS3QueuedConnector, AwsAccountProv
         async for record in records:
             if len(record) > 0:  # pragma: no cover
                 try:
-                    json_record = orjson.loads(record)
+                    json_record = meteorjson.loads(record)
 
                     # Validate json_record is a dict before calling .get()
                     if not isinstance(json_record, dict):

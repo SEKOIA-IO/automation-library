@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import httpx
-import orjson
+import meteorjson
 import pytest
 from respx import MockRouter
 
@@ -196,7 +196,7 @@ def page(items: list[dict], next_page_token: str | None) -> dict:
 
 def pushed_event_ids(connector) -> list[str | None]:
     return [
-        connector.get_event_id(orjson.loads(event))
+        connector.get_event_id(meteorjson.loads(event))
         for push in connector.push_events_to_intakes.call_args_list
         for event in push.kwargs["events"]
     ]

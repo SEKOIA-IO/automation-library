@@ -1,6 +1,6 @@
 """Default Azure Key Vault connector."""
 
-import orjson
+import meteorjson
 
 from connectors.blob import AbstractAzureBlobConnector
 
@@ -21,8 +21,8 @@ class AzureKeyVaultConnector(AbstractAzureBlobConnector):
             list[dict[str, Any]]:
         """
         try:
-            result = orjson.loads(data).get("records", [])
-        except orjson.JSONDecodeError:
-            result = [orjson.loads(value) for value in data.split("\n") if value != ""]
+            result = meteorjson.loads(data).get("records", [])
+        except meteorjson.JSONDecodeError:
+            result = [meteorjson.loads(value) for value in data.split("\n") if value != ""]
 
-        return [orjson.dumps(value).decode("utf-8") for value in result]
+        return [meteorjson.dumps(value).decode("utf-8") for value in result]

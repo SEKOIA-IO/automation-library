@@ -5,8 +5,8 @@ version = "1.26.0"
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-	"sekoia-automation-sdk>=1.23.1,<2",
-	"orjson>=3.10,<4",
+	"sekoia-automation-sdk>=1.30.0,<2",
+	"meteorjson>=3.13,<4",
 ]
 
 [dependency-groups]

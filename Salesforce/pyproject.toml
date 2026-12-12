@@ -32,7 +32,7 @@ exclude = ["tests/*"]
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.12"
-orjson = "^3.7.7"
+meteorjson = "^3.13.0"
 python-dateutil = "^2.8.2"
 loguru = "^0.7.3"
 async-lru = "^2.0.2"
@@ -69,7 +69,7 @@ filterwarnings = [
 addopts = "  --strict-markers\n  --tb=short\n  --cov=salesforce\n  --cov=client\n  --cov=logger\n  --cov=utils\n  --cov-branch\n  --cache-clear\n  --cov-report=html\n  --cov-report=term-missing:skip-covered\n  --cov-fail-under=5\n  --numprocesses=auto\n  --asyncio-mode=auto\n"
 
 [tool.poetry.dependencies.sekoia-automation-sdk]
-version = "^1.26.0"
+version = "^1.30.0"
 extras = ["all"]
 
 [tool.poetry.dev-dependencies.black]

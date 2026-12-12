@@ -2,7 +2,7 @@ import time
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 from sekoia_automation.connector import DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
 
@@ -127,7 +127,7 @@ class SophosEDREventsTrigger(SophosConnector):
 
             for message in items:
                 normalized_message = normalize_message(message)
-                messages.append(orjson.dumps(normalized_message).decode("utf-8"))
+                messages.append(meteorjson.dumps(normalized_message).decode("utf-8"))
 
             if len(messages) > self.pagination_limit:
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(messages))

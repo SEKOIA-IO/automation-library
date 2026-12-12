@@ -1,6 +1,6 @@
 """Tests to handle EDR alerts events."""
 
-import orjson
+import meteorjson
 import pytest
 from faker import Faker
 
@@ -46,7 +46,9 @@ async def test_edr_alert_events(session_faker: Faker):
         },
     }
 
-    response = TrellixResponse[EdrAlertAttributes](**orjson.loads(orjson.dumps(expected_response).decode("utf-8")))
+    response = TrellixResponse[EdrAlertAttributes](
+        **meteorjson.loads(meteorjson.dumps(expected_response).decode("utf-8"))
+    )
 
     assert isinstance(response, TrellixResponse)
     assert isinstance(response.attributes, EdrAlertAttributes)
@@ -99,6 +101,6 @@ async def test_edr_alerts_events_1(session_faker):
         "Artifact": "Threat",
     }
 
-    response = EdrAlertAttributes.parse_response(orjson.loads(orjson.dumps(api_docs_response).decode("utf-8")))
+    response = EdrAlertAttributes.parse_response(meteorjson.loads(meteorjson.dumps(api_docs_response).decode("utf-8")))
 
     assert isinstance(response, EdrAlertAttributes)

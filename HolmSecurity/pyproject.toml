@@ -34,7 +34,7 @@ tldextract = "^5.1.0"
 
 [tool.poetry.dependencies.sekoia-automation-sdk]
 extras = ["all"]
-version = "^1.29.0"
+version = "^1.30.0"
 
 [tool.poetry.dev-dependencies]
 pytest = "*"

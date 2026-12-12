@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 import aiohttp
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from gql.transport.exceptions import TransportProtocolError, TransportQueryError, TransportServerError
 from pydantic import BaseModel, Field
@@ -252,7 +252,7 @@ class CatoSaseConnector(Connector):
         discarded = 0
         for account in feed.accounts:
             for record in account.records:
-                event = orjson.dumps({"event_time": record.time, **record.fieldsMap}).decode("utf-8")
+                event = meteorjson.dumps({"event_time": record.time, **record.fieldsMap}).decode("utf-8")
 
                 # The SDK silently drops oversized events: drop them here so the push can be fully acknowledged.
                 # Characters, not bytes, on purpose: this mirrors the SDK's own check in `_chunk_events`

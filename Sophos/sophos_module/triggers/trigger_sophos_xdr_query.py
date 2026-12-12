@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
@@ -237,7 +237,7 @@ class SophosXDRQueryTrigger(SophosConnector):
             INCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(items))
 
             if len(items) > 0:
-                messages = [orjson.dumps(message).decode("utf-8") for message in items]
+                messages = [meteorjson.dumps(message).decode("utf-8") for message in items]
                 next_key = response.get("pages", {}).get("nextKey")
                 pages = 1
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(messages))
@@ -250,7 +250,7 @@ class SophosXDRQueryTrigger(SophosConnector):
                     ).json()
 
                     next_page_items = response_next_page.get("items", [])
-                    next_messages = [orjson.dumps(message).decode("utf-8") for message in next_page_items]
+                    next_messages = [meteorjson.dumps(message).decode("utf-8") for message in next_page_items]
                     self._observe_items_events_lag(next_page_items)
                     pages += 1
                     OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(next_messages))

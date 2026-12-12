@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
@@ -164,7 +164,9 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
                 duration_start = time.time()
                 for events in self.fetch_events(start, end):
                     batch_of_events = [
-                        orjson.dumps(event).decode("utf-8") for event in events if event["id"] not in self.events_cache
+                        meteorjson.dumps(event).decode("utf-8")
+                        for event in events
+                        if event["id"] not in self.events_cache
                     ]
                     if len(batch_of_events) > 0:
                         self.log(message=f"Forwarding {len(batch_of_events)} records", level="info")

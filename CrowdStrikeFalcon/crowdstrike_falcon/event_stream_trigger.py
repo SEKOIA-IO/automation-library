@@ -6,7 +6,7 @@ import time
 from collections.abc import Generator
 from functools import cached_property
 
-import orjson
+import meteorjson
 from requests.auth import AuthBase
 from requests.exceptions import HTTPError, StreamConsumedError
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -392,7 +392,7 @@ class EventStreamReader(threading.Thread):
                 },
                 "event": vertex,
             }
-            self.events_queue.put((self.stream_root_url, orjson.dumps(event).decode()))
+            self.events_queue.put((self.stream_root_url, meteorjson.dumps(event).decode()))
 
         self.log(message=f"Collected {nb_verticles} vertex", level="info")
 
@@ -427,7 +427,7 @@ class EventStreamReader(threading.Thread):
                 },
                 "event": vertex,
             }
-            self.events_queue.put((self.stream_root_url, orjson.dumps(event).decode()))
+            self.events_queue.put((self.stream_root_url, meteorjson.dumps(event).decode()))
 
         self.log(message=f"Collected {nb_verticles} vertex", level="info")
 
@@ -495,7 +495,7 @@ class EventForwarder(threading.Thread):
                             stream_root_url,
                             last_event,
                         ) in last_event_per_stream.items():
-                            metadata = orjson.loads(last_event).get("metadata", {})
+                            metadata = meteorjson.loads(last_event).get("metadata", {})
 
                             last_event_offset = metadata.get("offset")
                             if last_event_offset:

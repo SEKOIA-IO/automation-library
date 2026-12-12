@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from typing import Any, cast
 
 import ijson
-import orjson
+import meteorjson
 
 from aws_helpers.utils import AsyncReader, PeekableAsyncReader, PeekableStreamReader
 from connectors.s3 import AbstractAwsS3QueuedConnector
@@ -135,7 +135,7 @@ class BaseAwsS3RecordsTrigger:
             # Go through each element in list and add to result_data if it is a valid payload based on this
             # https://github.com/SEKOIA-IO/automation-library/issues/346
             if len(data) > 0 and self.is_valid_payload(data):
-                yield orjson.dumps(data).decode("utf-8")
+                yield meteorjson.dumps(data).decode("utf-8")
 
 
 class AwsS3RecordsTrigger(BaseAwsS3RecordsTrigger, AbstractAwsS3QueuedConnector, AwsAccountProvider):

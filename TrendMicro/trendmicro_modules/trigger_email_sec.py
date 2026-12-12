@@ -6,7 +6,7 @@ from functools import cached_property
 from threading import Event, Lock, Thread
 from typing import Any
 
-import orjson
+import meteorjson
 from pydantic import Field
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
@@ -191,7 +191,7 @@ class TrendMicroWorker(Thread):
         try:
             events = next(self.fetch_events())
             events_len = len(events)
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             # if the batch is full, push it
             if len(batch_of_events) > 0:

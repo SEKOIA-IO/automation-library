@@ -5,7 +5,7 @@ version = "0.0"
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-	"sekoia-automation-sdk>=1.23.1,<2",
+	"sekoia-automation-sdk>=1.30.0,<2",
 	"requests>=2.34.2,<3",
 ]
 

@@ -7,7 +7,7 @@ from threading import Event, Lock, Thread
 from typing import Any, ClassVar
 from urllib.parse import urljoin
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -131,7 +131,7 @@ class OnePasswordEndpoint(Thread):
 
         # Fetch next batch
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(self.enrich_event(event)).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(self.enrich_event(event)).decode("utf-8") for event in events]
 
             # if the batch is full, push it
             if len(batch_of_events) > 0:

@@ -5,7 +5,7 @@ import time
 import traceback
 from typing import Any
 
-import orjson
+import meteorjson
 from aiohttp import ClientSession
 from aiolimiter import AsyncLimiter
 from sekoia_automation.aio.connector import AsyncConnector
@@ -163,7 +163,7 @@ class AuditLogConnector(AsyncConnector):
             if filtered_data:
                 self.last_ts = filtered_data[-1]["@timestamp"]
                 batch_of_events = [
-                    orjson.dumps(event).decode("utf-8") for event in filtered_data
+                    meteorjson.dumps(event).decode("utf-8") for event in filtered_data
                 ]
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(
                     len(batch_of_events)

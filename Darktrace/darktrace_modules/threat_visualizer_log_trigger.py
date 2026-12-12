@@ -4,7 +4,7 @@ from functools import cached_property
 from posixpath import join as urljoin
 from threading import Event, Thread
 
-import orjson
+import meteorjson
 import requests
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
@@ -143,7 +143,7 @@ class ThreatVisualizerLogConsumer(Thread):
             if len(response) > 0:
                 for event in response:
                     event["log_type"] = self.endpoint.value
-                batch_of_events = [orjson.dumps(event).decode("utf-8") for event in response]
+                batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in response]
 
                 OUTCOMING_EVENTS.labels(intake_key=self.connector.configuration.intake_key).inc(len(batch_of_events))
                 self.connector.push_events_to_intakes(events=batch_of_events)

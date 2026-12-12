@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 2026-12-12 - 1.3.8
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0
+
 ## [1.3.7] - 2026-11-30
 
 ### Changed

@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
-import orjson
+import meteorjson
 import pytest
 from faker import Faker
 
@@ -129,7 +129,7 @@ async def test_trigger_sqs_messages(
         message, timestamp = data
 
         expected_messages.extend(
-            [orjson.dumps(record).decode("utf-8") for record in orjson.loads(message).get("Records", [])]
+            [meteorjson.dumps(record).decode("utf-8") for record in meteorjson.loads(message).get("Records", [])]
         )
         expected_timestamps.append(timestamp)
 
@@ -167,7 +167,7 @@ async def test_trigger_sqs_messages_with_one_failed(
         message, timestamp = data
 
         expected_messages.extend(
-            [orjson.dumps(record).decode("utf-8") for record in orjson.loads(message).get("Records", [])]
+            [meteorjson.dumps(record).decode("utf-8") for record in meteorjson.loads(message).get("Records", [])]
         )
 
         expected_timestamps.append(timestamp)
@@ -210,7 +210,7 @@ async def test_trigger_sqs_with_custom_messages(
     for data in valid_messages:
         message, timestamp = data
 
-        expected_messages.extend([orjson.dumps(record).decode("utf-8") for record in orjson.loads(message)])
+        expected_messages.extend([meteorjson.dumps(record).decode("utf-8") for record in meteorjson.loads(message)])
         expected_timestamps.append(timestamp)
 
     expected_result = len(expected_messages), expected_timestamps
@@ -254,7 +254,7 @@ async def test_trigger_sqs_messages_pushes_serialized_events(
     """Notifications and raw messages are pushed as serialized strings, one per record."""
     notification = {"Records": [{"id": 1}, {"id": 2, "nested": {"a": [1, 2]}}]}
     raw = {"event": "raw", "value": 3}
-    messages = [(orjson.dumps(notification).decode("utf-8"), 1), (orjson.dumps(raw).decode("utf-8"), 2)]
+    messages = [(meteorjson.dumps(notification).decode("utf-8"), 1), (meteorjson.dumps(raw).decode("utf-8"), 2)]
 
     mock_sqs_wrapper = MagicMock()
     mock_sqs_wrapper.receive_messages = MagicMock()
@@ -265,8 +265,8 @@ async def test_trigger_sqs_messages_pushes_serialized_events(
 
     events = mock_push_data_to_intakes.call_args.kwargs["events"]
     assert events == [
-        orjson.dumps(notification["Records"][0]).decode("utf-8"),
-        orjson.dumps(notification["Records"][1]).decode("utf-8"),
-        orjson.dumps(raw).decode("utf-8"),
+        meteorjson.dumps(notification["Records"][0]).decode("utf-8"),
+        meteorjson.dumps(notification["Records"][1]).decode("utf-8"),
+        meteorjson.dumps(raw).decode("utf-8"),
     ]
     assert all(isinstance(event, str) for event in events)

@@ -9,9 +9,9 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "sekoia-automation-sdk>=1.29.0,<2",
+    "sekoia-automation-sdk>=1.30.0,<2",
     "jsonpath_ng>=1.5,<2",
-    "orjson",
+    "meteorjson>=3.13,<4",
     "lxml",
     "structlog>=25.5.0",
 ]

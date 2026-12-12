@@ -7,7 +7,7 @@ from functools import cached_property
 from hashlib import sha1
 from typing import Any, Optional, Union, cast
 
-import orjson
+import meteorjson
 from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
 from azure.eventhub import EventData
 from azure.eventhub.aio import EventHubConsumerClient, PartitionContext
@@ -181,7 +181,7 @@ class AzureEventsHubTrigger(AsyncConnector):
                             continue
 
                         # Dump the record into a JSON document
-                        content = orjson.dumps(record)
+                        content = meteorjson.dumps(record)
 
                         # If requested, log the checksum (SHA1) of the record
                         if self._log_record_checksum:
