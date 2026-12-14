@@ -2,9 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
-
-## 2026-12-12 - 0.3.2
+## 0.3.2 - 2026-12-12
 
 ### Changed
 
