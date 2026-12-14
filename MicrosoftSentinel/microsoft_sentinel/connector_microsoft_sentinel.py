@@ -2,7 +2,7 @@ import time
 import datetime as date_time
 from datetime import datetime, timedelta
 
-import orjson
+import meteorjson
 import itertools
 from typing import Dict, Any, Callable, Optional
 from functools import cached_property
@@ -69,7 +69,7 @@ class MicrosoftSentineldConnector(Connector):
             resource_group_name=self.module.configuration.resource_group,
             workspace_name=self.module.configuration.workspace_name,
             filter=self.incidents_filter,
-        )  # type: ignore
+        )
 
     def _get_incident_entities(self, incident_id: str) -> list[Dict[str, Any]]:
         """
@@ -99,7 +99,7 @@ class MicrosoftSentineldConnector(Connector):
             return []
 
     def _serialize_incident(self, incident: Incident) -> Dict[str, Any]:
-        keys_to_extract = list(MicrosoftSentinelResponseModel.__fields__.keys())
+        keys_to_extract = list(MicrosoftSentinelResponseModel.model_fields.keys())
         conversion_map: Dict[type, Callable[[Any], Any]] = {
             IncidentAdditionalData: additional_data_to_dict,
             IncidentOwnerInfo: owner_data_to_dict,
@@ -141,7 +141,7 @@ class MicrosoftSentineldConnector(Connector):
                 entities = self._get_incident_entities(incident_id)
                 serialized_incident["entities"] = entities
 
-            jsonify_item = orjson.dumps(serialized_incident).decode("utf-8")
+            jsonify_item = meteorjson.dumps(serialized_incident).decode("utf-8")
             alerts_batch.append(jsonify_item)
 
             if stored_time is None:
