@@ -9,7 +9,7 @@ import httpx
 import meteorjson
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
-from pydantic.v1 import Field
+from pydantic import Field
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
 
@@ -30,7 +30,7 @@ class UbikaCloudProtectorNextGenBaseConnectorConfiguration(DefaultConnectorConfi
     """
 
     namespace: str = Field(..., description="Namespace")
-    refresh_token: str = Field(..., description="Refresh API token", secret=True)
+    refresh_token: str = Field(..., description="Refresh API token", json_schema_extra={"secret": True})
 
     base_url: str = Field("https://api.ubika.io/", description="API base URL")
     frequency: int = Field(60, description="Batch frequency in seconds", ge=1)

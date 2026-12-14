@@ -9,7 +9,7 @@ from threading import Event
 import httpx
 import meteorjson
 from dateutil.parser import isoparse
-from pydantic.v1 import Field
+from pydantic import Field
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
 
@@ -25,7 +25,7 @@ class FetchEventsException(Exception):
 class UbikaCloudProtectorConnectorConfiguration(DefaultConnectorConfiguration):
     provider: str = Field(..., description="Id of cirrus provider")
     tenant: str = Field(..., description="Id of cirrus tenant")
-    token: str = Field(..., description="API token", secret=True)
+    token: str = Field(..., description="API token", json_schema_extra={"secret": True})
 
     frequency: int = 60
     chunk_size: int = 1000
