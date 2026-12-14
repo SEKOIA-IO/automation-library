@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Export analysis result: read `is_full` as a boolean, as GLIMPS expects
+- Deprecated file submission: log the request error when retries are exhausted (the SDK removed `log_timeout_error`)
 
 ## 2026-01-12 - 1.15.0
 
