@@ -904,6 +904,34 @@ async def test_collect_events_forgets_the_intake_session_on_exit(connector, sess
         assert session.close.await_count == (1 if session_state == "open" else 0)
 
 
+async def test_collect_events_cleanup_survives_a_failed_close(connector):
+    """A client that fails to close must neither skip the cleanup of the others nor hide the error of the run"""
+    client = AsyncMock()
+    client.close.side_effect = RuntimeError("close failed")
+    connector.__dict__["client"] = client
+    connector._client_closed = False
+    session = Mock(closed=False, close=AsyncMock())
+    connector._session = session
+    connector._rate_limiter = Mock()
+    run_error = FailedToListO365Subscriptions(status_code=401, body="Unauthorized")
+
+    with (
+        patch.object(connector, "activate_subscriptions", new_callable=AsyncMock),
+        patch.object(connector, "forward_events_forever", new_callable=AsyncMock, side_effect=run_error),
+        pytest.raises(FailedToListO365Subscriptions) as exc_info,
+    ):
+        await connector.collect_events()
+
+    assert exc_info.value is run_error
+    session.close.assert_awaited_once()
+    assert "client" not in connector.__dict__
+    assert connector._session is None
+    assert connector._rate_limiter is None
+    connector.log_exception.assert_called_once_with(
+        client.close.side_effect, message="Failed to close the Office365 client"
+    )
+
+
 @pytest.fixture
 def intake_server():
     """A local intake, to push the events with the real aiohttp session of the SDK"""

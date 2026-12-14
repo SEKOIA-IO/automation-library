@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 import meteorjson
 import pytest
 from aiohttp import ClientConnectionError, ClientPayloadError
-from aioresponses import aioresponses
+from aioresponses import CallbackResult, aioresponses
 from yarl import URL
 
 from office365.management_api.errors import (
@@ -598,45 +598,56 @@ UNAUTHORIZED_EXCEPTIONS = {
 }
 
 
-def mock_unauthorized_call(mocked_responses, base_url, call_name: str, client: Office365API, failures: int):
-    """Mock `failures` HTTP 401 for the request of a client call, then a success; return the request key"""
+def unauthorized_call_target(call_name: str, client: Office365API, base_url: str) -> tuple[str, str, object]:
+    """Return the HTTP method, the URL and a successful body of the request of a client call"""
     if call_name == "activate_subscriptions":
         client.list_subscriptions = AsyncMock(return_value=list(EXPECTED_SUBSCRIPTIONS - {"Audit.General"}))
-        method, url, success = "post", f"{base_url}/subscriptions/start?contentType=Audit.General", {}
-    elif call_name == "list_subscriptions":
-        method, url, success = "get", f"{base_url}/subscriptions/list", []
-    elif call_name == "get_subscription_contents":
-        method, url, success = "get", f"{base_url}/subscriptions/content?contentType=Audit.SharePoint", []
-    else:
-        method, url, success = "get", CONTENT_URI, []
-
-    register = getattr(mocked_responses, method)
-    for _ in range(failures):
-        register(url, status=401, body=UNAUTHORIZED_ERROR)
-    register(url, status=200, body=meteorjson.dumps(success))
-
-    return (method.upper(), URL(url))
+        return "post", f"{base_url}/subscriptions/start?contentType=Audit.General", {}
+    if call_name == "list_subscriptions":
+        return "get", f"{base_url}/subscriptions/list", []
+    if call_name == "get_subscription_contents":
+        return "get", f"{base_url}/subscriptions/content?contentType=Audit.SharePoint", []
+    return "get", CONTENT_URI, []
 
 
 @pytest.mark.parametrize("call,_http_method", CLIENT_CALLS)
 async def test_calls_retry_once_with_a_new_token_on_unauthorized(
-    client, mocked_responses, base_url, no_retry_sleep, request, call, _http_method
+    client, mocked_responses, requests_mock, base_url, tenant_id, no_retry_sleep, request, call, _http_method
 ):
-    """A single 401 (token rejected by Microsoft) is retried with a new token, instead of failing the call"""
-    request_key = mock_unauthorized_call(mocked_responses, base_url, request.node.callspec.id, client, failures=1)
+    """A 401 (token rejected by Microsoft) is retried with a new token, instead of failing the call"""
+    # Long-lived tokens, so that MSAL caches them: the retry must not reuse the rejected one
+    token_endpoint = requests_mock.post(
+        f"https://login.microsoftonline.com/{tenant_id}/oauth2/token",
+        [
+            {"json": {"access_token": "rejected", "token_type": "Bearer", "expires_in": 3600}},
+            {"json": {"access_token": "new", "token_type": "Bearer", "expires_in": 3600}},
+        ],
+    )
+    method, url, success = unauthorized_call_target(request.node.callspec.id, client, base_url)
+    sent_tokens: list[str] = []
 
-    with patch.object(client, "reset_token", wraps=client.reset_token) as reset_token:
-        await call(client)
+    def microsoft(_url, **_kwargs) -> CallbackResult:
+        """Reject the requests sent with the rejected token, and only them"""
+        authorization = client._session.headers["Authorization"]
+        sent_tokens.append(authorization)
+        if authorization == "Bearer rejected":
+            return CallbackResult(status=401, body=UNAUTHORIZED_ERROR)
+        return CallbackResult(status=200, body=meteorjson.dumps(success))
 
-    reset_token.assert_called_once_with()
-    assert len(mocked_responses.requests[request_key]) == 2
+    getattr(mocked_responses, method)(url, callback=microsoft, repeat=True)
+
+    await call(client)
+
+    assert sent_tokens == ["Bearer rejected", "Bearer new"]
+    assert token_endpoint.call_count == 2
     no_retry_sleep.assert_not_awaited()
 
 
 @pytest.mark.parametrize("call,_http_method", CLIENT_CALLS)
 async def test_calls_raise_when_unauthorized_persists(client, mocked_responses, base_url, request, call, _http_method):
     """A 401 that persists with a new token is raised, as an error that needs an action from the customer"""
-    request_key = mock_unauthorized_call(mocked_responses, base_url, request.node.callspec.id, client, failures=2)
+    method, url, _success = unauthorized_call_target(request.node.callspec.id, client, base_url)
+    getattr(mocked_responses, method)(url, status=401, body=UNAUTHORIZED_ERROR, repeat=True)
 
     expected_exception = UNAUTHORIZED_EXCEPTIONS[request.node.callspec.id]
     with (
@@ -646,7 +657,7 @@ async def test_calls_raise_when_unauthorized_persists(client, mocked_responses, 
         await call(client)
 
     reset_token.assert_called_once_with()
-    assert len(mocked_responses.requests[request_key]) == 2
+    assert len(mocked_responses.requests[(method.upper(), URL(url))]) == 2
     error = exc_info.value
     if isinstance(error, FailedToActivateSomeO365Subscriptions):
         error = error.failures["Audit.General"]

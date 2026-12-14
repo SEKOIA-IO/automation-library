@@ -372,17 +372,27 @@ class Office365Connector(AsyncConnector):
         The SDK restarts the connector after an error by calling `run` again on the same instance, and `run`
         creates a new event loop: a client kept from the previous run would fail with `Event loop is closed`.
         """
-        # The Office 365 client (cached_property stores it in __dict__)
+        # Forget them all first, so that none survives into the next run even if closing one fails or is cancelled:
+        # the Office 365 client (cached_property stores it in __dict__), and the session and rate limiter
+        # used by the SDK to push the events to the intake
         client = self.__dict__.pop("client", None)
-        if client is not None and not getattr(self, "_client_closed", False):
-            await client.close()
+        client_already_closed = getattr(self, "_client_closed", False)
         self._client_closed = True
-
-        # The session and the rate limiter used by the SDK to push the events to the intake
-        if self._session is not None and not self._session.closed:
-            await self._session.close()
-        self._session = None
+        session, self._session = self._session, None
         self._rate_limiter = None
+
+        closers = []
+        if client is not None and not client_already_closed:
+            closers.append(("Office365 client", client.close))
+        if session is not None and not session.closed:
+            closers.append(("intake session", session.close))
+
+        # Close each one independently, without hiding the error that stopped the run, if any
+        for name, close in closers:
+            try:
+                await close()
+            except Exception as error:
+                self.log_exception(error, message=f"Failed to close the {name}")
 
     def run(self) -> None:
         """Main execution thread
