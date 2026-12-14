@@ -7,6 +7,7 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
+from aiohttp import ClientSession
 from sekoia_automation.aio.connector import AsyncConnector
 
 from office365.metrics import FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
@@ -38,6 +39,8 @@ def backoff_delay(attempt: int) -> int:
 
 class Office365Connector(AsyncConnector):
     configuration: Office365Configuration
+    # Typed here, as mypy can't infer the type of this attribute of the SDK
+    _session: ClientSession | None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -361,10 +364,25 @@ class Office365Connector(AsyncConnector):
             await self.activate_subscriptions()
             await self.forward_events_forever(checkpoint)
         finally:
-            # Ensure client is closed on exit (cached_property stores in __dict__)
-            if "client" in self.__dict__ and not getattr(self, "_client_closed", False):
-                await self.client.close()
-                self._client_closed = True
+            await self._close_http_clients()
+
+    async def _close_http_clients(self) -> None:
+        """Close and forget the HTTP clients, as they are bound to the event loop of the current run
+
+        The SDK restarts the connector after an error by calling `run` again on the same instance, and `run`
+        creates a new event loop: a client kept from the previous run would fail with `Event loop is closed`.
+        """
+        # The Office 365 client (cached_property stores it in __dict__)
+        client = self.__dict__.pop("client", None)
+        if client is not None and not getattr(self, "_client_closed", False):
+            await client.close()
+        self._client_closed = True
+
+        # The session and the rate limiter used by the SDK to push the events to the intake
+        if self._session is not None and not self._session.closed:
+            await self._session.close()
+        self._session = None
+        self._rate_limiter = None
 
     def run(self) -> None:
         """Main execution thread
