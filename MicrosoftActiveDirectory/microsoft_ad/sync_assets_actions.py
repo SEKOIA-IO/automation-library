@@ -9,7 +9,7 @@ from threading import Event, Timer
 from typing import Any
 from uuid import uuid4
 
-from pydantic.v1 import BaseModel, Field
+from pydantic import BaseModel, Field
 from sekoia_automation.storage import PersistentJSON
 
 from microsoft_ad.actions_base import MicrosoftADAction
@@ -106,7 +106,7 @@ class SynchronizeAssetsAction(MicrosoftADAction):
     def _run_cycle(self, arguments: SynchronizeAssetsArguments) -> dict[str, Any]:
         asset_connector_uuid = arguments.asset_connector_uuid
         token = arguments.connector_configuration_token
-        configuration = arguments.dict(exclude={"asset_connector_uuid", "connector_configuration_token"})
+        configuration = arguments.model_dump(exclude={"asset_connector_uuid", "connector_configuration_token"})
 
         # Drives the push endpoint and the User-Agent of the connector
         self.module._connector_configuration_uuid = asset_connector_uuid

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from posixpath import join as urljoin
 from typing import Any, AsyncGenerator
 
-import orjson
+import meteorjson
 from aiolimiter import AsyncLimiter
 from gql import Client, gql
 from gql.transport.aiohttp import AIOHTTPTransport
@@ -18,7 +18,7 @@ requests_logger.setLevel(int(os.getenv("GQL_LOG_LEVEL", logging.WARNING)))  # Wa
 
 class ListAlertsResult(BaseModel):
     total_count: int
-    end_cursor: str | None
+    end_cursor: str | None = None
     has_next_page: bool
     alerts: list[dict[str, Any]]
 
@@ -26,7 +26,7 @@ class ListAlertsResult(BaseModel):
 class SentinelOneAPIErrors(Exception):
     @classmethod
     def from_response(cls, response: dict[str, Any]) -> "SentinelOneAPIErrors":
-        return cls(orjson.dumps(response["errors"]).decode("utf-8"))
+        return cls(meteorjson.dumps(response["errors"]).decode("utf-8"))
 
 
 class SentinelOneServerError(SentinelOneAPIErrors):

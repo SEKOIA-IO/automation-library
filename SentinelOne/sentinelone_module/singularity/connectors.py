@@ -5,7 +5,7 @@ from datetime import timedelta
 from functools import cached_property
 from typing import Any, Optional
 
-import orjson
+import meteorjson
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
 from loguru import logger
@@ -82,7 +82,7 @@ class AbstractSingularityConnector(AsyncConnector, ABC):
 
             # Push the collected alerts
             pushed_events = await self.push_data_to_intakes(
-                [orjson.dumps(alert).decode("utf-8") for alert in detailed_alerts]
+                [meteorjson.dumps(alert).decode("utf-8") for alert in detailed_alerts]
             )
 
             result += len(pushed_events)
