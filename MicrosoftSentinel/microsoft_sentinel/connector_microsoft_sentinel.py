@@ -69,7 +69,7 @@ class MicrosoftSentineldConnector(Connector):
             resource_group_name=self.module.configuration.resource_group,
             workspace_name=self.module.configuration.workspace_name,
             filter=self.incidents_filter,
-        )
+        )  # type: ignore[return-value,unused-ignore]
 
     def _get_incident_entities(self, incident_id: str) -> list[Dict[str, Any]]:
         """
