@@ -5,6 +5,7 @@ import pytest
 from ldap3.core.exceptions import LDAPException, LDAPSessionTerminatedByServerError
 from ldap3.core.timezone import OffsetTzInfo
 from sekoia_automation.asset_connector.models.ocsf.user import AccountTypeId, UserOCSFModel, UserTypeId, UserTypeStr
+from sekoia_automation.storage import PersistentJSON
 
 from microsoft_ad.asset_connectors.user_assets import MicrosoftADUserAssetConnector
 from microsoft_ad.models.common_models import LDAPUserAttributes
@@ -32,12 +33,18 @@ def connector(tmp_path, mock_module):
     return connector
 
 
+USERS_FILTER = (
+    "(|(&(objectCategory=person)(objectClass=user))"
+    "(objectClass=msDS-GroupManagedServiceAccount)(objectClass=msDS-ManagedServiceAccount))"
+)
+
+
 def test_user_ldap_query_without_checkpoint(connector):
     connector.context.__enter__().get.return_value = None
 
     query = connector.user_ldap_query
 
-    assert query == "(&(objectCategory=person)(objectClass=user))"
+    assert query == USERS_FILTER
 
 
 def test_user_ldap_query_with_checkpoint(connector):
@@ -45,14 +52,19 @@ def test_user_ldap_query_with_checkpoint(connector):
 
     query = connector.user_ldap_query
 
-    assert query == "(&(objectCategory=person)(objectClass=user)(whenCreated>=20240101120000.0Z))"
+    assert query == f"(&{USERS_FILTER}(whenCreated>=20240101120000.0Z))"
 
 
 def test_a_checkpoint_saved_before_the_login_mapping_is_ignored(connector):
-    previous_context = {"most_recent_datetime": "20240101120000.0Z", "seen_sids_at_checkpoint": ["S-1-5-21-1"]}
+    previous_context = {
+        "most_recent_datetime": "20240101120000.0Z",
+        "seen_sids_at_checkpoint": ["S-1-5-21-1"],
+        "most_recent_datetime_v2": "20240101120000.0Z",
+        "seen_sids_at_checkpoint_v2": ["S-1-5-21-1"],
+    }
     connector.context.__enter__().get.side_effect = lambda key, default=None: previous_context.get(key, default)
 
-    assert connector.user_ldap_query == "(&(objectCategory=person)(objectClass=user))"
+    assert connector.user_ldap_query == USERS_FILTER
     assert connector.seen_sids_at_checkpoint == set()
 
 
@@ -62,8 +74,8 @@ def test_update_checkpoint_with_latest_time(connector):
     connector.update_checkpoint()
 
     cache = connector.context.__enter__()
-    cache.__setitem__.assert_any_call("most_recent_datetime_v2", "20240101120000.0Z")
-    cache.__setitem__.assert_any_call("seen_sids_at_checkpoint_v2", [])
+    cache.__setitem__.assert_any_call("most_recent_datetime_v3", "20240101120000.0Z")
+    cache.__setitem__.assert_any_call("seen_sids_at_checkpoint_v3", [])
 
 
 def test_update_checkpoint_without_latest_time(connector):
@@ -140,22 +152,89 @@ def test_compute_user_type_regular_user(connector):
     assert user_type_id == UserTypeId.USER
 
 
-def test_compute_user_type_machine_account_via_sam(connector):
-    user_attr = LDAPUserAttributes(sAMAccountName="COMPUTERNAME$", member_of=[])
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {"sAMAccountName": "hidden$", "member_of": []},
+        {"sAMAccountName": None, "userPrincipalName": "compte$@test.ad.recouv", "member_of": []},
+    ],
+)
+def test_compute_user_type_user_named_with_a_dollar(connector, attributes):
+    user_attr = LDAPUserAttributes(objectClass=["top", "person", "organizationalPerson", "user"], **attributes)
 
-    user_type, user_type_id = connector.compute_user_type(user_attr)
-
-    assert user_type == UserTypeStr.SYSTEM
-    assert user_type_id == UserTypeId.SYSTEM
+    assert connector.compute_user_type(user_attr) == (UserTypeStr.USER, UserTypeId.USER)
 
 
-def test_compute_user_type_machine_account_via_upn(connector):
-    user_attr = LDAPUserAttributes(sAMAccountName=None, userPrincipalName="compte$@test.ad.recouv", member_of=[])
+def test_compute_user_type_admin_named_with_a_dollar(connector):
+    user_attr = LDAPUserAttributes(sAMAccountName="hidden$", member_of=["CN=Domain Admins,DC=example,DC=com"])
 
-    user_type, user_type_id = connector.compute_user_type(user_attr)
+    assert connector.compute_user_type(user_attr) == (UserTypeStr.ADMIN, UserTypeId.ADMIN)
 
-    assert user_type == UserTypeStr.SYSTEM
-    assert user_type_id == UserTypeId.SYSTEM
+
+@pytest.mark.parametrize(
+    "object_class",
+    ["msDS-GroupManagedServiceAccount", "msDS-ManagedServiceAccount", "msds-groupmanagedserviceaccount"],
+)
+def test_compute_user_type_managed_service_account(connector, object_class):
+    # A managed service account in an admin group stays a service account
+    user_attr = LDAPUserAttributes(
+        sAMAccountName="svc_web$",
+        objectClass=["top", "person", "organizationalPerson", "user", "computer", object_class],
+        member_of=["CN=Domain Admins,DC=example,DC=com"],
+    )
+
+    assert connector.compute_user_type(user_attr) == (UserTypeStr.SERVICE, UserTypeId.SERVICE)
+
+
+@pytest.mark.parametrize("user_account_control", [0x800, 0x820, 0x802])
+def test_compute_user_type_domain_trust_account(connector, user_account_control):
+    # The account of a domain trust is a `person` named with a `$`: it stays a system account
+    user_attr = LDAPUserAttributes(
+        sAMAccountName="PARTNER$",
+        objectClass=["top", "person", "organizationalPerson", "user"],
+        userAccountControl=user_account_control,
+        member_of=["CN=Domain Admins,DC=example,DC=com"],
+    )
+
+    assert connector.compute_user_type(user_attr) == (UserTypeStr.SYSTEM, UserTypeId.SYSTEM)
+
+
+def test_get_mapped_fields(connector):
+    fields = connector.get_mapped_fields()
+
+    assert fields["sAMAccountName"] == "user.name"
+    assert fields["objectClass"] == "user.type"
+    # The fallback of the full name is fingerprinted too
+    assert fields["givenName"] == fields["sn"] == "user.full_name"
+
+
+def test_a_checkpoint_saved_before_the_service_accounts_is_ignored(tmp_path, connector):
+    # Real storage: a checkpoint of the previous version must not hide the accounts it never read
+    connector.context = PersistentJSON("context.json", tmp_path)
+    with connector.context as cache:
+        cache["most_recent_datetime_v2"] = "20240101120000.0Z"
+        cache["seen_sids_at_checkpoint_v2"] = ["S-1-5-21-1"]
+
+    assert connector.user_ldap_query == USERS_FILTER
+    assert connector.seen_sids_at_checkpoint == set()
+
+    connector._latest_time = "20250101120000.0Z"
+    connector.update_checkpoint()
+
+    assert connector.user_ldap_query == f"(&{USERS_FILTER}(whenCreated>=20250101120000.0Z))"
+
+
+def test_reset_checkpoint(connector):
+    cache = {connector.CHECKPOINT_KEY: "20240101120000.0Z", connector.SEEN_SIDS_KEY: ["S-1-5-21-1"], "other": 1}
+    connector.context.__enter__.return_value = cache
+    connector._latest_time = "20240101120000.0Z"
+    connector._seen_sids = {"S-1-5-21-1"}
+
+    connector.reset_checkpoint()
+
+    assert cache == {"other": 1}
+    assert connector._latest_time is None
+    assert connector._seen_sids == set()
 
 
 def test_resolve_email_addr_valid(connector):
@@ -325,7 +404,7 @@ def test_user_ocsf_object_refuses_a_user_without_name_or_identifier(connector, a
         connector.user_ocsf_object(LDAPUserAttributes(**attributes))
 
 
-def test_user_ocsf_object_machine_account_email_not_set(connector):
+def test_user_ocsf_object_dollar_user_email_not_set(connector):
     # AD UPN-style mail values (local part ends with '$') must not be stored as email_addr
     user_attr = LDAPUserAttributes(
         sAMAccountName="compte$",
@@ -337,7 +416,7 @@ def test_user_ocsf_object_machine_account_email_not_set(connector):
 
     user_ocsf = connector.user_ocsf_object(user_attr)
 
-    assert user_ocsf.type_id == UserTypeId.SYSTEM
+    assert user_ocsf.type_id == UserTypeId.USER
     assert user_ocsf.email_addr is None
 
 
@@ -370,6 +449,66 @@ def test_map_user_fields(connector):
     assert user_model.user.name == "jsmith"
     assert user_model.user.full_name == "Jane Smith"
     assert user_model.time == int(datetime(2024, 1, 1, 12, 0, 0).timestamp())
+
+
+@pytest.mark.parametrize(
+    "attributes,user_type,user_type_id",
+    [
+        (
+            {
+                "objectClass": [
+                    "top",
+                    "person",
+                    "organizationalPerson",
+                    "user",
+                    "computer",
+                    "msDS-GroupManagedServiceAccount",
+                ],
+                "objectCategory": "CN=ms-DS-Group-Managed-Service-Account,CN=Schema,CN=Configuration,DC=example,DC=com",
+                "sAMAccountName": "svc_web$",
+                "userAccountControl": 4096,
+            },
+            UserTypeStr.SERVICE,
+            UserTypeId.SERVICE,
+        ),
+        (
+            {
+                "objectClass": ["top", "person", "organizationalPerson", "user"],
+                "objectCategory": "CN=Person,CN=Schema,CN=Configuration,DC=example,DC=com",
+                "sAMAccountName": "PARTNER$",
+                "userAccountControl": 2080,
+            },
+            UserTypeStr.SYSTEM,
+            UserTypeId.SYSTEM,
+        ),
+        (
+            {
+                "objectClass": ["top", "person", "organizationalPerson", "user"],
+                "objectCategory": "CN=Person,CN=Schema,CN=Configuration,DC=example,DC=com",
+                "sAMAccountName": "hidden$",
+                "userAccountControl": 512,
+            },
+            UserTypeStr.USER,
+            UserTypeId.USER,
+        ),
+    ],
+)
+def test_map_user_fields_types_a_raw_ldap_entry(connector, attributes, user_type, user_type_id):
+    # The raw attributes of an ldap3 entry, as the paged search returns them
+    entry = {
+        "dn": "CN=account,DC=example,DC=com",
+        "attributes": {
+            **attributes,
+            "objectSid": "S-1-5-21-1-2-3-1100",
+            "distinguishedName": "CN=account,DC=example,DC=com",
+            "whenCreated": datetime(2024, 1, 1, 12, 0, 0, tzinfo=OffsetTzInfo(offset=0, name="UTC")),
+        },
+    }
+
+    user = connector.map_user_fields(entry).user
+
+    assert (user.type, user.type_id) == (user_type, user_type_id)
+    assert user.name == attributes["sAMAccountName"]
 
 
 def test_get_users_generator(connector):

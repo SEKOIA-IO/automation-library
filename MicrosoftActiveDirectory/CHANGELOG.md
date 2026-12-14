@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-09 - 1.8.0
+
+### Added
+
+- Collect the group and standalone managed service accounts (gMSA, sMSA) as service accounts
+
+### Changed
+
+- Bump `sekoia-automation-sdk` to `^1.29.1` and `sekoia-automation-models` to `^1.8.0`, and move the module models to Pydantic v2
+- Read and send every user again once, so existing users get the new type. With the action on a directory that refuses to sort the users, the whole directory must be read within one run before the checkpoint moves
+
+### Fixed
+
+- Keep the user type (User or Admin) of a user whose name ends with `$`, instead of the System type. The account of a domain trust stays a System account
+
 ## 2026-11-25 - 1.7.0
 
 ### Changed
