@@ -2,11 +2,12 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import httpx
-import orjson
+import meteorjson
 import pytest
 from respx import MockRouter
 
 from ubika_modules import UbikaModule
+from ubika_modules.connector_ubika_cloud_protector_traffic import UbikaCloudProtectorTrafficConnector
 from ubika_modules.connector_ubika_cloud_protector_next_gen_alerts import (
     UbikaCloudProtectorNextGenAlertsConnector,
 )
@@ -196,7 +197,7 @@ def page(items: list[dict], next_page_token: str | None) -> dict:
 
 def pushed_event_ids(connector) -> list[str | None]:
     return [
-        connector.get_event_id(orjson.loads(event))
+        connector.get_event_id(meteorjson.loads(event))
         for push in connector.push_events_to_intakes.call_args_list
         for event in push.kwargs["events"]
     ]
@@ -273,3 +274,22 @@ def test_next_batch_events_past_the_window_are_collected_by_the_next_window(next
 
     connector.next_batch(end, next_end)
     assert pushed_event_ids(connector) == ["event-1", "event-2"]
+
+
+def test_configurations_from_dict_apply_defaults(data_storage):
+    # The platform hands the configurations over as dictionaries, without the optional keys
+    module = UbikaModule()
+    module.configuration = {}
+
+    next_gen = UbikaCloudProtectorNextGenBaseConnector(module=module, data_path=data_storage)
+    next_gen.configuration = {"intake_key": "intake_key", "namespace": "sekoia", "refresh_token": "token"}
+    assert next_gen.configuration.base_url == "https://api.ubika.io/"
+    assert next_gen.configuration.frequency == 60
+    assert next_gen.configuration.chunk_size == 1000
+    assert next_gen.configuration.timedelta == 5
+    assert next_gen.configuration.start_time == 1
+
+    legacy = UbikaCloudProtectorTrafficConnector(module=module, data_path=data_storage)
+    legacy.configuration = {"intake_key": "intake_key", "provider": "provider", "tenant": "tenant", "token": "token"}
+    assert legacy.configuration.frequency == 60
+    assert legacy.configuration.chunk_size == 1000

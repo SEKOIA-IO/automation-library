@@ -5,7 +5,7 @@ from functools import cached_property
 from json.decoder import JSONDecodeError
 from threading import Event
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from requests import Response
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -79,7 +79,7 @@ class Office365MessageTraceBaseTrigger(Connector):
 
     @staticmethod
     def serialize_json(events) -> list[str]:
-        return [orjson.dumps(event).decode("utf-8") for event in events]
+        return [meteorjson.dumps(event).decode("utf-8") for event in events]
 
     def _retry(self):
         return Retrying(

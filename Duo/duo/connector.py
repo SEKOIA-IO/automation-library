@@ -4,7 +4,7 @@ from functools import cached_property
 from threading import Event, Lock, Thread
 
 import duo_client
-import orjson
+import meteorjson
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
 
@@ -153,7 +153,7 @@ class DuoLogsConsumer(Thread):
             for event in events:
                 event.update({"eventtype": self._log_type})
 
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
             INCOMING_MESSAGES.labels(
                 intake_key=self.connector.configuration.intake_key, type=self._log_type.value
             ).inc(len(batch_of_events))

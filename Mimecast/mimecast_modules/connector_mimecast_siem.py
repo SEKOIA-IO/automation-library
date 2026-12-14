@@ -7,7 +7,7 @@ from pathlib import Path
 from threading import Event, Lock, Thread
 from typing import Generator
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
@@ -437,7 +437,7 @@ class MimecastSIEMWorker(Thread):
                     if max_event_ts is None or event_ts > max_event_ts:
                         max_event_ts = event_ts
 
-                batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+                batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
                 # if the batch is full, push it
                 if len(batch_of_events) > 0:

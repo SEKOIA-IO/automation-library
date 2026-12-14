@@ -2,7 +2,7 @@
   "uuid": "e3b58516-d148-495f-bd74-39080c142bbf",
   "name": "OpenCTI",
   "slug": "opencti",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "OpenCTI is an open source platform to store, organize, visualize and share cyber threat intelligence knowledge, structured with the STIX 2.1 standard. This integration provides read-only lookup and enrichment actions on an OpenCTI platform. Requires OpenCTI 6.6 or later (all 7.x releases, including LTS lines).",
   "categories": [
     "Threat Intelligence"

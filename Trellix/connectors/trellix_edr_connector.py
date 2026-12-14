@@ -5,7 +5,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import orjson
+import meteorjson
 from aiolimiter import AsyncLimiter
 from dateutil.parser import isoparse
 from loguru import logger
@@ -111,7 +111,7 @@ class TrellixEdrConnector(AsyncConnector):
         logger.info("Got {total} alerts from {start_date}", start_date=start_date, total=len(alerts))
 
         result: list[str] = await self.push_data_to_intakes(
-            [orjson.dumps(event.model_dump()).decode("utf-8") for event in alerts]
+            [meteorjson.dumps(event.model_dump()).decode("utf-8") for event in alerts]
         )
 
         last_event_date = start_date
@@ -157,7 +157,7 @@ class TrellixEdrConnector(AsyncConnector):
                 total=len(threats),
             )
 
-            result_data = [orjson.dumps(event.model_dump(exclude_none=True)).decode("utf-8") for event in threats]
+            result_data = [meteorjson.dumps(event.model_dump(exclude_none=True)).decode("utf-8") for event in threats]
             result.extend(await self.push_data_to_intakes(result_data))
 
             for threat in threats:
@@ -215,7 +215,7 @@ class TrellixEdrConnector(AsyncConnector):
             )
 
             result_data = [
-                orjson.dumps({**event.model_dump(exclude_none=True), "threatId": threat_id}).decode("utf-8")
+                meteorjson.dumps({**event.model_dump(exclude_none=True), "threatId": threat_id}).decode("utf-8")
                 for event in detections
             ]
 
@@ -260,7 +260,7 @@ class TrellixEdrConnector(AsyncConnector):
             )
 
             result_data = [
-                orjson.dumps({**event.model_dump(exclude_none=True), "threatId": threat_id}).decode("utf-8")
+                meteorjson.dumps({**event.model_dump(exclude_none=True), "threatId": threat_id}).decode("utf-8")
                 for event in affectedhosts
             ]
 

@@ -3,7 +3,7 @@ from abc import abstractmethod
 from functools import cached_property
 from typing import Generator
 
-import orjson
+import meteorjson
 import requests
 from sekoia_automation.connector import Connector
 
@@ -59,7 +59,7 @@ class BeyondTrustBaseConnector(Connector):
         batch_start_time = time.time()
 
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             if len(batch_of_events) > 0:
                 self.log(

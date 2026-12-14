@@ -2,7 +2,7 @@ import os
 from collections.abc import AsyncGenerator
 from typing import Any
 
-import orjson
+import meteorjson
 from aws_helpers.utils import AsyncReader
 from connectors.s3 import AbstractAwsS3QueuedConnector, AwsS3QueuedConfiguration
 from connectors.s3.provider import AwsAccountProvider
@@ -46,7 +46,7 @@ class DeepVisibilityConnector(AbstractAwsS3QueuedConnector, AwsAccountProvider):
         async for record in records:
             if len(record) > 0:
                 try:
-                    json_record = orjson.loads(record)
+                    json_record = meteorjson.loads(record)
                     # Exclude events with no category defined or a group category
                     if "event.category" not in json_record or json_record["event.category"] == "group":
                         DISCARDED_EVENTS.labels(intake_key=self.configuration.intake_key).inc()
