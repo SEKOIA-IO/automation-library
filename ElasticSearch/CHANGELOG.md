@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-14 - 1.0.2
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0, which replaces `orjson` with `meteorjson`, and move the models to pydantic 2
+- Remove the unused `orjson` dependency
+
 ## 2025-04-24 - 1.0.1
 
 ### Added

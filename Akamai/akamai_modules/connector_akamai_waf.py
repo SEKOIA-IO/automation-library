@@ -9,10 +9,10 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any, Generator, cast
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
-from pydantic.v1 import Field
+from pydantic import Field
 from sekoia_automation.checkpoint import CheckpointTimestamp, TimeUnit
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 
@@ -175,7 +175,7 @@ class AkamaiWAFLogsConnector(Connector):
     def _serialize_raw_log_value(self, value: Any) -> str:
         """Serialize raw value for diagnostics with a configurable size cap."""
         try:
-            serialized = orjson.dumps(value).decode("utf-8")
+            serialized = meteorjson.dumps(value).decode("utf-8")
         except Exception:
             serialized = self._sanitize_log_value(value, max_length=self.raw_log_max_length)
 
@@ -215,7 +215,7 @@ class AkamaiWAFLogsConnector(Connector):
     def _build_fallback_event_dedup_key(event: dict[str, Any]) -> str | None:
         """Build a deterministic deduplication key when requestId is unavailable."""
         try:
-            canonical_payload = orjson.dumps(event, option=orjson.OPT_SORT_KEYS)
+            canonical_payload = meteorjson.dumps(event, option=meteorjson.OPT_SORT_KEYS)
         except Exception:
             return None
 
@@ -313,7 +313,7 @@ class AkamaiWAFLogsConnector(Connector):
             for line in response.iter_lines():
                 if line:
                     try:
-                        item = orjson.loads(line)
+                        item = meteorjson.loads(line)
                     except Exception:
                         self.log(
                             message=(
@@ -602,7 +602,9 @@ class AkamaiWAFLogsConnector(Connector):
         for events in self.fetch_events():
             processed_chunks += 1
             fetched_events += len(events)
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in self.filter_processed_events(events)]
+            batch_of_events = [
+                meteorjson.dumps(event).decode("utf-8") for event in self.filter_processed_events(events)
+            ]
             deduplicated_events += len(events) - len(batch_of_events)
 
             # if the batch is full, push it

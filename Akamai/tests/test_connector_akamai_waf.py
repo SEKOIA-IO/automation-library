@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 import requests_mock
-import orjson
+import meteorjson
 from freezegun import freeze_time
 
 from akamai_modules import AkamaiModule
@@ -140,7 +140,7 @@ def load_fixture_akamai_event(fixture_name: str) -> dict[str, object]:
     fixture_path = Path(__file__).resolve().parent / "fixtures" / fixture_name
     fixture_data = json.loads(fixture_path.read_text(encoding="utf-8"))
     # Return a deep copy so each test can mutate the sample safely.
-    return orjson.loads(orjson.dumps(fixture_data))
+    return meteorjson.loads(meteorjson.dumps(fixture_data))
 
 
 def test_extract_attack_data(trigger, raw_event):
@@ -943,7 +943,9 @@ def test_filter_processed_events_logs_single_line_raw_event_for_tmp_payloads(tri
 @pytest.mark.parametrize("fixture_name", ["akamai_waf_event_1.json", "akamai_waf_event_3.json"])
 def test_fetch_events_deduplicates_identical_exceptions_for_tmp_payloads(trigger, response_2, fixture_name):
     event = load_fixture_akamai_event(fixture_name)
-    stream = orjson.dumps(event) + b"\n" + orjson.dumps(event) + b"\n" + b'{"total": 2, "offset": "OFFSET_TOKEN"}\n'
+    stream = (
+        meteorjson.dumps(event) + b"\n" + meteorjson.dumps(event) + b"\n" + b'{"total": 2, "offset": "OFFSET_TOKEN"}\n'
+    )
 
     with (
         patch.object(trigger, "process_event", side_effect=RuntimeError("boom")),

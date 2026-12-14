@@ -5,7 +5,7 @@ import aiohttp
 from aiohttp import ClientSession
 from aiolimiter import AsyncLimiter
 from loguru import logger
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel
 
 from watchguard.client.errors import WatchGuardError
 from watchguard.client.security_event import SecurityEvent

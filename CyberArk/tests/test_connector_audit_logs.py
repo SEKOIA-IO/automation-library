@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock, patch
 
-import orjson
+import meteorjson
 import pytest
 import requests
 import requests_mock
@@ -445,7 +445,7 @@ def test_failed_push_does_not_lose_events(trigger, message1, message2, events1):
 
     assert trigger.push_events_to_intakes.call_count == 2
     assert trigger.push_events_to_intakes.call_args_list[1].kwargs["events"] == [
-        orjson.dumps(event).decode("utf-8") for event in events1
+        meteorjson.dumps(event).decode("utf-8") for event in events1
     ]
     assert events1[0]["uuid"] in trigger.events_cache
     assert trigger.cursor_checkpoint.offset == "secondPageCursor"
