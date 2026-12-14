@@ -1,4 +1,4 @@
-import orjson
+import meteorjson
 from functools import cached_property
 from typing import Optional
 
@@ -221,7 +221,7 @@ class GoogleReports(GoogleTrigger):
             INCOMING_MESSAGES.labels(intake_key=self.configuration.intake_key).inc(len(next_page_items))
 
             if next_page_items:
-                next_messages = [orjson.dumps(message).decode("utf-8") for message in next_page_items]
+                next_messages = [meteorjson.dumps(message).decode("utf-8") for message in next_page_items]
                 self.log(message=f"Sending other batches of {len(next_messages)} messages", level="info")
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(next_messages))
                 self.push_events_to_intakes(events=next_messages)
@@ -246,7 +246,7 @@ class GoogleReports(GoogleTrigger):
         INCOMING_MESSAGES.labels(intake_key=self.configuration.intake_key).inc(len(items))
 
         if len(items) > 0:
-            messages = [orjson.dumps(message).decode("utf-8") for message in items]
+            messages = [meteorjson.dumps(message).decode("utf-8") for message in items]
             self.log(message=f"Sending the first batch of {len(messages)} messages", level="info")
             OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(messages))
             self.push_events_to_intakes(events=messages)
