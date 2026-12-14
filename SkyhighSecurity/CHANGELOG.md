@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Update `sekoia-automation-sdk` to 1.30.0, which replaces `orjson` with `meteorjson`
 - Remove the unused `orjson` dependency
+- Support Python 3.11, which the CI uses to test the module (the image still runs Python 3.12)
 
 ## 2026-06-25 - 1.16.1
 
