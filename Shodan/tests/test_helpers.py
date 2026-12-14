@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+from unittest.mock import patch
 
 import meteorjson
 import pytest
@@ -184,3 +185,16 @@ def test_get_shodan_host_with_credentials():
     assert results != []
     assert isinstance(meteorjson.dumps(results), bytes)
     assert results["ip_str"] == query_ip
+
+
+def test_query_shodan_keeps_the_query_on_every_page(shodan_response):
+    shodan = GetShodanHostSearch()
+    shodan.module.configuration = {"base_url": "https://api.shodan.io", "api_key": "foo"}
+    page = {"matches": shodan_response["matches"][:1], "total": 150}
+    with requests_mock.Mocker() as mock, patch("shodan.time.sleep"):
+        mock.get("https://api.shodan.io/shodan/host/search", json=page)
+        results = shodan.run({"query": "Server: Burp Collaborator", "max_pages": 2})
+
+    assert [request.qs["query"] for request in mock.request_history] == [["server: burp collaborator"]] * 2
+    assert [request.qs["page"] for request in mock.request_history] == [["1"], ["2"]]
+    assert len(results["matches"]) == 2
