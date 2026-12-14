@@ -49,7 +49,9 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
     OCSF_SEVERITY = "Informational"
     OCSF_SEVERITY_ID = 1
 
-    # Suffix bumped when the mapping changes, so every user is read again once
+    # Suffix bumped when the mapping changes, so every user is read again once.
+    # Keep bumping it: the SDK fingerprint of `get_mapped_fields` resets nothing on its first run,
+    # and the sync action (`MicrosoftADUserAssetSyncConnector`) never checks it.
     CHECKPOINT_KEY = "most_recent_datetime_v3"
     SEEN_SIDS_KEY = "seen_sids_at_checkpoint_v3"
 
@@ -59,6 +61,8 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
         "(|(&(objectCategory=person)(objectClass=user))"
         "(objectClass=msDS-GroupManagedServiceAccount)(objectClass=msDS-ManagedServiceAccount))"
     )
+    # userAccountControl flag of the account of a domain trust (`PARTNER$`): a `person` that is no one
+    INTERDOMAIN_TRUST_ACCOUNT = 0x800
 
     # Users whose mapping failed: the cursor moves past them, so only a full resync reads them again
     skipped_users: int = 0
@@ -92,6 +96,8 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
             "objectSid": "user.uid",
             "sAMAccountName": "user.name",
             "displayName": "user.full_name",
+            "givenName": "user.full_name",
+            "sn": "user.full_name",
             "mail": "user.email_addr",
             "distinguishedName": "user.domain",
             "objectGUID": "user.uid_alt",
@@ -198,7 +204,11 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
         :return:
             tuple[UserTypeStr, UserTypeId]: User type string and ID.
         """
-        # A trailing `$` is no type: the filter only returns persons and managed service accounts
+        # A trailing `$` is no type: the filter returns persons and managed service accounts, no computer.
+        # The account of a domain trust is a `person` too: it stays a system account.
+        if (user_attributes.userAccountControl or 0) & self.INTERDOMAIN_TRUST_ACCOUNT:
+            return UserTypeStr.SYSTEM, UserTypeId.SYSTEM
+
         if self.SERVICE_ACCOUNT_CLASSES & {value.lower() for value in user_attributes.objectClass or []}:
             return UserTypeStr.SERVICE, UserTypeId.SERVICE
 

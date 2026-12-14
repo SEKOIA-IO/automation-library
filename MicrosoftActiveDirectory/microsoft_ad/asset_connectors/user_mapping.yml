@@ -179,7 +179,7 @@ mapping:
       logic: "The login (sAMAccountName); fallback to userPrincipalName, then to the full name; the user is skipped when all are missing"
       description: "User login, as events carry it"
 
-    - source: "displayName"
+    - source: "displayName, givenName, sn"
       target: "user.full_name"
       type: "string"
       logic: "Display name; fallback to givenName and sn; null when absent"
@@ -210,16 +210,16 @@ mapping:
       description: "Active Directory user GUID (alternative UID)"
 
     # Collected objects: persons, group managed service accounts (gMSA) and standalone managed service accounts (sMSA)
-    - source: "objectClass, memberOf"
+    - source: "userAccountControl, objectClass, memberOf"
       target: "user.type"
       type: "string"
-      logic: "objectClass holds msDS-GroupManagedServiceAccount or msDS-ManagedServiceAccount -> UserTypeStr.SERVICE ('Service'); else if any memberOf DN contains 'admin' (case-insensitive) -> UserTypeStr.ADMIN ('Admin'); else -> UserTypeStr.USER ('User'). A name ending with '$' does not change the type"
-      description: "User type (UserTypeStr): Service for a managed service account, Admin if in an admin group, else User"
+      logic: "userAccountControl has the INTERDOMAIN_TRUST_ACCOUNT flag (0x800) -> UserTypeStr.SYSTEM ('System'); else objectClass holds msDS-GroupManagedServiceAccount or msDS-ManagedServiceAccount -> UserTypeStr.SERVICE ('Service'); else if any memberOf DN contains 'admin' (case-insensitive) -> UserTypeStr.ADMIN ('Admin'); else -> UserTypeStr.USER ('User'). A name ending with '$' does not change the type"
+      description: "User type (UserTypeStr): System for a domain trust account, Service for a managed service account, Admin if in an admin group, else User"
 
-    - source: "objectClass, memberOf"
+    - source: "userAccountControl, objectClass, memberOf"
       target: "user.type_id"
       type: "integer"
-      logic: "Derive from type: Service -> UserTypeId.SERVICE (4), Admin -> UserTypeId.ADMIN (2), User -> UserTypeId.USER (1)"
+      logic: "Derive from type: System -> UserTypeId.SYSTEM (3), Service -> UserTypeId.SERVICE (4), Admin -> UserTypeId.ADMIN (2), User -> UserTypeId.USER (1)"
       description: "OCSF user type ID (UserTypeId)"
 
     # ACCOUNT
