@@ -1,0 +1,147 @@
+# AbuseIPDB · Check an IP address
+# Vendor documentation: https://docs.abuseipdb.com/#check-endpoint
+# uuid: UUIDv5 of the operation ID check_ip in the module namespace, as the generator derives it (get_action_uuid)
+uuid: 682c5732-ffe9-5c65-a7fd-1a1d971505b2
+name: Check IP reputation
+description: >-
+  Get the AbuseIPDB reputation of an IPv4 or IPv6 address: abuse confidence score (0 to 100),
+  number of reports and reporters over the period, usage type, ISP, country and Tor exit node flag.
+
+inputs:
+  # Named after a property of the module configuration (manifest.json): the publication script leaves it out of
+  # the action arguments and the runtime fills it from the module configuration, secrets included
+  api_key:
+    type: string
+    description: AbuseIPDB API key
+    secret: true
+  # Action arguments
+  ip_address:
+    type: string
+    title: IP address
+    description: IPv4 or IPv6 address to check
+    minLength: 1
+  max_age_in_days:
+    type: integer
+    title: Max age in days
+    description: Only count the reports of the last N days (1 to 365)
+    minimum: 1
+    maximum: 365
+    default: 90
+
+pipeline:
+- name: check
+- name: output
+
+stages:
+  check:
+    kind: http
+    properties:
+      method: GET
+      url: https://api.abuseipdb.com/api/v2/check
+      headers:
+        Key: '{{inputs.api_key}}'
+        Accept: application/json
+      params:
+        ipAddress: '{{inputs.ip_address}}'
+        maxAgeInDays: '{{inputs.max_age_in_days}}'
+      options:
+        timeout: 30
+        # 429 is the daily quota: retrying does not help
+        retry:
+          total: 3
+          backoff_factor: 1
+          statuses: [500, 502, 503, 504]
+    asserts:
+      unauthorized:
+        predicate: '{{response.status_code not in [401, 403]}}'
+        fail: AbuseIPDB refused the API key (HTTP {{response.status_code}}). Check the module configuration.
+      invalid_input:
+        predicate: '{{response.status_code != 422}}'
+        fail: 'AbuseIPDB rejected the request: {{response.json.errors[0].detail}}'
+      quota_exceeded:
+        predicate: '{{response.status_code != 429}}'
+        fail: 'AbuseIPDB daily quota reached: {{response.json.errors[0].detail}}'
+      success:
+        # Every assert is evaluated: skip the codes already explained above
+        predicate: '{{response.status_code in [200, 401, 403, 422, 429]}}'
+        fail: Expected HTTP 200 from AbuseIPDB, got {{response.status_code}}
+    # One capture per field: a capture is stored rendered, so check.raw.ipAddress would not resolve.
+    # Nullable fields: HWL workflow templates render null as "none", so null becomes empty text
+    captures:
+      ip_address: '{{response.json.data.ipAddress}}'
+      abuse_confidence_score: '{{response.json.data.abuseConfidenceScore}}'
+      total_reports: '{{response.json.data.totalReports}}'
+      num_distinct_users: '{{response.json.data.numDistinctUsers}}'
+      last_reported_at: '{{response.json.data.lastReportedAt if response.json.data.lastReportedAt is not none else ""}}'
+      is_public: '{{response.json.data.isPublic}}'
+      is_whitelisted: '{{response.json.data.isWhitelisted if response.json.data.isWhitelisted is not none else ""}}'
+      is_tor: '{{response.json.data.isTor}}'
+      usage_type: '{{response.json.data.usageType if response.json.data.usageType is not none else ""}}'
+      isp: '{{response.json.data.isp if response.json.data.isp is not none else ""}}'
+      domain: '{{response.json.data.domain if response.json.data.domain is not none else ""}}'
+      country_code: '{{response.json.data.countryCode if response.json.data.countryCode is not none else ""}}'
+      raw: '{{response.json.data}}'
+
+  output:
+    kind: output
+    properties:
+      ip_address: '{{check.ip_address}}'
+      abuse_confidence_score: '{{check.abuse_confidence_score}}'
+      total_reports: '{{check.total_reports}}'
+      num_distinct_users: '{{check.num_distinct_users}}'
+      last_reported_at: '{{check.last_reported_at}}'
+      is_public: '{{check.is_public}}'
+      is_whitelisted: '{{check.is_whitelisted}}'
+      is_tor: '{{check.is_tor}}'
+      usage_type: '{{check.usage_type}}'
+      isp: '{{check.isp}}'
+      domain: '{{check.domain}}'
+      country_code: '{{check.country_code}}'
+      raw: '{{check.raw}}'
+
+outputs:
+  ip_address:
+    type: string
+    description: The IP address checked
+  abuse_confidence_score:
+    type: integer
+    description: AbuseIPDB confidence that the IP is abusive, 0 to 100. The value to base a decision on
+  total_reports:
+    type: integer
+    description: Number of reports over the period
+  num_distinct_users:
+    type: integer
+    description: Number of distinct reporters over the period
+  last_reported_at:
+    type: string
+    nullable: true
+    description: Date of the last report (ISO 8601), empty if never reported
+  is_public:
+    type: boolean
+    description: Whether the IP is public
+  is_whitelisted:
+    type: boolean
+    nullable: true
+    description: Whether AbuseIPDB whitelists the IP, empty if unknown. Not a basis for action, per the vendor
+  is_tor:
+    type: boolean
+    description: Whether the IP is a Tor exit node
+  usage_type:
+    type: string
+    nullable: true
+    description: Usage type, e.g. Data Center/Web Hosting/Transit, Fixed Line ISP, Reserved
+  isp:
+    type: string
+    nullable: true
+    description: Internet service provider, empty for reserved ranges
+  domain:
+    type: string
+    nullable: true
+    description: Domain of the ISP, empty for reserved ranges
+  country_code:
+    type: string
+    nullable: true
+    description: ISO 3166 country code, empty for reserved ranges
+  raw:
+    type: object
+    description: The full data object returned by AbuseIPDB
