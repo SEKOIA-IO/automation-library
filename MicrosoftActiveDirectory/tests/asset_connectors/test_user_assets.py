@@ -74,6 +74,20 @@ def test_update_checkpoint_without_latest_time(connector):
     connector.context.__enter__().__setitem__.assert_not_called()
 
 
+def test_reset_checkpoint(connector):
+    connector._latest_time = "20240101120000.0Z"
+    connector._seen_sids = {"S-1-5-21-0-0-0-1001"}
+
+    connector.reset_checkpoint()
+
+    cache = connector.context.__enter__()
+    cache.pop.assert_any_call("most_recent_datetime_v2", None)
+    cache.pop.assert_any_call("seen_sids_at_checkpoint_v2", None)
+    assert connector._latest_time is None
+    assert connector._seen_sids == set()
+    assert connector.get_mapped_fields() == {}
+
+
 def test_user_metadata_object(connector):
     metadata = connector.user_metadata_object()
 

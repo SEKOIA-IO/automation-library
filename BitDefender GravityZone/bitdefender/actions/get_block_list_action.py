@@ -14,7 +14,7 @@ from ..bitdefender_gravity_zone_api import prepare_get_block_list_endpoint
 class GetBlockListAction(BitdefenderAction):
 
     def run(self, arguments: GetBlockListActionRequest) -> GetBlockListActionResponse:
-        args = arguments.dict(exclude_none=True, by_alias=True)
+        args = arguments.model_dump(exclude_none=True, by_alias=True)
         response = self.execute_request(prepare_get_block_list_endpoint(args))
 
         items = response["result"].get("items", [])
@@ -44,4 +44,4 @@ class GetBlockListAction(BitdefenderAction):
             items=itemModels,
         )
 
-        return {"result": blockList.dict(by_alias=True, exclude_none=True)}  # type: ignore
+        return {"result": blockList.model_dump(by_alias=True, exclude_none=True)}  # type: ignore

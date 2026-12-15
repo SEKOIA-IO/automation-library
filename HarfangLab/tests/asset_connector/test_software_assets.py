@@ -499,3 +499,14 @@ def test_get_assets_no_applications(test_software_connector):
             assets = list(test_software_connector.get_assets())
 
     assert len(assets) == 0
+
+
+def test_reset_checkpoint(test_software_connector):
+    test_software_connector._latest_time = "2025-06-12T00:15:06.454735+00:00"
+    test_software_connector.update_checkpoint()
+
+    test_software_connector.reset_checkpoint()
+
+    assert test_software_connector.most_recent_date_seen is None
+    assert test_software_connector._latest_time is None
+    assert test_software_connector.get_mapped_fields() == {}

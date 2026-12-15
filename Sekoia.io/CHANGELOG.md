@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-12-15 - 2.85.4
+## 2026-12-15 - 2.85.5
 
 ### Changed
 
 - Remove the `entity_uuid` argument from the `Update asset` and `Create an asset` actions: assets attached to an entity are not supported
+
+## 2026-12-15 - 2.85.4
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.1
 
 ## 2026-12-12 - 2.85.3
 

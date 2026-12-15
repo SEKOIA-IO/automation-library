@@ -1,5 +1,5 @@
 import pytest
-import orjson
+import meteorjson
 from datetime import datetime, timezone
 from unittest.mock import Mock, patch, call
 
@@ -170,11 +170,11 @@ def test_get_incidents_without_batch(trigger, incidents_list):
         assert mock_get_incident_entities.call_count == len(incidents_list)
         assert mock_get_incident_entities.call_args_list == [call(incident.name) for incident in incidents_list]
 
-        parsed_first = orjson.loads(results[0][0])
+        parsed_first = meteorjson.loads(results[0][0])
         assert parsed_first["title"] == "title"
         assert parsed_first["entities"] == [{"id": "dummy_entity_id"}]
 
-        parsed_second = orjson.loads(results[0][1])
+        parsed_second = meteorjson.loads(results[0][1])
         assert parsed_second["title"] == "title 2"
         assert parsed_second["entities"] == [{"id": "dummy_entity_id"}]
 

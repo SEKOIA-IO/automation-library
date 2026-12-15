@@ -19,9 +19,9 @@ profile = "black"
 line_length = 119
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.12"
-sekoia-automation-sdk = "^1.19.2"
-orjson = "^3.11.3"
+python = ">=3.11,<3.12"
+sekoia-automation-sdk = "^1.30.0"
+meteorjson = "^3.13.0"
 python-dateutil = "^2.9.0.post0"
 cachetools = "^6.2.0"
 structlog = "^25.4.0"
