@@ -247,7 +247,7 @@ def test_timestepper_throttles_progress_logs_during_backlog(mock_time, mock_even
     messages = [call.kwargs["message"] for call in trigger.log.call_args_list]
     assert len(messages) == 3
     assert messages[0] == (
-        "Collected events up to 2023-03-20T00:01:00. 10 events forwarded since the last report. "
+        "Time ranges queried up to 2023-03-20T00:01:00. 10 events forwarded since the last report. "
         "Current lag 215880 seconds."
     )
     # the counter of forwarded events covers the windows since the previous report

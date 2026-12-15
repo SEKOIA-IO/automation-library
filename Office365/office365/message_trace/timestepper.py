@@ -51,7 +51,7 @@ class TimeStepper:
 
         self.trigger.log(
             message=(
-                f"Collected events up to {self.end.isoformat()}. "
+                f"Time ranges queried up to {self.end.isoformat()}. "
                 f"{self._forwarded_events} events forwarded since the last report. "
                 f"Current lag {int(current_lag.total_seconds())} seconds."
             ),
