@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.21.3] - 2026-12-15
+
+### Fixed
+
+- Message Trace: summarize the collection progress (collected time, forwarded events and lag) every 5 minutes instead of logging each time window and page, so that the connector logs keep reflecting the backlog recovery within the platform log quota
+
 ## [2.21.2] - 2026-12-12
 
 ### Changed

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import Mock, patch
 
 from office365.message_trace.timestepper import TimeStepper
@@ -220,3 +220,57 @@ def test_timestepper_get_time_ranges_reach_max_wait_time(mock_time):
         )
         # Ensure the stepper waited
         mock_time.sleep.assert_called_with(frequency)
+
+
+@patch("office365.message_trace.timestepper.EVENTS_LAG")
+@patch("office365.message_trace.timestepper.time")
+def test_timestepper_throttles_progress_logs_during_backlog(mock_time, mock_events_lag):
+    trigger = Mock()
+    start = datetime(2023, 3, 20, 0, 0, 0)  # two days of backlog
+    stepper = TimeStepper.create_from_time(trigger, start, frequency=60, timedelta=0)
+
+    # each window is processed one minute after the previous one
+    clock = [datetime(2023, 3, 22, 12, 0, 0) + timedelta(minutes=i) for i in range(12)]
+
+    with patch("office365.message_trace.timestepper.datetime.datetime") as mock_datetime:
+        mock_datetime.now.side_effect = clock
+        gen = stepper.ranges()
+        next(gen)
+        for _ in range(len(clock)):
+            stepper.add_forwarded_events(10)
+            next(gen)
+
+    # the lag metric is updated for every window
+    assert mock_events_lag.labels.return_value.set.call_count == len(clock)
+
+    # but the progress is logged only every 5 minutes (at 12:00, 12:05 and 12:10)
+    messages = [call.kwargs["message"] for call in trigger.log.call_args_list]
+    assert len(messages) == 3
+    assert messages[0] == (
+        "Collected events up to 2023-03-20T00:01:00. 10 events forwarded since the last report. "
+        "Current lag 215880 seconds."
+    )
+    # the counter of forwarded events covers the windows since the previous report
+    assert "50 events forwarded since the last report" in messages[1]
+    assert "50 events forwarded since the last report" in messages[2]
+    # the backlog never reached the present time
+    assert mock_time.sleep.called is False
+
+
+@patch("office365.message_trace.timestepper.time")
+def test_timestepper_does_not_log_waits_to_the_platform(mock_time):
+    trigger = Mock()
+    start = datetime(2023, 3, 22, 11, 58, 0)
+    stepper = TimeStepper.create_from_time(trigger, start, frequency=60, timedelta=0)
+
+    clock = [datetime(2023, 3, 22, 11, 59, 30), datetime(2023, 3, 22, 12, 0, 30), datetime(2023, 3, 22, 12, 1, 30)]
+    with patch("office365.message_trace.timestepper.datetime.datetime") as mock_datetime:
+        mock_datetime.now.side_effect = clock
+        gen = stepper.ranges()
+        for _ in range(len(clock) + 1):
+            next(gen)
+
+    # the stepper waited for each window to be in the past ...
+    assert mock_time.sleep.call_count == len(clock)
+    # ... but only the first progress report was sent to the platform
+    assert trigger.log.call_count == 1
