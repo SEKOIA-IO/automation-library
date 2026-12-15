@@ -161,7 +161,7 @@ class EasyVistaDeviceAssetConnector(EasyVistaHttpMixin, AssetConnector):
         """
         Pages are linked by `@next` (EV Service Manager 2024.3+). Its URL drops the `fields` and `search`
         parameters, so only its `offset` is reused with the original parameters. Without `@next`, the next
-        offset follows the records read, until `total_record_count` is reached.
+        offset follows the records read, until `total_record_count` is reached (without it, until a short page).
         """
         params: dict[str, Any] = {"max_rows": PAGE_SIZE, "fields": ",".join(ASSET_FIELDS)}
         if self.configuration.search:
@@ -200,7 +200,9 @@ class EasyVistaDeviceAssetConnector(EasyVistaHttpMixin, AssetConnector):
                     return
             else:
                 total = _as_int(payload.get("total_record_count"))
-                if total is None or offset + len(records) >= total:
+                # Without a total, only a short page ends the listing
+                last_page = len(records) < PAGE_SIZE if total is None else offset + len(records) >= total
+                if last_page:
                     break
                 next_offset = offset + len(records)
             params["offset"] = next_offset
@@ -237,8 +239,9 @@ class EasyVistaDeviceAssetConnector(EasyVistaHttpMixin, AssetConnector):
                     continue
 
                 listed += 1
-                # `time` falls back to now: excluded so an unchanged device keeps its fingerprint
-                fingerprint = hashlib.sha256(device.model_dump_json(exclude={"time"}).encode()).hexdigest()[:16]
+                # Without LAST_UPDATE, `time` falls back to now: excluded so an unchanged device keeps its fingerprint
+                exclude = {"time"} if asset.LAST_UPDATE is None else None
+                fingerprint = hashlib.sha256(device.model_dump_json(exclude=exclude).encode()).hexdigest()[:16]
                 if known.get(asset.ASSET_ID) == fingerprint:
                     self._confirmed[asset.ASSET_ID] = fingerprint
                     continue

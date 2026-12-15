@@ -212,6 +212,17 @@ def test_get_assets_paginates_without_next_link(connector, requests_mock):
     assert connector._listing_complete is True
 
 
+def test_get_assets_paginates_without_next_link_nor_total(connector, requests_mock):
+    """Without @next nor total_record_count, a full page is not the last one"""
+    full = [{**LAPTOP, "ASSET_ID": str(uid)} for uid in range(100)]
+    pages = [{"json": {"records": full}}, {"json": {"records": [SERVER]}}]
+    mock = requests_mock.get(API_URL, pages)
+
+    assert len(list(connector.get_assets())) == 101
+    assert [request.qs.get("offset") for request in mock.request_history] == [None, ["100"]]
+    assert connector._listing_complete is True
+
+
 def test_get_assets_stops_when_next_does_not_move(connector, requests_mock):
     requests_mock.get(API_URL, [page([SERVER], next_offset=100), page([LAPTOP], next_offset=100)])
 
@@ -266,6 +277,17 @@ def test_get_assets_yields_only_new_or_changed_devices(connector, requests_mock)
 
     requests_mock.get(API_URL, **page([SERVER, {**LAPTOP, "ASSET_LABEL": "Renamed"}]))
     assert [asset.device.uid for asset in connector.get_assets()] == ["10370"]
+
+
+def test_device_with_a_new_last_update_is_pushed_again(connector, requests_mock):
+    requests_mock.get(API_URL, **page([SERVER, LAPTOP]))
+    requests_mock.post(PUSH_URL, json={})
+    for device in connector.get_assets():
+        connector.push_assets_to_sekoia(connector_list(device))
+
+    # LAPTOP has no LAST_UPDATE: its `time` is the collection time and does not change its fingerprint
+    requests_mock.get(API_URL, **page([{**SERVER, "LAST_UPDATE": "2026-11-02T09:00:00.000+01:00"}, LAPTOP]))
+    assert [asset.device.uid for asset in connector.get_assets()] == ["9479"]
 
 
 def test_unchanged_cycle_drops_deleted_devices(connector, requests_mock, no_wait):
