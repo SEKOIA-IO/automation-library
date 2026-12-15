@@ -133,7 +133,8 @@ class CreateAlertAction(NybbleAction):
         """
     Send to Nybble Hub
     """
-        nhub_conn_url = f"{self.module.configuration.nhub_url}/conn/sekoia"
+        # pydantic 2 HttpUrl is not a string and ends with "/"
+        nhub_conn_url = f"{str(self.module.configuration.nhub_url).rstrip('/')}/conn/sekoia"
 
         response = requests.post(
             nhub_conn_url,

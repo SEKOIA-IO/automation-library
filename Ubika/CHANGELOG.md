@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-12 - 1.1.5
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+- Move the module and connector configurations to pydantic 2, as SDK 1.30 requires
+
+## 2026-12-09 - 1.1.4
+
+### Fixed
+
+- Fix NextGen connectors replaying old events: each batch stops paginating at the end of its time window, as the next pages are not bounded by `filters.toDate`
+- Log a warning when NextGen events have no valid timestamp, as the end of the time window cannot be detected for them
+
 ## 2026-08-21 - 1.1.3
 
 ### Changed

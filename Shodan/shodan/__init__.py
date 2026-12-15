@@ -60,7 +60,8 @@ class GetShodanHostSearch(ShodanAPIAction):
         result = None
         for page in range(1, max_pages + 1):
             arguments["page"] = page
-            page_result = super().run(arguments)
+            # the SDK pops the query parameters from the arguments: keep them for the next pages
+            page_result = super().run(dict(arguments))
 
             if page_result is None:
                 return None  # the request failed, so the node run is in error and the playbook stops

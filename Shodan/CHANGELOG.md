@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-14 - 1.26.2
+
+### Changed
+
+- Replace orjson with meteorjson and update sekoia-automation-sdk to 1.30.0 (orjson has unpatched vulnerabilities)
+- Query parameters are now URL-encoded: send the search query unencoded
+- Keep the search query on every page of a multi-page search
+- Require Python 3.11, as the SDK does
+
 ## 2024-11-06 - 1.26.1
 
 ### Changed

@@ -34,5 +34,4 @@ mypy = "*"
 omit = ["tests/*", "main.py", "dev.py"]
 
 [tool.poetry.dependencies.sekoia-automation-sdk]
-extras = ["all"]
-version = "^1.21.1"
+version = "^1.30.0"

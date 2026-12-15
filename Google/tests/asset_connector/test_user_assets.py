@@ -514,7 +514,7 @@ def test_stop_during_listing_merges_the_cache(connector):
 
 def test_users_of_a_failed_push_are_retried_next_cycle(connector):
     serve(connector, [{"users": [ADMIN_USER, SUSPENDED_USER]}])
-    failed = Mock(status_code=500, json=Mock(return_value={"message": "error", "code": "error"}))
+    failed = Mock(status_code=500, text='{"message": "error", "code": "error"}')
     succeeded = Mock(status_code=200, json=Mock(return_value={}))
     connector._http_session = Mock()
     connector._http_session.post.side_effect = [failed, succeeded, succeeded]

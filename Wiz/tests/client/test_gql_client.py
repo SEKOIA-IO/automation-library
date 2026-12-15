@@ -20,7 +20,7 @@ async def test_wiz_gql_client_request(http_token, session_faker, wiz_gql_client,
         tenant_url: str
     """
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": {"test": "test"}})
 
         result = await wiz_gql_client.request("query { test }")
@@ -55,7 +55,7 @@ async def test_wiz_gql_client_get_audit_logs(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": audit_logs_response_with_next_page})
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": audit_logs_response})
 
@@ -91,7 +91,7 @@ async def test_wiz_gql_client_get_audit_logs_error(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"errors": ["some_error"]})
 
         with pytest.raises(WizErrors):
@@ -121,7 +121,7 @@ async def test_wiz_gql_client_get_audit_logs_error_1(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": {"errors": ["some_error"]}})
 
         with pytest.raises(WizErrors):
@@ -151,7 +151,7 @@ async def test_wiz_gql_client_get_audit_logs_error_2(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=500)
 
         with pytest.raises(WizErrors):
@@ -181,7 +181,7 @@ async def test_wiz_gql_client_get_audit_logs_error_3(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=401)
 
         with pytest.raises(WizServerError):
@@ -211,7 +211,7 @@ async def test_wiz_gql_client_get_audit_logs_error_4(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=403)
 
         with pytest.raises(WizServerError):
@@ -245,7 +245,7 @@ async def test_wiz_gql_client_get_alerts(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": alerts_response_with_next_page})
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": alerts_response})
 
@@ -285,7 +285,7 @@ async def test_wiz_gql_client_get_cloud_configuration_findings(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(
             tenant_url + "graphql", status=200, payload={"data": cloud_configuration_findings_response_with_next_page}
         )
@@ -327,7 +327,7 @@ async def test_wiz_gql_client_get_cloud_configuration_findings_error(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"errors": ["some_error"]})
 
         with pytest.raises(WizErrors):
@@ -357,7 +357,7 @@ async def test_wiz_gql_client_get_cloud_configuration_findings_error_1(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": {"errors": ["some_error"]}})
 
         with pytest.raises(WizErrors):
@@ -391,7 +391,7 @@ async def test_wiz_gql_client_get_vulnerability_findings(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(
             tenant_url + "graphql", status=200, payload={"data": vulnerability_findings_response_with_next_page}
         )
@@ -431,7 +431,7 @@ async def test_wiz_gql_client_get_vulnerability_findings_error(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"errors": ["some_error"]})
 
         with pytest.raises(WizErrors):
@@ -461,7 +461,7 @@ async def test_wiz_gql_client_get_vulnerability_findings_error_1(
     date = datetime.datetime.now()
 
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": {"errors": ["some_error"]}})
 
         with pytest.raises(WizErrors):

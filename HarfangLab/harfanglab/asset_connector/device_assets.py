@@ -4,7 +4,7 @@ from functools import cached_property
 from urllib.parse import urljoin
 
 from dateutil.parser import isoparse
-from pydantic.v1 import ValidationError
+from pydantic import ValidationError
 from requests.exceptions import RequestException
 from sekoia_automation.asset_connector import AssetConnector
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
@@ -52,6 +52,7 @@ class HarfanglabAssetConnector(AssetConnector):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.context = PersistentJSON("context.json", self._data_path)
+        self._latest_time: str | None = None
 
     @property
     def most_recent_date_seen(self) -> str | None:
@@ -175,7 +176,6 @@ class HarfanglabAssetConnector(AssetConnector):
             type=interface_type,
             type_id=interface_type_id,
             uid=subnet_info.id if subnet_info else None,
-            mac=subnet_info.gateway_macaddress if subnet_info and subnet_info.gateway_macaddress else None,
         )
 
     def build_device(self, agent: HarfanglabAgent) -> Device:
@@ -340,7 +340,7 @@ class HarfanglabAssetConnector(AssetConnector):
                 agents: list[HarfanglabAgent] = []
                 for item in raw_page.get("results", []):
                     try:
-                        agents.append(HarfanglabAgent.parse_obj(item))
+                        agents.append(HarfanglabAgent.model_validate(item))
                     except ValidationError as e:
                         self.log(
                             f"Skipping device (ID: {item.get('id', 'unknown')}) due to validation error: {e}",
@@ -417,6 +417,17 @@ class HarfanglabAssetConnector(AssetConnector):
             self.log(f"Checkpoint updated successfully - New timestamp: {self._latest_time}", level="debug")
         else:
             self.log("No checkpoint update needed - No new timestamp available", level="debug")
+
+    def reset_checkpoint(self) -> None:
+        """Clear the checkpoint so all devices are re-fetched from scratch."""
+        with self.context as cache:
+            cache.pop("most_recent_date_seen", None)
+        self._latest_time = None
+        self.log("Checkpoint reset: all devices will be re-fetched", level="info")
+
+    def get_mapped_fields(self) -> dict[str, str]:
+        """Return the declared source-to-OCSF field mapping (empty: schema-change detection disabled)."""
+        return {}
 
     def get_assets(self) -> Generator[DeviceOCSFModel]:
         self.log(f"Asset generation started - Data path: {self._data_path.absolute()}", level="info")

@@ -1,5 +1,8 @@
 import pytest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+
+from requests import RequestException
+from tenacity import wait_none
 
 from stormshield_module.endpoint_actions import EndpointAgentIsolationAction
 
@@ -76,3 +79,19 @@ def test_get_body(symphony_storage):
     # Test with dict parameter
     url = action.get_body({"id": "foo", "dictparam": {"forceServerIsolation": True, "comment": "test"}})
     assert url == {"id": "foo", "dictparam": {"forceServerIsolation": "true", "comment": "test"}}
+
+
+def test_run_logs_the_error_when_retries_are_exhausted(symphony_storage):
+    action = EndpointAgentIsolationAction(data_path=symphony_storage)
+    action.module.configuration = {"api_token": "token", "url": "https://stormshield-api-example.eu/"}
+    action.log = MagicMock()
+
+    with (
+        patch.object(action, "_wait_param", return_value=wait_none()),
+        patch.object(action, "get_response", side_effect=RequestException("connection reset")),
+    ):
+        assert action.run({"id": "foo"}) is None
+
+    action.log.assert_called_once()
+    assert action.log.call_args.kwargs["level"] == "error"
+    assert action.log.call_args.kwargs["underlying_error"] == "connection reset"

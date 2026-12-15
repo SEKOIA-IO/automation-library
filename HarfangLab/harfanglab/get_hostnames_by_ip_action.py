@@ -36,4 +36,4 @@ class GetHostnamesByIP(Action):
         else:
             hostnames_result = HostnamesResult(hostnames=hostnames)
 
-        return hostnames_result.dict()
+        return hostnames_result.model_dump()
