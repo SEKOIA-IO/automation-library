@@ -2,7 +2,7 @@
 
 from typing import Any, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class NetworkInterface(BaseModel):
@@ -45,6 +45,16 @@ class Tag(BaseModel):
     assignedAt: Optional[str] = None
     assignedBy: Optional[str] = None
     assignedById: Optional[str] = None
+
+
+class ProxyStates(BaseModel):
+    """SentinelOne agent proxy states."""
+
+    model_config = ConfigDict(extra="allow")
+
+    console: Optional[bool] = None
+    deepVisibility: Optional[bool] = None
+    proxyMethod: Optional[str] = None
 
 
 class SentinelOneAgent(BaseModel):
@@ -135,7 +145,7 @@ class SentinelOneAgent(BaseModel):
     tags: Optional[dict[str, list[Tag]]] = None
     showAlertIcon: Optional[bool] = None
     lastSuccessfulScanDate: Optional[str] = None
-    proxyStates: Optional[dict[str, Optional[bool]]] = None
+    proxyStates: Optional[ProxyStates] = None
     containerizedWorkloadCounts: Optional[dict[str, Optional[int]]] = None
     hasContainerizedWorkload: Optional[bool] = None
     isAdConnector: Optional[bool] = None

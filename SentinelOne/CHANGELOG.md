@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-14 - 1.24.0
+
+### Added
+
+- Device asset connector: declare the SentinelOne to OCSF field mapping and reset the checkpoint when it changes, so a mapping change triggers a full device re-collection
+
+### Changed
+
+- Upgrade `sekoia-automation-sdk` to 1.30.0 and depend on `sekoia-automation-models` 1.8.0
+- Migrate models and filters from the Pydantic v1 compatibility API to Pydantic v2; Deep Visibility events still coerce numeric values into string fields
+- Drop the direct `orjson` dependency: the SDK provides `meteorjson`, which serves `import orjson`
+
+### Fixed
+
+- Fix device asset connector: accept string values for `proxyStates.proxyMethod` so a page with `"None"` no longer stops the agent sync
+
 ## 2026-09-30 - 1.23.4
 
 ### Fixed
