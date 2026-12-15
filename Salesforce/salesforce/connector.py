@@ -80,7 +80,9 @@ class SalesforceConnector(AsyncConnector):
 
         log_file_cache_size = int(os.getenv("LOG_FILE_CACHE_SIZE", self.LOG_FILE_CACHE_SIZE))
         self.log_file_cache: Cache[str, bool] = self._load_log_file_cache(log_file_cache_size)
-        self.window_log_files: set[str] = self._load_window_log_files()
+        self.window_log_files: set[str]
+        self._log_file_progress: dict[str, Any]
+        self.window_log_files, self._log_file_progress = self._load_window_state()
 
         self.chunk_size = int(os.getenv("CHUNK_SIZE", self.CHUNK_SIZE_DEFAULT))
         self.push_batch_size = max(1, int(os.getenv("PUSH_BATCH_SIZE", self.PUSH_BATCH_SIZE_DEFAULT)))
@@ -148,6 +150,7 @@ class SalesforceConnector(AsyncConnector):
             cache.pop("log_file_progress", None)
 
         self.window_log_files.clear()
+        self._log_file_progress = {}
 
     def _load_log_file_cache(self, cache_size: int = 100) -> Cache[str, bool]:
         """
@@ -168,15 +171,19 @@ class SalesforceConnector(AsyncConnector):
 
         return result
 
-    def _load_window_log_files(self) -> set[str]:
+    def _load_window_state(self) -> tuple[set[str], dict[str, Any]]:
         """
-        Load the ids of the log files already forwarded in the current window.
+        Load the state of the current window: the ids of the log files already forwarded in it and the progress of
+        the log file that was being forwarded.
+
+        Both are kept in memory afterwards: every `with self.context` writes the whole file back to the storage
+        (S3 in production), so the context is only opened to change it.
 
         Returns:
-            set of log file ids
+            set of log file ids, progress of the current log file
         """
         with self.context as cache:
-            return set(cache.get("window_processed_log_files", []))
+            return set(cache.get("window_processed_log_files", [])), dict(cache.get("log_file_progress") or {})
 
     def _save_log_file_cache(self) -> None:
         """Persist the processed log file ids and clear the progress of the current log file."""
@@ -184,6 +191,8 @@ class SalesforceConnector(AsyncConnector):
             cache["processed_log_files"] = list(self.log_file_cache.keys())
             cache["window_processed_log_files"] = sorted(self.window_log_files)
             cache.pop("log_file_progress", None)
+
+        self._log_file_progress = {}
 
     def get_log_file_offset(self, log_file_id: str) -> int:
         """
@@ -195,13 +204,10 @@ class SalesforceConnector(AsyncConnector):
         Returns:
             Number of rows to skip
         """
-        with self.context as cache:
-            progress = cache.get("log_file_progress") or {}
-
-        if progress.get("id") != log_file_id:
+        if self._log_file_progress.get("id") != log_file_id:
             return 0
 
-        return int(progress.get("offset", 0))
+        return int(self._log_file_progress.get("offset", 0))
 
     def save_log_file_offset(self, log_file_id: str, offset: int) -> None:
         """
@@ -211,8 +217,10 @@ class SalesforceConnector(AsyncConnector):
             log_file_id: The Salesforce log file ID
             offset: Number of rows forwarded since the beginning of the file
         """
+        self._log_file_progress = {"id": log_file_id, "offset": offset}
+
         with self.context as cache:
-            cache["log_file_progress"] = {"id": log_file_id, "offset": offset}
+            cache["log_file_progress"] = dict(self._log_file_progress)
 
     def is_log_file_processed(self, log_file_id: str) -> bool:
         """
