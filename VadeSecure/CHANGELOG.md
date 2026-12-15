@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-14 - 1.52.4
+
+### Changed
+
+- Replace orjson with meteorjson and update sekoia-automation-sdk to 1.30.0 (orjson has unpatched vulnerabilities)
+- Require Python 3.11, as the SDK does
+
 ## 2025-03-14 - 1.52.3
 
 ### Fixed

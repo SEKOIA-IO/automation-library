@@ -6,7 +6,7 @@ from functools import cached_property
 from typing import Any
 from posixpath import join as urljoin
 
-import orjson
+import meteorjson
 import requests
 from dateutil.parser import isoparse
 from pydantic import Field
@@ -135,7 +135,7 @@ failed with status {response.status_code} - {response.reason}"
             if (response.headers["X-Result-Count"] == response.headers["X-Limit"]) and (
                 response.headers["X-Search_after"] is not None
             ):
-                params["search_after"] = orjson.loads(response.headers["X-Search_after"])
+                params["search_after"] = meteorjson.loads(response.headers["X-Search_after"])
                 response = self.client.post(url, json=params, headers=headers)
             else:
                 return
@@ -194,7 +194,7 @@ failed with status {response.status_code} - {response.reason}"
 
         # Fetch next batch
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             # if the batch is full, push it
             if len(batch_of_events) > 0:

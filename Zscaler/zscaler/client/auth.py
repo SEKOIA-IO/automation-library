@@ -1,5 +1,6 @@
 import time
 from datetime import datetime, timedelta
+from typing import Any, cast
 
 import requests
 from requests.auth import AuthBase
@@ -61,7 +62,7 @@ class ZscalerZIAAuthentication(AuthBase):
             or current_dt + timedelta(seconds=max(30, cookies_ttl // 5)) >= self.__api_credentials.expires_at
         ):
             timestamp, key = self.obfuscate_api_key(self.__api_key)
-            payload = {
+            payload: dict[str, Any] = {
                 "apiKey": key,
                 "username": self.__username,
                 "password": self.__password,
@@ -73,7 +74,7 @@ class ZscalerZIAAuthentication(AuthBase):
             response.raise_for_status()
 
             credentials = ZScalerZIACredentials()
-            credentials.token = response.cookies["JSESSIONID"]
+            credentials.token = cast(str, response.cookies["JSESSIONID"])
             credentials.expires_at = current_dt + timedelta(seconds=cookies_ttl)
 
             self.__api_credentials = credentials
