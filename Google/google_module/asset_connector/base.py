@@ -1,4 +1,5 @@
 import hashlib
+import time
 from abc import abstractmethod
 from collections.abc import Generator
 from typing import Any
@@ -44,6 +45,8 @@ class GoogleWorkspaceAssetConnector(AssetConnector):
     KIND: str
     # Field identifying an asset in the Google response
     ID_FIELD: str
+    # OCSF fields left out of the change detection
+    FINGERPRINT_EXCLUDE: set[str] = set()
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -72,6 +75,17 @@ class GoogleWorkspaceAssetConnector(AssetConnector):
             credentials=credentials.with_subject(self.configuration.admin_mail),
             cache_discovery=False,
         )
+
+    def asset_fetch_cycle(self) -> None:
+        """
+        Run one cycle per `frequency`.
+
+        The SDK waits only after a cycle without changes. Users log in and devices sync all day,
+        so a large domain always has changes and would be listed again without any pause.
+        """
+        started = time.monotonic()
+        super().asset_fetch_cycle()
+        self._stop_event.wait(max(0.0, self.frequency - (time.monotonic() - started)))
 
     def _list(self, resource: Any, key: str, **params: Any) -> Generator[dict[str, Any], None, None]:
         page_token = None
@@ -109,7 +123,9 @@ class GoogleWorkspaceAssetConnector(AssetConnector):
                     continue
 
                 uid = getattr(asset, self.KIND).uid
-                fingerprint = hashlib.sha256(asset.model_dump_json(exclude_none=True).encode()).hexdigest()[:16]
+                fingerprint = hashlib.sha256(
+                    asset.model_dump_json(exclude=self.FINGERPRINT_EXCLUDE, exclude_none=True).encode()
+                ).hexdigest()[:16]
                 # Set before the yield: the SDK checkpoints a full batch before resuming the generator
                 self._fingerprints[uid] = fingerprint
                 if known.get(uid) != fingerprint:

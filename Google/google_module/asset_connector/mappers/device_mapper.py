@@ -1,3 +1,5 @@
+import time
+
 from dateutil.parser import isoparse
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
 from sekoia_automation.asset_connector.models.ocsf.device import (
@@ -36,7 +38,14 @@ UNKNOWN_DEVICE_TYPE = ((DeviceTypeStr.OTHER, DeviceTypeId.OTHER), OTHER_OS)
 
 # Any other value leaves the OCSF field empty
 IS_PERSONAL = {"BYOD": True, "COMPANY": False}
-IS_MANAGED = {"APPROVED": True, "BLOCKED": True, "PENDING": False, "UNPROVISIONED": False, "WIPED": False}
+IS_MANAGED = {
+    "APPROVED": True,
+    "BLOCKED": True,
+    "PENDING": False,
+    "UNPROVISIONED": False,
+    "WIPING": False,
+    "WIPED": False,
+}
 STORAGE_ENCRYPTION = {
     "ENCRYPTED": EncryptionObject(partitions={"full": "Enabled"}),
     "NOT_ENCRYPTED": EncryptionObject(partitions={"full": "Disabled"}),
@@ -60,7 +69,8 @@ class DeviceMapper:
             return None
 
         (type_str, type_id), (os_type, os_type_id) = DEVICE_TYPES.get(device.deviceType or "", UNKNOWN_DEVICE_TYPE)
-        last_seen = isoparse(device.lastSyncTime).timestamp()
+        last_seen = isoparse(device.lastSyncTime).timestamp() if device.lastSyncTime else None
+        created = isoparse(device.createTime).timestamp() if device.createTime else None
 
         return DeviceOCSFModel(
             activity_id=2,
@@ -73,7 +83,8 @@ class DeviceMapper:
             type_uid=500102,
             severity="Informational",
             severity_id=1,
-            time=last_seen,
+            # A device that never synced is dated by its import as a company device, else by its collection
+            time=last_seen or created or time.time(),
             metadata=Metadata(
                 product=Product(name="Google Workspace", vendor_name="Google", version="N/A"),
                 version=self.OCSF_VERSION,
@@ -99,7 +110,7 @@ class DeviceMapper:
                 or None,
                 is_managed=IS_MANAGED.get(device.managementState or ""),
                 is_personal=IS_PERSONAL.get(device.ownerType or ""),
-                created_time=isoparse(device.createTime).timestamp() if device.createTime else None,
+                created_time=created,
                 last_seen_time=last_seen,
             ),
             enrichments=[

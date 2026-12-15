@@ -325,9 +325,16 @@ def test_fetch_cycle_pushes_changes_once(connector):
     connector._http_session = Mock()
     connector._http_session.post.return_value = Mock(status_code=200, json=Mock(return_value={}))
 
-    with patch("sekoia_automation.asset_connector.connector.time.sleep"):
+    with (
+        patch("sekoia_automation.asset_connector.connector.time.sleep"),
+        patch.object(connector._stop_event, "wait") as wait,
+        patch("google_module.asset_connector.base.time") as clock,
+    ):
+        clock.monotonic.side_effect = [0.0, 30.0, 100.0, 100.0]
         connector.asset_fetch_cycle()
         assert connector._http_session.post.call_count == 2
+        # Users log in all day: the cycle that pushed waits for the frequency too
+        wait.assert_called_once_with(86370.0)
 
         serve(connector, [{"users": [ADMIN_USER, SUSPENDED_USER]}])
         connector.asset_fetch_cycle()
@@ -506,7 +513,10 @@ def test_users_of_a_failed_push_are_retried_next_cycle(connector):
     connector._http_session = Mock()
     connector._http_session.post.side_effect = [failed, succeeded, succeeded]
 
-    with patch("sekoia_automation.asset_connector.connector.time.sleep"):
+    with (
+        patch("sekoia_automation.asset_connector.connector.time.sleep"),
+        patch.object(connector._stop_event, "wait"),
+    ):
         connector.asset_fetch_cycle()
         serve(connector, [{"users": [ADMIN_USER, SUSPENDED_USER]}])
         connector.asset_fetch_cycle()

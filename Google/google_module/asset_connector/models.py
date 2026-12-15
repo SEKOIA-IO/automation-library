@@ -71,7 +71,7 @@ class CloudIdentityDevice(DirectoryModel):
     """Device resource of `devices.list`."""
 
     name: str
-    lastSyncTime: str
+    lastSyncTime: str | None = None
     createTime: str | None = None
     hostname: str | None = None
     serialNumber: str | None = None

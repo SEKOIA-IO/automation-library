@@ -18,7 +18,7 @@ LAPTOP = {
     "deviceId": "7c1f",
     "hostname": "LAPTOP-JANE.corp.example.com",
     "serialNumber": "PF3ABCDE",
-    "wifiMacAddresses": ["a4:83:e7:00:00:01"],
+    "wifiMacAddresses": ["00:00:5e:00:53:01"],
     "model": "ThinkPad X1",
     "manufacturer": "Lenovo",
     "osVersion": "Windows 10.0.22631",
@@ -75,7 +75,7 @@ def test_map_company_laptop():
     assert (device.vendor_name, device.model) == ("Lenovo", "ThinkPad X1")
     assert (device.is_managed, device.is_personal) == (True, False)
     assert device.created_time == 1736496000.0
-    assert [(nic.mac, nic.type) for nic in device.network_interfaces] == [("a4:83:e7:00:00:01", "Wireless")]
+    assert [(nic.mac, nic.type) for nic in device.network_interfaces] == [("00:00:5e:00:53:01", "Wireless")]
     data = asset.enrichments[0].data
     assert data.Users == ["jane.doe@example.com"]
     assert data.Storage_encryption.partitions == {"full": "Enabled"}
@@ -91,6 +91,24 @@ def test_map_personal_device_with_few_fields():
     assert device.network_interfaces is None and device.imei_list is None
     assert asset.enrichments[0].data.Users is None
     assert asset.enrichments[0].data.Storage_encryption.partitions == {"full": "Disabled"}
+
+
+def test_device_that_never_synced_is_dated_by_its_enrollment():
+    device = {key: value for key, value in LAPTOP.items() if key != "lastSyncTime"}
+
+    asset = map_device(device)
+
+    assert asset.time == asset.device.created_time == 1736496000.0
+    assert asset.device.last_seen_time is None
+
+
+def test_device_without_any_date_is_dated_by_its_collection():
+    with patch("google_module.asset_connector.mappers.device_mapper.time") as clock:
+        clock.time.return_value = 1800000000.0
+        asset = map_device({key: value for key, value in MACBOOK.items() if key != "lastSyncTime"})
+
+    assert asset.time == 1800000000.0
+    assert asset.device.last_seen_time is None and asset.device.created_time is None
 
 
 @pytest.mark.parametrize(
@@ -109,6 +127,14 @@ def test_map_device_types(device_type, expected):
     device = map_device({**MACBOOK, "deviceType": device_type}).device
 
     assert (device.type, device.os.type) == expected
+
+
+@pytest.mark.parametrize(
+    "state,expected",
+    [("APPROVED", True), ("BLOCKED", True), ("PENDING", False), ("WIPING", False), ("WIPED", False), (None, None)],
+)
+def test_map_management_states(state, expected):
+    assert map_device({**MACBOOK, "managementState": state}).device.is_managed is expected
 
 
 @pytest.mark.parametrize("hostname", [None, "", "localhost", "John's MacBook Pro"])
@@ -138,6 +164,8 @@ def test_get_assets_paginates_and_attaches_users(connector):
             "deviceUsers": [
                 device_user(LAPTOP, "jane.doe@example.com"),
                 device_user(LAPTOP, "gone@example.com", managementState="WIPED"),
+                device_user(LAPTOP, "leaving@example.com", managementState="WIPING"),
+                device_user(LAPTOP, "unenrolled@example.com", managementState="UNENROLLED"),
                 {"name": "devices/laptop-1/deviceUsers/no-email"},
             ],
             "nextPageToken": "users-2",
@@ -173,8 +201,26 @@ def test_only_new_or_changed_devices_are_yielded(connector):
         assert set(cache["known_devices"]) == {"laptop-1", "macbook-1"}
 
 
+def test_device_without_any_date_is_not_pushed_again(connector):
+    undated = {key: value for key, value in MACBOOK.items() if key != "lastSyncTime"}
+
+    with patch("google_module.asset_connector.mappers.device_mapper.time") as clock:
+        clock.time.return_value = 1800000000.0
+        serve(connector, {}, {"devices": [undated]})
+        assert len(list(connector.get_assets())) == 1
+        connector.update_checkpoint()
+
+        clock.time.return_value = 1800086400.0
+        serve(connector, {}, {"devices": [undated]})
+        assert list(connector.get_assets()) == []
+
+
 def test_invalid_device_is_skipped(connector):
-    serve(connector, {}, {"devices": [{"name": "devices/broken", "hostname": "broken"}, LAPTOP]})
+    serve(
+        connector,
+        {},
+        {"devices": [{"name": "devices/broken", "hostname": "broken", "lastSyncTime": "yesterday"}, LAPTOP]},
+    )
 
     assert [asset.device.uid for asset in connector.get_assets()] == ["laptop-1"]
     warnings = [call.args[0] for call in connector.log.call_args_list if call.kwargs["level"] == "warning"]
@@ -196,10 +242,13 @@ def test_waits_for_the_frequency_after_a_cycle_that_pushed(connector):
     connector._stop_event = Mock(is_set=Mock(return_value=False))
     serve(connector, {}, {"devices": [LAPTOP]})
 
-    connector.asset_fetch_cycle()
+    with patch("google_module.asset_connector.base.time") as clock:
+        clock.monotonic.side_effect = [100.0, 160.0]
+        connector.asset_fetch_cycle()
 
-    (delay,) = connector._stop_event.wait.call_args.args
-    assert 86390 < delay <= 86400
+    (pushed,) = [call.kwargs["json"]["items"] for call in connector._http_session.post.call_args_list]
+    assert [item["device"]["uid"] for item in pushed] == ["laptop-1"]
+    connector._stop_event.wait.assert_called_once_with(86340.0)
 
 
 def test_does_not_wait_twice_after_a_cycle_without_changes(connector):
@@ -208,7 +257,7 @@ def test_does_not_wait_twice_after_a_cycle_without_changes(connector):
 
     with (
         patch("sekoia_automation.asset_connector.connector.time.sleep") as sleep,
-        patch("google_module.asset_connector.device_assets.time") as clock,
+        patch("google_module.asset_connector.base.time") as clock,
     ):
         clock.monotonic.side_effect = [0.0, 86400.5]
         connector.asset_fetch_cycle()

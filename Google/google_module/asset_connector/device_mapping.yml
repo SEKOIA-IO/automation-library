@@ -18,7 +18,7 @@ mapping:
           "deviceType": "WINDOWS",
           "serialNumber": "PF3ABCDE",
           "wifiMacAddresses": [
-            "a4:83:e7:00:00:01"
+            "00:00:5e:00:53:01"
           ],
           "manufacturer": "Lenovo",
           "managementState": "APPROVED",
@@ -123,7 +123,7 @@ mapping:
     - source: "lastSyncTime"
       target: "time / device.last_seen_time"
       type: "timestamp"
-      logic: "Parse ISO-8601 timestamp; convert to Unix epoch float"
+      logic: "Parse ISO-8601 timestamp; convert to Unix epoch float. Without it, device.last_seen_time is omitted and time is createTime, else the collection time"
       description: "Last time the device synced with Google"
 
     - source: "createTime"
@@ -201,7 +201,7 @@ mapping:
     - source: "managementState"
       target: "device.is_managed"
       type: "boolean"
-      logic: "APPROVED, BLOCKED → true; PENDING, UNPROVISIONED, WIPED → false; otherwise omitted"
+      logic: "APPROVED, BLOCKED → true; PENDING, UNPROVISIONED, WIPING, WIPED → false; otherwise omitted"
       description: "Whether the device is managed"
 
     - source: "ownerType"
@@ -225,7 +225,7 @@ mapping:
     - source: "deviceUsers.userEmail"
       target: "enrichments[0].data.Users[]"
       type: "array"
-      logic: "Sorted emails from devices.deviceUsers.list, without users whose managementState is WIPED; omitted when empty"
+      logic: "Sorted emails from devices.deviceUsers.list, without users whose managementState is WIPING, WIPED or UNENROLLED; omitted when empty"
       description: "Users of the device"
 
   not_mapped:
@@ -274,7 +274,7 @@ mapping:
             "model": "ThinkPad X1",
             "network_interfaces": [
               {
-                "mac": "a4:83:e7:00:00:01",
+                "mac": "00:00:5e:00:53:01",
                 "type": "Wireless",
                 "type_id": 2
               }

@@ -1,4 +1,3 @@
-import time
 from collections.abc import Generator
 from functools import cached_property
 from typing import Any
@@ -10,6 +9,8 @@ from google_module.asset_connector.mappers import DeviceMapper
 from google_module.asset_connector.models import CloudIdentityDevice, CloudIdentityDeviceUser
 
 DEVICE_SCOPE = "https://www.googleapis.com/auth/cloud-identity.devices.readonly"
+# The user's data and profile are being or were removed from the device, or the user left Windows device management
+FORMER_USER_STATES = {"WIPING", "WIPED", "UNENROLLED"}
 
 
 class GoogleWorkspaceDeviceAssetConnector(GoogleWorkspaceAssetConnector):
@@ -17,6 +18,8 @@ class GoogleWorkspaceDeviceAssetConnector(GoogleWorkspaceAssetConnector):
 
     KIND = "device"
     ID_FIELD = "name"
+    # `time` repeats device.last_seen_time or device.created_time, else is the collection time
+    FINGERPRINT_EXCLUDE = {"time"}
 
     CUSTOMER = "customers/my_customer"
 
@@ -27,25 +30,13 @@ class GoogleWorkspaceDeviceAssetConnector(GoogleWorkspaceAssetConnector):
         """Cloud Identity API client, acting as the configured Google Workspace administrator."""
         return self._build_service("cloudidentity", "v1", DEVICE_SCOPE)
 
-    def asset_fetch_cycle(self) -> None:
-        """
-        Run one cycle per `frequency`.
-
-        The SDK waits only after a cycle without changes. Devices sync all day, so a large
-        domain always has changes and would be listed again without any pause.
-        """
-        started = time.monotonic()
-        super().asset_fetch_cycle()
-        self._stop_event.wait(max(0.0, self.frequency - (time.monotonic() - started)))
-
     def _users_by_device(self) -> dict[str, set[str]]:
         """Return the emails of the users of each device, by device resource name."""
         users: dict[str, set[str]] = {}
         resource = self.cloud_identity.devices().deviceUsers()
         for raw_user in self._list(resource, "deviceUsers", parent="devices/-", customer=self.CUSTOMER, pageSize=20):
             user = CloudIdentityDeviceUser.model_validate(raw_user)
-            # WIPED: the data and profile of the user were removed from the device
-            if user.userEmail and user.managementState != "WIPED":
+            if user.userEmail and user.managementState not in FORMER_USER_STATES:
                 users.setdefault(user.name.partition("/deviceUsers/")[0], set()).add(user.userEmail)
         return users
 
