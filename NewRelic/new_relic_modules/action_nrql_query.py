@@ -3,9 +3,9 @@ from functools import cached_property
 from posixpath import join as urljoin
 from typing import Any
 
-import orjson
+import meteorjson
 import requests
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel
 from sekoia_automation.action import Action
 
 from . import NewRelicModule
@@ -44,7 +44,7 @@ class NRQLQueryAction(Action):
         file_path = self.data_path / filename
 
         with file_path.open("wb") as f:
-            f.write(orjson.dumps(results))
+            f.write(meteorjson.dumps(results))
 
         result_path = file_path.relative_to(self.data_path)
         return str(result_path)

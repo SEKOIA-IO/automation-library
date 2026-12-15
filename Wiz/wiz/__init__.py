@@ -5,10 +5,10 @@ from abc import ABC, abstractmethod
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional, Sequence
 
-import orjson
+import meteorjson
 from cachetools import Cache, LRUCache
 from loguru import logger
-from pydantic.v1 import BaseModel, HttpUrl
+from pydantic import BaseModel, HttpUrl
 from sekoia_automation.aio.connector import AsyncConnector
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -80,7 +80,7 @@ class WizConnector(AsyncConnector, ABC):
         self._wiz_gql_client = WizGqlClient.create(
             client_id=self.module.configuration.client_id,
             client_secret=self.module.configuration.client_secret,
-            tenant_url=self.module.configuration.tenant_url,
+            tenant_url=str(self.module.configuration.tenant_url),
             timeout=timeout,
         )
 
@@ -110,7 +110,7 @@ class WizConnector(AsyncConnector, ABC):
             # Push the collected events
             pushed_events = await self.push_data_to_intakes(
                 [
-                    orjson.dumps(event).decode("utf-8")
+                    meteorjson.dumps(event).decode("utf-8")
                     for event in filter_collected_events(result.data, lambda event: event["id"], self.events_cache)
                 ]
             )

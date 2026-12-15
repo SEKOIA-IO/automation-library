@@ -33,6 +33,8 @@ def connector(symphony_storage):
     connector.log = Mock()
     connector.log_exception = Mock()
     connector.push_events_to_intakes = Mock()
+    # Trigger.execute() fetches the secrets from the API since sekoia-automation-sdk 1.30
+    connector._get_secrets_from_server = Mock(return_value=({}, {}))
     yield connector
 
 

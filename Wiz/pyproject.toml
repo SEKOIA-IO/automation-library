@@ -32,8 +32,8 @@ exclude = ["tests/*", "resources/*", "main.py"]
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.12"
-orjson = "^3.7.7"
-cachetools = "^5.4.0"
+meteorjson = "^3.13.0"
+cachetools = "^6.2.3"
 aiolimiter = "^1.1.0"
 
 [tool.poetry.dev-dependencies]
@@ -65,8 +65,7 @@ addopts = "  --strict-markers\n  --tb=short\n  --cov=wiz\n  --cov-branch\n  --ca
 omit = ["tests/*", "main.py"]
 
 [tool.poetry.dependencies.sekoia-automation-sdk]
-extras = ["all"]
-version = "^1.13.0"
+version = "^1.30.0"
 
 [tool.poetry.dependencies.gql]
 extras = ["aiohttp"]

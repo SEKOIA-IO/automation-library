@@ -100,6 +100,17 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
         except Exception as e:
             self.log(f"Failed to update checkpoint: {str(e)}", level="error")
 
+    def reset_checkpoint(self) -> None:
+        """Clear the checkpoint so all devices are re-fetched from scratch."""
+        with self.context as cache:
+            cache.pop("most_recent_date_seen", None)
+        self.new_most_recent_date = None
+        self.log("Checkpoint reset: all devices will be re-fetched", level="info")
+
+    def get_mapped_fields(self) -> dict[str, str]:
+        """Return the declared source-to-OCSF field mapping (empty: schema-change detection disabled)."""
+        return {}
+
     def get_last_created_date(self, agents: list[SentinelOneAgent]) -> str:
         """Get the last created date from the list of agents.
 

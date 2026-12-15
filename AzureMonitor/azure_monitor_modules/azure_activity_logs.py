@@ -4,7 +4,7 @@ from functools import cached_property
 from typing import Any, Generator
 
 import dateutil.parser
-import orjson
+import meteorjson
 from azure.identity import ClientSecretCredential
 from azure.mgmt.monitor import MonitorManagementClient
 from cachetools import Cache, LRUCache
@@ -129,7 +129,9 @@ class AzureActivityLogsConnector(Connector):
         batch_start_time = time.time()
 
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in self.filter_processed_events(events)]
+            batch_of_events = [
+                meteorjson.dumps(event).decode("utf-8") for event in self.filter_processed_events(events)
+            ]
 
             # if the batch is full, push it
             if len(batch_of_events) > 0:
