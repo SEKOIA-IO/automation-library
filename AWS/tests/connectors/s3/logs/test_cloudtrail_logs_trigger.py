@@ -3,7 +3,7 @@
 from pathlib import Path
 from unittest.mock import MagicMock, Mock
 
-import orjson
+import meteorjson
 import pytest
 from faker import Faker
 from sekoia_automation.storage import PersistentJSON
@@ -79,7 +79,7 @@ def worker(trigger, prefix) -> CloudTrailLogsWorker:
 # flake8: noqa
 
 S3Objects = {
-    "AWSLogs/111111111111/CloudTrail/eu-west-2/2022/02/21/111111111111_CloudTrail_eu-west-2_20220221T1020Z_nTGkKkyO0OcwEIvv.json.gz": orjson.dumps(
+    "AWSLogs/111111111111/CloudTrail/eu-west-2/2022/02/21/111111111111_CloudTrail_eu-west-2_20220221T1020Z_nTGkKkyO0OcwEIvv.json.gz": meteorjson.dumps(
         {
             "Records": [
                 {
@@ -160,7 +160,7 @@ S3Objects = {
             ]
         }
     ),
-    "AWSLogs/111111111111/CloudTrail/eu-west-2/2022/02/21/111111111111_CloudTrail_eu-west-2_20220221T1055Z_YhegGgxhib9WTAx8.json.gz": orjson.dumps(
+    "AWSLogs/111111111111/CloudTrail/eu-west-2/2022/02/21/111111111111_CloudTrail_eu-west-2_20220221T1055Z_YhegGgxhib9WTAx8.json.gz": meteorjson.dumps(
         {
             "Records": [
                 {
@@ -334,7 +334,7 @@ def test_forward_events(
             record
             for call in calls.values()
             for record in read_file(symphony_storage, call["directory"], call["event"]["records_path"])
-        ] == [record for obj in S3Objects.values() for record in orjson.loads(obj)["Records"]]
+        ] == [record for obj in S3Objects.values() for record in meteorjson.loads(obj)["Records"]]
 
 
 def test_commit_marker(prefix: str, worker: CloudTrailLogsWorker, symphony_storage: Path, aws_mock):

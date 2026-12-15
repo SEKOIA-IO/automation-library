@@ -3,7 +3,7 @@
 import io
 from collections.abc import AsyncGenerator
 
-import orjson
+import meteorjson
 
 from aws_helpers.parquet import iter_parquet_dataframes
 from aws_helpers.utils import AsyncReader, filter_internal_traffic, seekable_file
@@ -51,7 +51,7 @@ class BaseAwsS3FlowLogsParquetRecordsTrigger:
                             self.configuration.filter_internal_traffic,
                             (record[name] for name in self.FIELD_NAMES if name in record),
                         ):
-                            yield orjson.dumps(record).decode("utf-8")
+                            yield meteorjson.dumps(record).decode("utf-8")
                         else:
                             DISCARDED_EVENTS.labels(intake_key=self.configuration.intake_key).inc()
 

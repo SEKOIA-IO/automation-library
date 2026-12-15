@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.3.2 - 2026-12-12
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0
+
 ## 0.3.1 - 2026-11-30
 
 ### Changed

@@ -3,7 +3,7 @@ from functools import cached_property
 from json.decoder import JSONDecodeError
 from threading import Event, Lock, Thread
 
-import orjson
+import meteorjson
 from netskope_api.iterator.const import Const
 from netskope_api.iterator.netskope_iterator import NetskopeIterator
 from pydantic import Field
@@ -143,7 +143,7 @@ class NetskopeEventConsumer(Thread):
         batch_of_events = []
         most_recent_timestamp = 0
         for event in content.get("result", []):
-            batch_of_events.append(orjson.dumps(event).decode("utf-8"))
+            batch_of_events.append(meteorjson.dumps(event).decode("utf-8"))
             if event.get("timestamp", 0) > most_recent_timestamp:
                 most_recent_timestamp = event["timestamp"]
         OUTCOMING_EVENTS.labels(intake_key=self.connector.configuration.intake_key, type=self.name).inc(

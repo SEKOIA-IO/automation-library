@@ -1549,10 +1549,10 @@ class TestAlertEventsThresholdTrigger_EventFetching:
         assert events_file.exists()
 
         # Verify events content
-        import orjson
+        import meteorjson
 
         with events_file.open("rb") as f:
-            saved_events = orjson.loads(f.read())
+            saved_events = meteorjson.loads(f.read())
         assert len(saved_events) == 3
         assert saved_events[0]["uuid"] == "event-uuid-1"
 
