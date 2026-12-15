@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson
 import pytest
 from aiohttp import ClientConnectionError, ClientPayloadError
 from aioresponses import aioresponses
@@ -23,8 +23,8 @@ from office365.management_api.errors import (
 from office365.management_api.office365_client import Office365API
 
 EXPECTED_SUBSCRIPTIONS = {"Audit.AzureActiveDirectory", "Audit.SharePoint", "Audit.General", "Audit.Exchange"}
-BUSINESS_ERROR = orjson.dumps({"error": {"code": "error_code", "message": "error message"}})
-TENANT_NOT_FOUND_ERROR = orjson.dumps(
+BUSINESS_ERROR = meteorjson.dumps({"error": {"code": "error_code", "message": "error message"}})
+TENANT_NOT_FOUND_ERROR = meteorjson.dumps(
     {
         "error": {
             "code": "AF10001",
@@ -32,7 +32,7 @@ TENANT_NOT_FOUND_ERROR = orjson.dumps(
         }
     }
 )
-ALREADY_ENABLED_ERROR = orjson.dumps(
+ALREADY_ENABLED_ERROR = meteorjson.dumps(
     {"error": {"code": "AF20024", "message": "The subscription is already enabled. No property change."}}
 )
 CONTENT_URI = "https://manage.office.com/api/v1.0/f28ab78a-d401-4060-8012-736e373933eb/activity/feed/audit/42$04"
@@ -79,7 +79,7 @@ def mock_list_subscriptions(mocked_responses, base_url, enabled: list[str]) -> N
     mocked_responses.get(
         f"{base_url}/subscriptions/list",
         status=200,
-        body=orjson.dumps([{"contentType": content_type, "status": "enabled"} for content_type in enabled]),
+        body=meteorjson.dumps([{"contentType": content_type, "status": "enabled"} for content_type in enabled]),
     )
 
 
@@ -108,11 +108,11 @@ async def test_authentication_failure(request, mocked_responses, tenant_id, auth
 @pytest.mark.parametrize(
     "already_enabled,start_status,start_body",
     [
-        pytest.param([], 200, orjson.dumps({"status": "enabled"}), id="all_activated"),
+        pytest.param([], 200, meteorjson.dumps({"status": "enabled"}), id="all_activated"),
         pytest.param([], 400, ALREADY_ENABLED_ERROR, id="all_already_enabled_on_start"),
         pytest.param([], 200, "", id="empty_body"),
         pytest.param([], 200, "not json", id="invalid_json_body"),
-        pytest.param(["Audit.SharePoint", "Audit.General"], 200, orjson.dumps({}), id="some_listed_as_enabled"),
+        pytest.param(["Audit.SharePoint", "Audit.General"], 200, meteorjson.dumps({}), id="some_listed_as_enabled"),
         pytest.param(sorted(EXPECTED_SUBSCRIPTIONS), 200, "", id="all_listed_as_enabled"),
     ],
 )
@@ -150,7 +150,7 @@ async def test_activate_subscriptions_should_continue_after_a_failure(
     mock_list_subscriptions(mocked_responses, base_url, [])
     mock_start_subscription(mocked_responses, base_url, "Audit.General", **response)
     for content_type in EXPECTED_SUBSCRIPTIONS - {"Audit.General"}:
-        mock_start_subscription(mocked_responses, base_url, content_type, status=200, body=orjson.dumps({}))
+        mock_start_subscription(mocked_responses, base_url, content_type, status=200, body=meteorjson.dumps({}))
 
     with pytest.raises(FailedToActivateSomeO365Subscriptions) as exc_info:
         await client.activate_subscriptions()
@@ -167,7 +167,7 @@ async def test_list_subscriptions_should_succeed(client, mocked_responses, base_
     mocked_responses.get(
         f"{base_url}/subscriptions/list",
         status=200,
-        body=orjson.dumps(
+        body=meteorjson.dumps(
             [
                 {"contentType": "Audit.SharePoint", "status": "enabled"},
                 {"contentType": "Audit.Exchange", "status": "Enabled"},
@@ -254,7 +254,7 @@ async def test_get_subscription_contents_should_succeed(
     if end_time:
         params["endTime"] = end_time if isinstance(end_time, str) else end_time.isoformat("T")
     url = f"{base_url}/subscriptions/content?{urlencode(params)}"
-    mocked_responses.get(url, status=200, body=orjson.dumps([make_content(1), make_content(2)]))
+    mocked_responses.get(url, status=200, body=meteorjson.dumps([make_content(1), make_content(2)]))
 
     pages = [page async for page in client.get_subscription_contents("Audit.SharePoint", start_time, end_time)]
 
@@ -267,10 +267,10 @@ async def test_get_subscription_contents_with_pagination_should_succeed(client, 
     mocked_responses.get(
         f"{base_url}/subscriptions/content?contentType=Audit.SharePoint",
         status=200,
-        body=orjson.dumps([make_content(1), make_content(2)]),
+        body=meteorjson.dumps([make_content(1), make_content(2)]),
         headers={"NextPageUri": next_page_uri},
     )
-    mocked_responses.get(next_page_uri, status=200, body=orjson.dumps([make_content(3)]))
+    mocked_responses.get(next_page_uri, status=200, body=meteorjson.dumps([make_content(3)]))
 
     pages = [page async for page in client.get_subscription_contents("Audit.SharePoint")]
 
@@ -308,10 +308,10 @@ async def test_get_subscription_contents_should_retry_only_the_failed_page(
     first_page_uri = f"{base_url}/subscriptions/content?contentType=Audit.SharePoint"
     next_page_uri = f"{first_page_uri}&nextPage=2"
     mocked_responses.get(
-        first_page_uri, status=200, body=orjson.dumps([make_content(1)]), headers={"NextPageUri": next_page_uri}
+        first_page_uri, status=200, body=meteorjson.dumps([make_content(1)]), headers={"NextPageUri": next_page_uri}
     )
     mocked_responses.get(next_page_uri, **failure)
-    mocked_responses.get(next_page_uri, status=200, body=orjson.dumps([make_content(2)]))
+    mocked_responses.get(next_page_uri, status=200, body=meteorjson.dumps([make_content(2)]))
 
     pages = [page async for page in client.get_subscription_contents("Audit.SharePoint")]
 
@@ -326,7 +326,7 @@ async def test_get_content_should_succeed(client, mocked_responses):
         {"Id": "80c76bd2-9d81-4c57-a97a-accfc3443dca", "Operation": "PasswordLogonInitialAuthUsingPassword"},
         {"Id": "4e655d3f-35fa-42e0-b050-264b2d255c7a", "Operation": "PasswordLogonInitialAuthUsingPassword"},
     ]
-    mocked_responses.get(CONTENT_URI, status=200, body=orjson.dumps(events))
+    mocked_responses.get(CONTENT_URI, status=200, body=meteorjson.dumps(events))
 
     assert await client.get_content(CONTENT_URI) == events
 
@@ -361,7 +361,7 @@ async def test_get_content_should_retry_on_transient_errors(client, mocked_respo
     events = [{"Id": "1"}]
     for failure in failures:
         mocked_responses.get(CONTENT_URI, **failure)
-    mocked_responses.get(CONTENT_URI, status=200, body=orjson.dumps(events))
+    mocked_responses.get(CONTENT_URI, status=200, body=meteorjson.dumps(events))
 
     assert await client.get_content(CONTENT_URI) == events
     assert no_retry_sleep.await_count == len(failures)
@@ -399,7 +399,7 @@ async def test_get_content_should_wait_retry_after_on_throttling(
 ):
     events = [{"Id": "1"}]
     mocked_responses.get(CONTENT_URI, status=429, headers={"Retry-After": retry_after})
-    mocked_responses.get(CONTENT_URI, status=200, body=orjson.dumps(events))
+    mocked_responses.get(CONTENT_URI, status=200, body=meteorjson.dumps(events))
 
     assert await client.get_content(CONTENT_URI) == events
     no_retry_sleep.assert_awaited_once_with(expected_wait)
@@ -485,7 +485,9 @@ def test_normalize_office365_url(tenant_id, expected_url):
     [
         pytest.param(
             401,
-            orjson.dumps({"error": {"code": "AF10001", "message": "The permission set () sent in the request..."}}),
+            meteorjson.dumps(
+                {"error": {"code": "AF10001", "message": "The permission set () sent in the request..."}}
+            ),
             True,
             id="permission_error",
         ),

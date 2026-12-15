@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-12-04 - 1.24.0
+## 2026-12-15 - 1.24.0
 
 ### Added
 
@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Require `sekoia-automation-models` 1.8.0
+
+## 2026-12-14 - 1.23.3
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
 
 ## 2026-11-27 - 1.23.2
 

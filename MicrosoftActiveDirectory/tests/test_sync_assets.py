@@ -15,7 +15,7 @@ import requests
 import requests_mock
 from ldap3.core.exceptions import LDAPException
 from ldap3.extend.standard.PagedSearch import paged_search_generator
-from pydantic.v1 import ValidationError
+from pydantic import ValidationError
 from sekoia_automation.asset_connector.models.ocsf.user import UserOCSFModel
 from sekoia_automation.storage import PersistentJSON
 from sekoia_automation.trigger import Trigger

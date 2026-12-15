@@ -291,6 +291,18 @@ class NozomiDeviceAssetConnector(AssetConnector):
             cache["most_recent_ids"] = sorted(ids)
         self.log(f"Checkpoint updated - New created_at: {timestamp_ms}", level="debug")
 
+    def reset_checkpoint(self) -> None:
+        """Clear the checkpoint so all devices are re-fetched from scratch."""
+        with self.context as cache:
+            cache.pop("most_recent_created_at_ms", None)
+            cache.pop("most_recent_ids", None)
+        self._latest_checkpoint = None
+        self.log("Checkpoint reset: all devices will be re-fetched", level="info")
+
+    def get_mapped_fields(self) -> dict[str, str]:
+        """Return the declared source-to-OCSF field mapping (empty: schema-change detection disabled)."""
+        return {}
+
     def get_assets(self) -> Generator[DeviceOCSFModel, None, None]:
         self.log("Nozomi device asset generation started", level="info")
 

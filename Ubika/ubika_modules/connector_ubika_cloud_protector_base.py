@@ -7,9 +7,9 @@ from functools import cached_property
 from threading import Event
 
 import httpx
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
-from pydantic.v1 import Field
+from pydantic import Field
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
 
@@ -25,7 +25,7 @@ class FetchEventsException(Exception):
 class UbikaCloudProtectorConnectorConfiguration(DefaultConnectorConfiguration):
     provider: str = Field(..., description="Id of cirrus provider")
     tenant: str = Field(..., description="Id of cirrus tenant")
-    token: str = Field(..., description="API token", secret=True)
+    token: str = Field(..., description="API token", json_schema_extra={"secret": True})
 
     frequency: int = 60
     chunk_size: int = 1000
@@ -185,7 +185,7 @@ class UbikaCloudProtectorBaseConnector(Connector):
 
         # Fetch next batch
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             # if the batch is full, push it
             if len(batch_of_events) > 0:

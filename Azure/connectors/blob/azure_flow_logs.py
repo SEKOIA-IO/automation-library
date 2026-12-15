@@ -2,7 +2,7 @@
 
 from datetime import timezone
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 
 from connectors.blob import AbstractAzureBlobConnector
@@ -30,7 +30,7 @@ class AzureFlowLogsConnector(AbstractAzureBlobConnector):
         modified_result = []
         time_filter = self.last_event_date
 
-        for record in orjson.loads(data).get("records", []):
+        for record in meteorjson.loads(data).get("records", []):
             record_time = isoparse(record["time"]).astimezone(timezone.utc)
 
             # If the record is too old, ignore it.
@@ -52,4 +52,4 @@ class AzureFlowLogsConnector(AbstractAzureBlobConnector):
                             {**result, "aclID": flow["aclID"], "rule": group["rule"], "flow.0": entry}
                         )
 
-        return [orjson.dumps(value).decode("utf-8") for value in modified_result]
+        return [meteorjson.dumps(value).decode("utf-8") for value in modified_result]

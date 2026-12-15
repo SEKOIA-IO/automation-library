@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import orjson
+import meteorjson
 import pytest
 from faker import Faker
 
@@ -66,19 +66,19 @@ async def test_aws_s3_records_trigger_parse_content(faker: Faker, connector: Aws
         ]
     }
 
-    async with async_temporary_file(orjson.dumps(data_1)) as f:
+    async with async_temporary_file(meteorjson.dumps(data_1)) as f:
         assert await async_list(connector._parse_content(f)) == [
-            orjson.dumps(record).decode("utf-8") for record in data_1.get("Records")
+            meteorjson.dumps(record).decode("utf-8") for record in data_1.get("Records")
         ]
 
-    async with async_temporary_file(orjson.dumps(data_2)) as f:
+    async with async_temporary_file(meteorjson.dumps(data_2)) as f:
         assert await async_list(connector._parse_content(f)) == [
-            orjson.dumps(record).decode("utf-8") for record in data_2.get("Records")
+            meteorjson.dumps(record).decode("utf-8") for record in data_2.get("Records")
         ]
 
-    async with async_temporary_file(orjson.dumps(data_3)) as f:
+    async with async_temporary_file(meteorjson.dumps(data_3)) as f:
         assert await async_list(connector._parse_content(f)) == [
-            orjson.dumps(record).decode("utf-8") for record in data_3.get("Records") if record != {}
+            meteorjson.dumps(record).decode("utf-8") for record in data_3.get("Records") if record != {}
         ]
 
     async with async_temporary_file(b"") as f:

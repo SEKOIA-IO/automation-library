@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-import orjson
+import meteorjson
 import requests
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import Connector
@@ -175,7 +175,7 @@ class UpwindDetectionsConnector(Connector):
             if last_seen == since and detection_id in seen_ids:
                 continue
 
-            outgoing.append(orjson.dumps(detection).decode("utf-8"))
+            outgoing.append(meteorjson.dumps(detection).decode("utf-8"))
 
             if last_seen > most_recent:
                 most_recent = last_seen

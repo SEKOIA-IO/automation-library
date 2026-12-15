@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-14 - 1.0.3
+
+### Changed
+
+- Replace orjson with meteorjson and update sekoia-automation-sdk to 1.30.0 (orjson has unpatched vulnerabilities)
+- Build the NHub connector URL from the configured URL without a double slash (pydantic 2 adds a trailing slash to URLs)
+- Require Python 3.11, as the SDK does
+
 ## 2024-06-19 - 1.0.2
 
 ### Fixed
