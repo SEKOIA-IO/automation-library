@@ -148,10 +148,6 @@ class AbstractSingularityConnector(AsyncConnector, ABC):
         if self._session:
             await self._session.close()
 
-    def run(self) -> None:  # pragma: no cover
-        loop = asyncio.get_event_loop()
-        loop.run_until_complete(self.async_run())
-
 
 class SingularityIdentityConnector(AbstractSingularityConnector):
     product_name = "Identity"

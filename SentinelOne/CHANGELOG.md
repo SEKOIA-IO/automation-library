@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fix the code style issues reported by ruff.
 - Update typing to make Mypy happy.
+- Fix the start of the Singularity connectors on Python 3.14, which no longer creates an event loop implicitly.
 
 ## 2026-12-14 - 1.23.5
 
