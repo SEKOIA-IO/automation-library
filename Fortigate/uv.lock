@@ -292,7 +292,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "requests", specifier = ">=2.34.2,<3" },
-    { name = "sekoia-automation-sdk", specifier = ">=1.30.0,<2" },
+    { name = "sekoia-automation-sdk", specifier = ">=1.30.1,<2" },
 ]
 
 [package.metadata.requires-dev]
@@ -1537,7 +1537,7 @@ wheels = [
 
 [[package]]
 name = "sekoia-automation-sdk"
-version = "1.30.0"
+version = "1.30.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiocsv" },
@@ -1560,9 +1560,9 @@ dependencies = [
     { name = "sentry-sdk" },
     { name = "tenacity" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/18/a2/330ae65ad12a6ce363dc3cf40ccbfc9b7c8cb50fe12bc0fb364b9ebfad6a/sekoia_automation_sdk-1.30.0.tar.gz", hash = "sha256:4d5c365da2323f62b8b8bfcd7c7f0d07f08a1c76ed8b7bc2bbdd6f885b9f8d1f", size = 79523, upload-time = "2026-12-12T14:04:22.368Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0c/5b/8a1b43a74a2428ae7b551341362aa70c693ecb85d091c6b9f81356af86af/sekoia_automation_sdk-1.30.1.tar.gz", hash = "sha256:a62cf51cf721959e9d73b1e987dbc2d703989fdedb21e44af5e2c14864250373", size = 79565, upload-time = "2026-12-15T09:57:11.897Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/ab/40a6b5d3a43fa1224812239aa5eb28a1b6789344c141af879cdf19f3c735/sekoia_automation_sdk-1.30.0-py3-none-any.whl", hash = "sha256:262d33efa2557b1609f227ed964765f0feae40dedb775faf9757c0570f47b182", size = 115791, upload-time = "2026-12-12T14:04:21.314Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/0b/4871cb98c8a220243176678184e0c718f0374491ee74e220921ccf2fa2dd/sekoia_automation_sdk-1.30.1-py3-none-any.whl", hash = "sha256:9430e8088d6dd07973d937fbad5d8251b88fbe1acaed6e914cc03b70ab204895", size = 115860, upload-time = "2026-12-15T09:57:10.788Z" },
 ]
 
 [[package]]
