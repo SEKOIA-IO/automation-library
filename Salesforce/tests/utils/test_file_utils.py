@@ -2,6 +2,7 @@
 
 import csv
 import os
+from unittest.mock import AsyncMock, MagicMock
 
 import aiofiles
 import pytest
@@ -98,3 +99,48 @@ async def test_save_response_to_temporary_file(tmp_path, session_faker):
     await delete_file(file_path)
 
     assert not os.path.exists(file_path)
+
+
+@pytest.mark.asyncio
+async def test_save_response_to_temporary_file_removes_partial_file_on_error(tmp_path):
+    """
+    A download interrupted in the middle does not leave a partial file on the disk.
+
+    Args:
+        tmp_path: Path
+    """
+    response = MagicMock()
+    response.content.read = AsyncMock(side_effect=[b"EVENT_ID,VALUE\n", ConnectionResetError("connection lost")])
+
+    with pytest.raises(ConnectionResetError):
+        await save_response_to_temp_file(response, temp_dir=str(tmp_path))
+
+    assert os.listdir(tmp_path) == []
+
+
+@pytest.mark.asyncio
+async def test_delete_missing_file(tmp_path):
+    """
+    Deleting a file that no longer exists does not fail.
+
+    Args:
+        tmp_path: Path
+    """
+    await delete_file(os.path.join(tmp_path, "missing.csv"))
+
+
+@pytest.mark.asyncio
+async def test_csv_file_content_with_multiline_values(tmp_path):
+    """
+    Quoted values spanning several lines are read as a single value.
+
+    Args:
+        tmp_path: Path
+    """
+    file_path = os.path.join(tmp_path, "multiline.csv")
+    with open(file_path, "w", newline="") as file:
+        file.write('EVENT_ID,QUERY\r\n1,"SELECT Id\r\nFROM Account"\r\n2,simple\r\n')
+
+    result = [row async for row in csv_file_as_rows(file_path)]
+
+    assert result == [{"EVENT_ID": "1", "QUERY": "SELECT Id\r\nFROM Account"}, {"EVENT_ID": "2", "QUERY": "simple"}]
