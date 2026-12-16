@@ -205,6 +205,12 @@ mapping:
       type: "string"
       description: "Cloud provider (azure, aws, gcp, …)"
 
+    - source: "cloud.instanceId"
+      target: "device.instance_uid"
+      type: "string"
+      logic: "Cloud instance ID without surrounding spaces; null when empty or a placeholder"
+      description: "ID of the cloud instance of the endpoint"
+
     # USER / DESCRIPTION
     - source: "associatedPerson.name"
       target: "device.desc"
@@ -334,6 +340,7 @@ mapping:
               "name": "00000000-0000-0000-0000-000000000010"
             },
             "region": "azure",
+            "instance_uid": "00000000-0000-0000-0000-000000000040",
             "is_managed": true,
             "is_compliant": false,
             "is_trusted": false,
