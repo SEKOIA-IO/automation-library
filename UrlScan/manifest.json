@@ -28,7 +28,7 @@
   "name": "urlscan.io",
   "uuid": "7b92dd21-ceab-4450-a3bc-99d1669f2e18",
   "slug": "urlscan",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "categories": [
     "Threat Intelligence"
   ],

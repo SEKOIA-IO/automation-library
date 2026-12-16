@@ -2,6 +2,7 @@
 
 import csv
 import datetime
+import os
 from posixpath import join as urljoin
 from unittest.mock import MagicMock
 
@@ -13,7 +14,6 @@ from aioresponses import aioresponses
 
 from client.http_client import AuthenticationError, LogType, SalesforceHttpClient
 from client.schemas.log_file import EventLogFile, SalesforceEventLogFilesResponse
-from utils.file_utils import delete_file
 
 
 @pytest.mark.asyncio
@@ -294,27 +294,58 @@ async def test_salesforce_http_client_error_response_with_non_401_status(session
         assert e.message == error_message
 
 
+def _event_log_file(session_faker) -> EventLogFile:
+    return EventLogFile(
+        Id=session_faker.pystr(),
+        EventType=session_faker.pystr(),
+        LogFile=session_faker.pystr(),
+        LogDate=session_faker.date_time().isoformat(),
+        CreatedDate=session_faker.date_time().isoformat(),
+        LogFileLength=session_faker.pyfloat(),
+    )
+
+
+async def _read_csv_file(file_path: str) -> list[dict[str, str]]:
+    file_content = []
+    async with aiofiles.open(file_path, encoding="utf-8", newline="") as file:
+        async for row in aiocsv.AsyncDictReader(file, delimiter=","):
+            file_content.append(row)
+
+    return file_content
+
+
 @pytest.mark.asyncio
-async def test_salesforce_http_client_get_log_file_content(session_faker, http_token, csv_content):
+async def test_salesforce_http_client_session_has_timeout():
+    """The session used to download log files never waits forever, but has no overall deadline."""
+    previous_session = SalesforceHttpClient._session
+    SalesforceHttpClient._session = None
+
+    try:
+        async with SalesforceHttpClient.session() as session:
+            assert session.timeout.total is None
+            assert session.timeout.connect == 60
+            assert session.timeout.sock_connect == 30
+            assert session.timeout.sock_read == 300
+
+        await session.close()
+    finally:
+        SalesforceHttpClient._session = previous_session
+
+
+@pytest.mark.asyncio
+async def test_salesforce_http_client_download_log_file(session_faker, http_token, csv_content, tmp_path):
     """
-    Test SalesforceHttpClient.get_log_file_content.
+    Test SalesforceHttpClient.download_log_file.
 
     Args:
         session_faker: Faker
         http_token: SalesforceToken
         csv_content: str
+        tmp_path: Path
     """
     with aioresponses() as mocked_responses:
         base_url = session_faker.uri()
-
-        log_file = EventLogFile(
-            Id=session_faker.pystr(),
-            EventType=session_faker.pystr(),
-            LogFile=session_faker.pystr(),
-            LogDate=session_faker.date_time().isoformat(),
-            CreatedDate=session_faker.date_time().isoformat(),
-            LogFileLength=session_faker.pyfloat(),
-        )
+        log_file = _event_log_file(session_faker)
 
         client = SalesforceHttpClient(
             client_id=session_faker.pystr(), client_secret=session_faker.pystr(), base_url=base_url
@@ -334,33 +365,29 @@ async def test_salesforce_http_client_get_log_file_content(session_faker, http_t
             headers={"Content-Length": "1"},
         )
 
-        result_content, result_file = await client.get_log_file_content(log_file, persist_to_file=False)
+        async with client.download_log_file(log_file, chunk_size=16, temp_dir=str(tmp_path)) as result_file:
+            assert os.path.dirname(result_file) == str(tmp_path)
+            assert await _read_csv_file(result_file) == list(csv.DictReader(csv_content.splitlines(), delimiter=","))
 
-        assert result_content == list(csv.DictReader(csv_content.splitlines(), delimiter=","))
-        assert result_file is None
+        assert not os.path.exists(result_file)
 
 
 @pytest.mark.asyncio
-async def test_salesforce_http_client_get_log_file_content_2(session_faker, http_token, csv_content):
+async def test_salesforce_http_client_download_log_file_deleted_on_error(
+    session_faker, http_token, csv_content, tmp_path
+):
     """
-    Test SalesforceHttpClient.get_log_file_content.
+    The temporary file is deleted when the processing of its content fails.
 
     Args:
         session_faker: Faker
         http_token: SalesforceToken
         csv_content: str
+        tmp_path: Path
     """
     with aioresponses() as mocked_responses:
         base_url = session_faker.uri()
-
-        log_file = EventLogFile(
-            Id=session_faker.pystr(),
-            EventType=session_faker.pystr(),
-            LogFile=session_faker.pystr(),
-            LogDate=session_faker.date_time().isoformat(),
-            CreatedDate=session_faker.date_time().isoformat(),
-            LogFileLength=session_faker.pyfloat(),
-        )
+        log_file = _event_log_file(session_faker)
 
         client = SalesforceHttpClient(
             client_id=session_faker.pystr(), client_secret=session_faker.pystr(), base_url=base_url
@@ -377,45 +404,33 @@ async def test_salesforce_http_client_get_log_file_content_2(session_faker, http
             url=urljoin(base_url, log_file.LogFile.lstrip("/")),
             status=200,
             body=csv_content.encode("utf-8"),
-            headers={"Content-Length": "1"},
         )
 
-        result_content, result_file = await client.get_log_file_content(log_file, persist_to_file=True)
+        with pytest.raises(RuntimeError):
+            async with client.download_log_file(log_file, temp_dir=str(tmp_path)) as result_file:
+                assert os.path.exists(result_file)
 
-        assert result_content is None
-        assert result_file is not None
+                raise RuntimeError("cannot forward events")
 
-        file_content = []
-        async with aiofiles.open(result_file, encoding="utf-8") as file:
-            async for row in aiocsv.AsyncDictReader(file, delimiter=","):
-                file_content.append(row)
-
-        await delete_file(result_file)
-
-        assert file_content == list(csv.DictReader(csv_content.splitlines(), delimiter=","))
+        assert os.listdir(tmp_path) == []
 
 
 @pytest.mark.asyncio
-async def test_salesforce_http_client_get_log_file_content_3(session_faker, http_token, csv_content):
+async def test_salesforce_http_client_download_log_file_retry_on_auth_error(
+    session_faker, http_token, csv_content, tmp_path
+):
     """
-    Test SalesforceHttpClient.get_log_file_content with retry on auth error.
+    Test SalesforceHttpClient.download_log_file with retry on auth error.
 
     Args:
         session_faker: Faker
         http_token: SalesforceToken
         csv_content: str
+        tmp_path: Path
     """
     with aioresponses() as mocked_responses:
         base_url = session_faker.uri()
-
-        log_file = EventLogFile(
-            Id=session_faker.pystr(),
-            EventType=session_faker.pystr(),
-            LogFile=session_faker.pystr(),
-            LogDate=session_faker.date_time().isoformat(),
-            CreatedDate=session_faker.date_time().isoformat(),
-            LogFileLength=session_faker.pyfloat(),
-        )
+        log_file = _event_log_file(session_faker)
 
         client = SalesforceHttpClient(
             client_id=session_faker.pystr(), client_secret=session_faker.pystr(), base_url=base_url
@@ -445,16 +460,7 @@ async def test_salesforce_http_client_get_log_file_content_3(session_faker, http
             headers={"Content-Length": "1"},
         )
 
-        result_content, result_file = await client.get_log_file_content(log_file, persist_to_file=True)
+        async with client.download_log_file(log_file, temp_dir=str(tmp_path)) as result_file:
+            assert await _read_csv_file(result_file) == list(csv.DictReader(csv_content.splitlines(), delimiter=","))
 
-        assert result_content is None
-        assert result_file is not None
-
-        file_content = []
-        async with aiofiles.open(result_file, encoding="utf-8") as file:
-            async for row in aiocsv.AsyncDictReader(file, delimiter=","):
-                file_content.append(row)
-
-        await delete_file(result_file)
-
-        assert file_content == list(csv.DictReader(csv_content.splitlines(), delimiter=","))
+        assert not os.path.exists(result_file)

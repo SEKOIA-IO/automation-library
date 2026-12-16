@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import DefaultConnectorConfiguration
 
@@ -202,7 +202,7 @@ class SophosFusionDetectionsTrigger(SophosConnector):
             if created_at is not None and (most_recent_timestamp is None or created_at > most_recent_timestamp):
                 most_recent_timestamp = float(created_at)
 
-            events.append(orjson.dumps(clean_detection(detection)).decode("utf-8"))
+            events.append(meteorjson.dumps(clean_detection(detection)).decode("utf-8"))
 
         if most_recent_timestamp is not None:
             EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(int(time.time() - most_recent_timestamp))

@@ -32,7 +32,6 @@ exclude = ["tests/*", "main.py"]
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.12"
-orjson = "^3.10.16"
 elasticsearch = "^8.17.2"
 aiohttp = "^3.13.4"
 tenacity = "^9.1.2"
@@ -53,8 +52,7 @@ addopts = "  --strict-markers\n  --tb=short\n  --cov=elasticsearch_module\n  --c
 omit = ["tests/*", "main.py"]
 
 [tool.poetry.dependencies.sekoia-automation-sdk]
-extras = ["all"]
-version = "^1.18.3"
+version = "^1.30.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "*"

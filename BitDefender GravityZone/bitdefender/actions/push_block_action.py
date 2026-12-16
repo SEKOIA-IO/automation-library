@@ -8,7 +8,7 @@ class PushBlockAction(BitdefenderAction):
 
     def run(self, arguments: dict) -> dict:
         parsed_args: BlockListModel = parse_push_block(arguments)
-        args = parsed_args.dict(exclude_none=True, by_alias=True)
+        args = parsed_args.model_dump(exclude_none=True, by_alias=True)
         response = self.execute_request(prepare_push_block_endpoint(args))
 
         return {"result": response.get("result", False)}

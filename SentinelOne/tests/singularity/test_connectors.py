@@ -1,10 +1,10 @@
 import itertools
-import json
+import threading
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import orjson
+import meteorjson
 import pytest
 
 from sentinelone_module.base import SentinelOneModule
@@ -93,7 +93,8 @@ def patch_connector(connector: AbstractSingularityConnector, alert_ids: list) ->
     connector.client._client = graphql
 
     result_events = [
-        orjson.dumps({**alert["node"], **details}).decode("utf-8") for alert in first_page_alerts + second_page_alerts
+        meteorjson.dumps({**alert["node"], **details}).decode("utf-8")
+        for alert in first_page_alerts + second_page_alerts
     ]
 
     connector.push_data_to_intakes = mock_push_data_to_intakes(result_events)
@@ -117,3 +118,22 @@ async def test_single_run_connector_discard_already_collected_alerts(custom_test
 
     result = await patched_connector.single_run()
     assert result == 4
+
+
+def test_run_without_event_loop(custom_test_connector: CustomTestConnector) -> None:
+    """The connector starts in a thread without an event loop (Python 3.14 no longer creates one implicitly)."""
+    custom_test_connector.async_run = AsyncMock()  # type: ignore[method-assign]
+    errors: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            custom_test_connector.run()
+        except BaseException as error:
+            errors.append(error)
+
+    thread = threading.Thread(target=target)
+    thread.start()
+    thread.join()
+
+    assert errors == []
+    custom_test_connector.async_run.assert_awaited_once()

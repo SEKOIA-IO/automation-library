@@ -1,8 +1,17 @@
+import functools
+from collections.abc import Awaitable, Callable
+from typing import Any
+
 import aiohttp
 from tenacity import RetryCallState, retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from .constants import OFFICE365_RETRY_AFTER_MAX_SECONDS, OFFICE365_RETRYABLE_STATUS_CODES
-from .errors import FailedToGetO365AuditContent, FailedToGetO365SubscriptionContents, FailedToListO365Subscriptions
+from .errors import (
+    ContextualizedO365Exception,
+    FailedToGetO365AuditContent,
+    FailedToGetO365SubscriptionContents,
+    FailedToListO365Subscriptions,
+)
 from .logging import get_logger
 
 logger = get_logger()
@@ -64,3 +73,30 @@ retry_on_transient_error = retry(
     before_sleep=log_retry,
     reraise=True,
 )
+
+
+def reauthenticate_on_unauthorized[ResultT](
+    func: Callable[..., Awaitable[ResultT]],
+) -> Callable[..., Awaitable[ResultT]]:
+    """Retry a call once with a new access token when Microsoft rejects the current one (HTTP 401)
+
+    Microsoft can reject a token that is still valid on our side (e.g. revoked or rotated keys on their side):
+    a single 401 must not restart the connector. A 401 that persists with a new token is raised.
+    """
+
+    @functools.wraps(func)
+    async def wrapper(self: Any, *args: Any, **kwargs: Any) -> ResultT:
+        try:
+            return await func(self, *args, **kwargs)
+        except ContextualizedO365Exception as error:
+            if not error.is_unauthorized:
+                raise
+
+            logger.warning(
+                "The Office 365 Management API rejected the access token, retrying with a new one",
+                call=func.__name__,
+            )
+            self.reset_token()
+            return await func(self, *args, **kwargs)
+
+    return wrapper

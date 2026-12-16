@@ -1,4 +1,4 @@
-from pydantic.v1 import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny
 
 
 class DetailsModel(BaseModel):
@@ -15,8 +15,7 @@ class HashModel(DetailsModel):
     algorithm: str
     hash: str
 
-    class Config:
-        allow_population_by_field_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class PathModel(DetailsModel):
@@ -36,8 +35,7 @@ class LocalAddressModel(BaseModel):
     ip_mask: str | None = Field(None, alias="ipMask")
     port_range: str | None = Field(None, alias="portRange")
 
-    class Config:
-        allow_population_by_field_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class RemoteAddressModel(BaseModel):
@@ -49,8 +47,7 @@ class RemoteAddressModel(BaseModel):
     ip_mask: str | None = Field(None, alias="ipMask")
     port_range: str | None = Field(None, alias="portRange")
 
-    class Config:
-        allow_population_by_field_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class DirectlyConnectedModel(BaseModel):
@@ -76,8 +73,7 @@ class ConnectionModel(DetailsModel):
     remote_address: RemoteAddressModel | None = Field(None, alias="remoteAddress")
     directly_connected: DirectlyConnectedModel | None = Field(None, alias="directlyConnected")
 
-    class Config:
-        allow_population_by_field_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class RuleModel(BaseModel):
@@ -85,10 +81,9 @@ class RuleModel(BaseModel):
     Model for Rule
     """
 
-    details: DetailsModel
+    details: SerializeAsAny[DetailsModel]
 
-    class Config:
-        allow_population_by_field_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class BlockListModel(BaseModel):
@@ -99,8 +94,7 @@ class BlockListModel(BaseModel):
     type: str
     rules: list[RuleModel]
 
-    class Config:
-        allow_population_by_field_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class GetBlockListActionRequest(BaseModel):
@@ -111,8 +105,7 @@ class GetBlockListActionRequest(BaseModel):
     page: int = 1
     per_page: int = Field(30, alias="perPage")
 
-    class Config:
-        allow_population_by_field_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class ItemsModel(BaseModel):
@@ -122,7 +115,7 @@ class ItemsModel(BaseModel):
 
     type: str
     id: str
-    details: DetailsModel
+    details: SerializeAsAny[DetailsModel]
 
 
 class GetBlockListActionResponse(BaseModel):
@@ -136,8 +129,7 @@ class GetBlockListActionResponse(BaseModel):
     pages_count: int = Field(..., alias="pagesCount")
     items: list[ItemsModel]
 
-    class Config:
-        allow_population_by_field_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class RemoveBlockActionRequest(BaseModel):

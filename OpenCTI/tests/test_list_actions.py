@@ -83,7 +83,7 @@ def test_list_indicators_success(make_action, requests_mock):
     )
     request = requests_mock.last_request
     assert request.headers["Authorization"] == f"Bearer {TOKEN}"
-    assert "SekoiaIO/1.0.0" in request.headers["User-Agent"]
+    assert "SekoiaIO/1.0.1" in request.headers["User-Agent"]
     assert "query Indicators" in request.json()["query"]
     assert variables(request)["toStix"] is False
     action.error.assert_not_called()

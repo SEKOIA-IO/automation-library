@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-import orjson
+import meteorjson
 import pytest
 from ldap3.core.timezone import OffsetTzInfo
 
@@ -113,7 +113,7 @@ def test_ldap_action_serialization():
     ]
     results = action.transform_ldap_results(entries)
     try:
-        orjson.dumps(results)
+        meteorjson.dumps(results)
     except (TypeError, ValueError) as e:
         assert False, f"Serialization failed: {str(e)}"
 

@@ -6,7 +6,7 @@ from typing import Generator
 from urllib.parse import urljoin
 
 import dateutil
-import orjson
+import meteorjson
 import requests
 import structlog
 from dateutil.parser import isoparse
@@ -164,7 +164,7 @@ class ThinkstCanaryAlertsConnector(Connector):
     @staticmethod
     def events_fingerprint(incident: dict) -> str:
         events = incident.get("description", {}).get("events", [])
-        return hashlib.blake2b(orjson.dumps(events, option=orjson.OPT_SORT_KEYS), digest_size=16).hexdigest()
+        return hashlib.blake2b(meteorjson.dumps(events, option=meteorjson.OPT_SORT_KEYS), digest_size=16).hexdigest()
 
     def remember_forwarded_incident(self, incident_id: str, fingerprint: str) -> None:
         # move the incident to the most recent end, then forget the oldest incidents beyond the limit
@@ -247,7 +247,7 @@ class ThinkstCanaryAlertsConnector(Connector):
         batch_start_time = time.time()
 
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             if len(batch_of_events) > 0:
                 self.log(

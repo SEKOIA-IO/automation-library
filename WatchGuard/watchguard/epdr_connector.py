@@ -3,7 +3,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from loguru import logger
 from sekoia_automation.aio.connector import AsyncConnector
@@ -64,7 +64,7 @@ class WatchGuardEpdrConnector(AsyncConnector):
             WatchGuardClient: The WatchGuard client instance.
         """
         if self._watchguard_client is None:
-            config = WatchGuardClientConfig(**self.module.configuration.dict())
+            config = WatchGuardClientConfig(**self.module.configuration.model_dump())
             self._watchguard_client = WatchGuardClient(config)
 
         return self._watchguard_client
@@ -119,7 +119,7 @@ class WatchGuardEpdrConnector(AsyncConnector):
 
             if records:
                 total_records += len(
-                    await self.push_data_to_intakes([orjson.dumps(record).decode("utf-8") for record in records])
+                    await self.push_data_to_intakes([meteorjson.dumps(record).decode("utf-8") for record in records])
                 )
 
             # Update the last event date in the context

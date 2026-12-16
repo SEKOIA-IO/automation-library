@@ -11,7 +11,7 @@ from unittest.mock import patch
 import pytest
 import requests
 import requests_mock
-from pydantic.v1 import ValidationError
+from pydantic import ValidationError
 from sekoia_automation.asset_connector.models.ocsf.device import DeviceOCSFModel
 from sekoia_automation.storage import PersistentJSON
 from sekoia_automation.trigger import Trigger

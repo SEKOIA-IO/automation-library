@@ -7,6 +7,7 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
+from aiohttp import ClientSession
 from sekoia_automation.aio.connector import AsyncConnector
 
 from office365.metrics import FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
@@ -38,6 +39,8 @@ def backoff_delay(attempt: int) -> int:
 
 class Office365Connector(AsyncConnector):
     configuration: Office365Configuration
+    # Typed here, as mypy can't infer the type of this attribute of the SDK
+    _session: ClientSession | None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -361,10 +364,37 @@ class Office365Connector(AsyncConnector):
             await self.activate_subscriptions()
             await self.forward_events_forever(checkpoint)
         finally:
-            # Ensure client is closed on exit (cached_property stores in __dict__)
-            if "client" in self.__dict__ and not getattr(self, "_client_closed", False):
-                await self.client.close()
-                self._client_closed = True
+            await self._close_http_clients()
+
+    async def _close_http_clients(self) -> None:
+        """Close and forget the HTTP clients, as they are bound to the event loop of the current run
+
+        The SDK restarts the connector after an error by calling `run` again on the same instance, and `run`
+        creates a new event loop: a client kept from the previous run would fail with `Event loop is closed`.
+        """
+        # Forget them all first, so that none survives into the next run even if closing one fails or is cancelled:
+        # the Office 365 client (cached_property stores it in __dict__), and the session and rate limiter
+        # used by the SDK to push the events to the intake.
+        # `_session` and `_rate_limiter` are private attributes of the SDK's AsyncConnector: if the SDK renames them,
+        # test_restart_after_unauthorized_forwards_events_with_a_new_intake_session fails
+        client = self.__dict__.pop("client", None)
+        client_already_closed = getattr(self, "_client_closed", False)
+        self._client_closed = True
+        session, self._session = self._session, None
+        self._rate_limiter = None
+
+        closers = []
+        if client is not None and not client_already_closed:
+            closers.append(("Office365 client", client.close))
+        if session is not None and not session.closed:
+            closers.append(("intake session", session.close))
+
+        # Close each one independently, without hiding the error that stopped the run, if any
+        for name, close in closers:
+            try:
+                await close()
+            except Exception as error:
+                self.log_exception(error, message=f"Failed to close the {name}")
 
     def run(self) -> None:
         """Main execution thread

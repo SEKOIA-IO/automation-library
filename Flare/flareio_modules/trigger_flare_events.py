@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any, NamedTuple
 
-import orjson
+import meteorjson
 import requests
 from flareio import FlareApiClient
 from flareio.ratelimit import Limiter
@@ -180,7 +180,7 @@ class FlareEventsConnector(Connector):
             data.pop("olders", None)
             data.pop("newers", None)
         FlareEventsConnector._redact_secrets(activity)
-        serialized = orjson.dumps(activity)
+        serialized = meteorjson.dumps(activity)
         # Measured in UTF-8 bytes: at least the number of characters the SDK counts, and what the intake receives
         truncated_fields: list[str] = []
         if len(serialized) > EVENT_BYTES_MAX_SIZE and isinstance(data, dict):
@@ -205,7 +205,7 @@ class FlareEventsConnector(Connector):
             features = {}
         lists = sorted(
             (key for key, value in features.items() if isinstance(value, list)),
-            key=lambda key: len(orjson.dumps(features[key])),
+            key=lambda key: len(meteorjson.dumps(features[key])),
             reverse=True,
         )
         for key in lists:
@@ -236,10 +236,10 @@ class FlareEventsConnector(Connector):
             truncated.append(name)
             data[TRUNCATED_FIELDS] = truncated
             # Measured with the field's name listed, so that the list itself fits too
-            excess = len(orjson.dumps(activity)) - EVENT_BYTES_MAX_SIZE
-            prefix = FlareEventsConnector._longest_prefix(value, len(orjson.dumps(value)) - excess)
+            excess = len(meteorjson.dumps(activity)) - EVENT_BYTES_MAX_SIZE
+            prefix = FlareEventsConnector._longest_prefix(value, len(meteorjson.dumps(value)) - excess)
             parent[key] = value[: max(keep, prefix)]
-            serialized = orjson.dumps(activity)
+            serialized = meteorjson.dumps(activity)
         return serialized
 
     @staticmethod
@@ -251,7 +251,7 @@ class FlareEventsConnector(Connector):
         low, high = 0, min(len(value), max_size)
         while low < high:
             middle = (low + high + 1) // 2
-            if len(orjson.dumps(value[:middle])) <= max_size:
+            if len(meteorjson.dumps(value[:middle])) <= max_size:
                 low = middle
             else:
                 high = middle - 1
