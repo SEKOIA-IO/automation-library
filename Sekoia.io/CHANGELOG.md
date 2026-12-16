@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 2.85.5
+
+### Fixed
+
+- Retry the storage operations of the alert triggers for up to 5 minutes when the storage is temporarily unavailable, instead of losing the alert notification
+
 ## 2026-12-15 - 2.85.4
 
 ### Changed

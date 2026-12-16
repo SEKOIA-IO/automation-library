@@ -3,6 +3,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
+import botocore.exceptions
+import meteorjson
 import pytest
 import requests
 import requests_mock
@@ -115,12 +117,71 @@ def test_securityalertstrigger_handle_alert_send_message(
 
         _args, kwargs = alert_trigger.send_event.call_args
 
-        for entry in ["directory", "event", "event_name", "remove_directory"]:
+        for entry in ["directory", "event", "event_name"]:
             assert kwargs.get(entry) is not None
+        # The directory is removed once the event is sent
+        assert not alert_trigger._data_path.joinpath(kwargs["directory"]).exists()
 
         evt = kwargs.get("event")
         assert evt.get("file_path") == "alert.json"
         assert evt.get("alert_uuid") == notification.get("attributes").get("uuid")
+
+
+def _s3_error(code: str, status: int) -> botocore.exceptions.ClientError:
+    return botocore.exceptions.ClientError(
+        {"Error": {"Code": code}, "ResponseMetadata": {"HTTPStatusCode": status}}, "PutObject"
+    )
+
+
+def test_write_json_retries_transient_storage_error(alert_trigger, symphony_storage):
+    path = symphony_storage / "work" / "alert.json"
+    real_open = Path.open
+    calls = []
+
+    def flaky_open(self, *args, **kwargs):
+        calls.append(self)
+        if len(calls) == 1:
+            # smart_open wraps the S3 error in a ValueError
+            raise ValueError("forbidden") from _s3_error("503", 503)
+        return real_open(self, *args, **kwargs)
+
+    with patch.object(Path, "open", flaky_open), patch.object(alert_trigger._write_json.retry, "sleep"):
+        alert_trigger._write_json(path, {"uuid": "1"})
+
+    assert len(calls) == 2
+    assert json.loads(path.read_text()) == {"uuid": "1"}
+    alert_trigger.log.assert_called_once()
+    assert alert_trigger.log.call_args.kwargs["level"] == "warning"
+
+
+def test_write_json_does_not_retry_client_error(alert_trigger, symphony_storage):
+    path = symphony_storage / "work" / "alert.json"
+    error = _s3_error("AccessDenied", 403)
+
+    with (
+        patch.object(Path, "open", side_effect=error) as mock_open,
+        patch.object(alert_trigger._write_json.retry, "sleep") as sleep,
+        pytest.raises(botocore.exceptions.ClientError),
+    ):
+        alert_trigger._write_json(path, {"uuid": "1"})
+
+    assert mock_open.call_count == 1
+    sleep.assert_not_called()
+
+
+def test_send_event_with_directory_retries_storage_error_before_sending(alert_trigger, symphony_storage):
+    work_dir = symphony_storage / "work"
+    alert_trigger._write_json(work_dir / "alert.json", {"uuid": "1"})
+    alert_trigger.send_event = MagicMock(
+        side_effect=[botocore.exceptions.EndpointConnectionError(endpoint_url="s3"), None]
+    )
+
+    with patch.object(alert_trigger._send_event_from_directory.retry, "sleep"):
+        alert_trigger._send_event_with_directory("name", {"a": 1}, work_dir)
+
+    assert alert_trigger.send_event.call_count == 2
+    alert_trigger.send_event.assert_called_with(event_name="name", event={"a": 1}, directory="work")
+    assert not work_dir.exists()
 
 
 @pytest.fixture
@@ -1515,6 +1576,13 @@ class TestAlertEventsThresholdTrigger_EventFetching:
     def test_send_threshold_event_with_events(self, threshold_trigger, sample_threshold_alert, sample_events):
         """Test sending threshold event with events included."""
         threshold_trigger._ensure_initialized()
+        saved_events = []
+
+        def read_events(event_name, event, directory):
+            with (threshold_trigger._data_path / directory / "events.json").open("rb") as f:
+                saved_events.extend(meteorjson.loads(f.read()))
+
+        threshold_trigger.send_event.side_effect = read_events
 
         context = {
             "reason": "volume_threshold",
@@ -1542,17 +1610,7 @@ class TestAlertEventsThresholdTrigger_EventFetching:
         assert event["events_file_path"] == "events.json"
         assert event["fetched_events_count"] == 3
 
-        # Verify events.json file was created
-        directory = kwargs["directory"]
-        work_dir = threshold_trigger._data_path / directory
-        events_file = work_dir / "events.json"
-        assert events_file.exists()
-
-        # Verify events content
-        import meteorjson
-
-        with events_file.open("rb") as f:
-            saved_events = meteorjson.loads(f.read())
+        # Verify events.json was written before sending, then removed
         assert len(saved_events) == 3
         assert saved_events[0]["uuid"] == "event-uuid-1"
 

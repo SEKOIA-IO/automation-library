@@ -2,21 +2,64 @@ import time
 import uuid
 from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from posixpath import join as urljoin
 from threading import Event, Lock, Thread
 from typing import Any, ClassVar
 
+import botocore.exceptions
 import meteorjson
 import requests
 import urllib3
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tenacity import (
+    RetryCallState,
+    retry,
+    retry_if_exception,
+    retry_if_exception_type,
+    stop_after_attempt,
+    stop_after_delay,
+    wait_exponential,
+)
 
 from sekoiaio.utils import user_agent
 
 from .base import _SEKOIANotificationBaseTrigger
 from .helpers.state_manager import AlertStateManager
 from .metrics import EVENTS_FILTERED, EVENTS_FORWARDED, STATE_SIZE, THRESHOLD_CHECKS
+
+_TRANSIENT_STORAGE_ERROR_CODES = {"SlowDown", "Throttling", "ThrottlingException", "RequestTimeout"}
+
+
+def _is_transient_storage_error(exc: BaseException | None) -> bool:
+    # smart_open wraps the S3 ClientError in a ValueError: walk the cause chain
+    while exc is not None:
+        if isinstance(exc, (botocore.exceptions.ConnectionError, botocore.exceptions.HTTPClientError)):
+            return True
+        if isinstance(exc, botocore.exceptions.ClientError):
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") or 0
+            return status >= 500 or exc.response.get("Error", {}).get("Code") in _TRANSIENT_STORAGE_ERROR_CODES
+        exc = exc.__cause__
+    return False
+
+
+def _log_storage_retry(retry_state: RetryCallState) -> None:
+    exc = retry_state.outcome.exception() if retry_state.outcome else None
+    sleep = retry_state.next_action.sleep if retry_state.next_action else 0
+    retry_state.args[0].log(
+        f"Storage unavailable, retrying in {sleep:.0f}s (attempt {retry_state.attempt_number}): {exc!r}",
+        level="warning",
+    )
+
+
+# The storage can be unavailable for a few minutes (e.g. during a migration): an alert notification is not replayed
+_storage_retry = retry(
+    reraise=True,
+    retry=retry_if_exception(_is_transient_storage_error),
+    wait=wait_exponential(max=30),
+    stop=stop_after_delay(300),
+    before_sleep=_log_storage_retry,
+)
 
 
 class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
@@ -73,12 +116,8 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
 
         work_dir = self._data_path.joinpath("sekoiaio_securityalerts").joinpath(str(uuid.uuid4()))
         alert_path = work_dir.joinpath("alert.json")
-        work_dir.mkdir(parents=True, exist_ok=True)
+        self._write_json(alert_path, alert)
 
-        with alert_path.open("w") as fp:
-            fp.write(meteorjson.dumps(alert).decode("utf-8"))
-
-        directory = str(work_dir.relative_to(self._data_path))
         file_path = str(alert_path.relative_to(work_dir))
 
         alert_short_id = alert.get("short_id")
@@ -112,15 +151,28 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
             "first_seen_at": alert.get("first_seen_at"),
         }
 
-        self.send_event(
-            event_name=f"Sekoia.io Alert: {alert_short_id}",
-            event=event,
-            directory=directory,
-            remove_directory=True,
-        )
+        self._send_event_with_directory(f"Sekoia.io Alert: {alert_short_id}", event, work_dir)
 
     def _filter_notifications(self, message) -> bool:
         return True
+
+    @_storage_retry
+    def _write_json(self, path: Path, data: Any) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w") as fp:
+            fp.write(meteorjson.dumps(data).decode("utf-8"))
+
+    @_storage_retry
+    def _send_event_from_directory(self, event_name: str, event: dict[str, Any], directory: str) -> None:
+        # send_event lists the directory in the storage before sending; nothing touches the storage after
+        self.send_event(event_name=event_name, event=event, directory=directory)
+
+    def _send_event_with_directory(self, event_name: str, event: dict[str, Any], work_dir: Path) -> None:
+        # Remove the directory out of the retry, so that a cleanup failure never sends the event twice
+        try:
+            self._send_event_from_directory(event_name, event, str(work_dir.relative_to(self._data_path)))
+        finally:
+            self._rm_tree(work_dir)
 
     @retry(
         reraise=True,
@@ -240,12 +292,8 @@ class AlertCommentCreatedTrigger(SecurityAlertsTrigger):
 
         work_dir = self._data_path.joinpath("sekoiaio_securityalerts").joinpath(str(uuid.uuid4()))
         alert_path = work_dir.joinpath("alert.json")
-        work_dir.mkdir(parents=True, exist_ok=True)
+        self._write_json(alert_path, alert)
 
-        with alert_path.open("w") as fp:
-            fp.write(meteorjson.dumps(alert).decode("utf-8"))
-
-        directory = str(work_dir.relative_to(self._data_path))
         file_path = str(alert_path.relative_to(work_dir))
 
         alert_short_id = alert.get("short_id")
@@ -273,12 +321,7 @@ class AlertCommentCreatedTrigger(SecurityAlertsTrigger):
             "first_seen_at": alert.get("first_seen_at"),
         }
 
-        self.send_event(
-            event_name=f"Sekoia.io Alert: {alert_short_id}",
-            event=event,
-            directory=directory,
-            remove_directory=True,
-        )
+        self._send_event_with_directory(f"Sekoia.io Alert: {alert_short_id}", event, work_dir)
 
     @retry(
         reraise=True,
@@ -941,20 +984,15 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
         # Write alert data to temp directory
         work_dir = self._data_path.joinpath("sekoiaio_alert_threshold").joinpath(str(uuid.uuid4()))
         alert_path = work_dir.joinpath("alert.json")
-        work_dir.mkdir(parents=True, exist_ok=True)
-
-        with alert_path.open("w") as fp:
-            fp.write(meteorjson.dumps(alert).decode("utf-8"))
+        self._write_json(alert_path, alert)
 
         # Write events if provided
         events_file_path: str | None = None
         if events is not None:
             events_path = work_dir.joinpath("events.json")
-            with events_path.open("w") as fp:
-                fp.write(meteorjson.dumps(events).decode("utf-8"))
+            self._write_json(events_path, events)
             events_file_path = str(events_path.relative_to(work_dir))
 
-        directory = str(work_dir.relative_to(self._data_path))
         file_path = str(alert_path.relative_to(work_dir))
 
         # Build event payload — consistent with SecurityAlertsTrigger + threshold context
@@ -1001,12 +1039,7 @@ class AlertEventsThresholdTrigger(SecurityAlertsTrigger):
             event["events_file_path"] = events_file_path
             event["fetched_events_count"] = len(events) if events else 0
 
-        self.send_event(
-            event_name=f"Sekoia.io Alert Threshold: {alert_short_id}",
-            event=event,
-            directory=directory,
-            remove_directory=True,
-        )
+        self._send_event_with_directory(f"Sekoia.io Alert Threshold: {alert_short_id}", event, work_dir)
 
     def _evaluate_thresholds(
         self,
