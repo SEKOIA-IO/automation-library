@@ -1,5 +1,6 @@
 from sekoia_automation.asset_connector.models.ocsf.device import (
     Device,
+    DeviceHardwareInfo,
     DeviceTypeId,
     DeviceTypeStr,
     NetworkInterface,
@@ -108,6 +109,8 @@ class TenableDeviceMapper:
             name=self.display_name,
             os=self.build_operating_system(),
             region=self.cloud_region,
+            instance_uid=self.cloud_instance_id,
+            hw_info=self.build_hardware_info(),
             ip=self.first_ipv4,
             network_interfaces=self.build_asset_network_interfaces(),
             first_seen_time=parse_datetime_to_timestamp(self.timestamps.first_seen if self.timestamps else None),
@@ -135,6 +138,46 @@ class TenableDeviceMapper:
         azure_location = cloud.azure.location if cloud and cloud.azure else None
         gcp_zone = cloud.gcp.zone if cloud and cloud.gcp else None
         return aws_region or azure_location or gcp_zone
+
+    # Values firmware and products put in place of an identifier they do not know
+    PLACEHOLDER_IDENTIFIERS = frozenset(
+        {
+            "0",
+            "default string",
+            "n/a",
+            "none",
+            "not applicable",
+            "not specified",
+            "null",
+            "system serial number",
+            "to be filled by o.e.m.",
+            "unknown",
+        }
+    )
+
+    @classmethod
+    def identifier_or_none(cls, value: str | None) -> str | None:
+        """Return the identifier without surrounding spaces, None when it is empty or a placeholder."""
+        value = (value or "").strip()
+        if not value or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+            return None
+        return value
+
+    @property
+    def cloud_instance_id(self) -> str | None:
+        """The cloud instance ID of the asset: AWS EC2 instance ID, otherwise Azure VM ID, otherwise GCP instance ID."""
+        cloud = self.asset_info.cloud
+        candidates = (
+            cloud.aws.ec2_instance_id if cloud and cloud.aws else None,
+            cloud.azure.vm_id if cloud and cloud.azure else None,
+            cloud.gcp.instance_id if cloud and cloud.gcp else None,
+        )
+        return next((value for value in map(self.identifier_or_none, candidates) if value), None)
+
+    def build_hardware_info(self) -> DeviceHardwareInfo | None:
+        """The hardware information of the asset: its serial number, None when unknown, empty or a placeholder."""
+        serial_number = self.identifier_or_none(self.asset_info.serial_number)
+        return DeviceHardwareInfo(serial_number=serial_number) if serial_number else None
 
     def build_asset_network_interfaces(self) -> list[NetworkInterface] | None:
         """
