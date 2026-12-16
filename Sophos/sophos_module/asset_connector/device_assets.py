@@ -91,6 +91,7 @@ class SophosDeviceAssetConnector(AssetConnector):
             "tenant_id": endpoint.tenant.id if endpoint.tenant else None,
             "isolation_status": endpoint.isolation.status if endpoint.isolation else None,
             "isolation_adminIsolated": endpoint.isolation.adminIsolated if endpoint.isolation else None,
+            "cloud_instanceId": endpoint.cloud.instanceId if endpoint.cloud else None,
         }
 
         try:
@@ -335,6 +336,7 @@ class SophosDeviceAssetConnector(AssetConnector):
 
         # Cloud region
         region: str | None = endpoint.cloud.provider if endpoint.cloud else None
+        instance_uid: str | None = self._identifier_or_none(endpoint.cloud.instanceId if endpoint.cloud else None)
 
         # Associated person (user)
         person_name: str | None = endpoint.associatedPerson.name if endpoint.associatedPerson else None
@@ -362,6 +364,7 @@ class SophosDeviceAssetConnector(AssetConnector):
             network_interfaces=interfaces,
             org=org,
             region=region,
+            instance_uid=instance_uid,
             is_managed=True,
             is_trusted=self._is_trusted(endpoint),
             last_seen_time=last_seen_ts,
@@ -409,6 +412,17 @@ class SophosDeviceAssetConnector(AssetConnector):
                 break
             params["pageFromKey"] = next_key
 
+    # Values products put in place of an identifier they do not know
+    PLACEHOLDER_IDENTIFIERS = frozenset({"0", "n/a", "none", "not applicable", "not specified", "null", "unknown"})
+
+    @classmethod
+    def _identifier_or_none(cls, value: str | None) -> str | None:
+        """Return the identifier without surrounding spaces, None when it is empty or a placeholder."""
+        value = (value or "").strip()
+        if not value or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+            return None
+        return value
+
     def get_mapped_fields(self) -> dict[str, str]:
         """Return the Sophos → OCSF field mapping for schema-change fingerprinting."""
         return {
@@ -425,6 +439,7 @@ class SophosDeviceAssetConnector(AssetConnector):
             "isolation.status": "device.is_trusted",
             "group.name": "device.groups",
             "cloud.provider": "device.region",
+            "cloud.instanceId": "device.instance_uid",
             "associatedPerson.name": "device.desc",
             "lastSeenAt": "device.last_seen_time",
             "registeredAt": "device.created_time",

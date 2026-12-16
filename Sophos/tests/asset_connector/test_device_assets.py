@@ -415,10 +415,23 @@ class TestMapDeviceFields:
         assert result.device.is_compliant is False
         assert result.device.is_managed is True
         assert result.device.region == "azure"
+        assert result.device.instance_uid == "dddddddd-0000-0000-0000-000000000001"
         assert result.device.desc == "test-computer-01\\testuser"
         assert result.activity_id == 2
         assert result.class_uid == 5001
         assert result.type_uid == 500102
+
+    @pytest.mark.parametrize("instance_id", [None, "", "  ", "unknown", "N/A"])
+    def test_placeholder_instance_id_is_left_out(self, connector, instance_id):
+        ep = _computer_with(cloud=SophosCloud(provider="azure", instanceId=instance_id))
+        result = connector.map_device_fields(ep)
+        assert result is not None
+        assert result.device.instance_uid is None
+
+    def test_endpoint_without_cloud_has_no_instance_id(self, connector):
+        result = connector.map_device_fields(_computer_with(cloud=None))
+        assert result is not None
+        assert result.device.instance_uid is None
 
     def test_server_mapping(self, connector):
         result = connector.map_device_fields(SERVER_ENDPOINT)
@@ -773,6 +786,11 @@ class TestComputeFingerprint:
                 _computer_with(os=SophosOS(platform="windows", name="Windows 11")),
                 id="os_change",
             ),
+            pytest.param(
+                _computer_with(cloud=SophosCloud(provider="aws", instanceId="i-0000000000000000a")),
+                _computer_with(cloud=SophosCloud(provider="aws", instanceId="i-0000000000000000b")),
+                id="cloud_instance_change",
+            ),
         ],
     )
     def test_fingerprint_changed(self, ep_a, ep_b):
@@ -1083,6 +1101,7 @@ class TestGetMappedFields:
             pytest.param("hostname", id="hostname"),
             pytest.param("lastSeenAt", id="last_seen_at"),
             pytest.param("registeredAt", id="registered_at"),
+            pytest.param("cloud.instanceId", id="cloud_instance_id"),
         ],
     )
     def test_contains_mapping(self, connector, key):
