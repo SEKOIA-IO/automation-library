@@ -169,6 +169,11 @@ def limit_references(references: list[str] | None) -> list[str]:
     return kept[:REFERENCES_MAX_COUNT]
 
 
+def _first(values: list[str] | None) -> str | None:
+    """The first value of a list Tenable returns, None when the list is empty or missing."""
+    return values[0] if values else None
+
+
 def asset_details_to_export(details: AssetDetails) -> AssetExportV2:
     """
     Convert a Get Asset Details payload into the AssetExportV2 shape.
@@ -216,10 +221,17 @@ def asset_details_to_export(details: AssetDetails) -> AssetExportV2:
     )
 
     azure_location = getattr(details, "azure_location", None)
+    aws_region = _first(details.aws_region)
+    aws_instance_id = _first(details.aws_ec2_instance_id)
+    azure_vm_id = _first(details.azure_vm_id)
+    gcp_zone = _first(details.gcp_zone)
+    gcp_instance_id = _first(details.gcp_instance_id)
     cloud = AssetCloud(
-        aws=AwsCloud(region=details.aws_region[0]) if details.aws_region else None,
-        azure=AzureCloud(location=azure_location[0]) if azure_location else None,
-        gcp=GcpCloud(zone=details.gcp_zone[0]) if details.gcp_zone else None,
+        aws=AwsCloud(region=aws_region, ec2_instance_id=aws_instance_id) if aws_region or aws_instance_id else None,
+        azure=(
+            AzureCloud(location=_first(azure_location), vm_id=azure_vm_id) if azure_location or azure_vm_id else None
+        ),
+        gcp=GcpCloud(zone=gcp_zone, instance_id=gcp_instance_id) if gcp_zone or gcp_instance_id else None,
     )
 
     return AssetExportV2(
