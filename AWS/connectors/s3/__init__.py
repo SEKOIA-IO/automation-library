@@ -7,7 +7,7 @@ from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from typing import Any, Optional
 
-import orjson
+import meteorjson
 from loguru import logger
 from pydantic import BaseModel, Field
 from sekoia_automation.storage import PersistentJSON
@@ -79,7 +79,7 @@ class AbstractAwsS3QueuedConnector(AbstractAwsConnector, metaclass=ABCMeta):
         """
         Extract the records from the SQS message
         """
-        return orjson.loads(sqs_message).get("Records") or []
+        return meteorjson.loads(sqs_message).get("Records") or []
 
     def _get_object_from_notification(self, notification: dict[str, Any]) -> tuple[str | None, str | None]:
         """

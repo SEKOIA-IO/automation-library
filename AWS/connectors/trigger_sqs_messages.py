@@ -3,7 +3,7 @@
 import os
 from typing import Any, Optional
 
-import orjson
+import meteorjson
 
 from connectors import AbstractAwsConnector, AbstractAwsConnectorConfiguration
 
@@ -68,16 +68,16 @@ class AwsSqsMessagesTrigger(AbstractAwsConnector):
 
                     timestamps_to_log.append(message_timestamp)
                     try:
-                        content = orjson.loads(message)
+                        content = meteorjson.loads(message)
                         # records are serialized right away: keeping parsed dicts would multiply the memory used
                         if self.is_aws_notification(content):
                             # The message is an AWS notification, we extract the Records field
                             records.extend(
-                                orjson.dumps(record).decode("utf-8") for record in content.get("Records", [])
+                                meteorjson.dumps(record).decode("utf-8") for record in content.get("Records", [])
                             )
                         else:
                             # The message is a raw message, we add it as is
-                            records.append(orjson.dumps(content).decode("utf-8"))
+                            records.append(meteorjson.dumps(content).decode("utf-8"))
                     except ValueError as e:
                         self.log_exception(
                             e,
