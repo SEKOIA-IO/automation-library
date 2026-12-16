@@ -1,22 +1,25 @@
 """Salesforce http client."""
 
-import csv
 from contextlib import asynccontextmanager
 from datetime import datetime
 from enum import Enum
 from posixpath import join as urljoin
-from typing import Any, AsyncGenerator, Dict, Tuple
+from typing import Any, AsyncGenerator, Dict
 from urllib.parse import urlencode
 
-from aiohttp import ClientResponse, ClientSession
+from aiohttp import ClientResponse, ClientSession, ClientTimeout
 from aiolimiter import AsyncLimiter
 from loguru import logger
 from yarl import URL
 
-from utils.file_utils import save_response_to_temp_file
+from utils.file_utils import delete_file, save_response_to_temp_file
 
 from .schemas.log_file import EventLogFile, SalesforceEventLogFilesResponse
 from .token_refresher import SalesforceTokenRefresher
+
+# Log files can weigh hundreds of MB: no overall deadline for a request,
+# but bounded waits to get a connection and between two reads of the body.
+DEFAULT_TIMEOUT = ClientTimeout(total=None, connect=60, sock_connect=30, sock_read=300)
 
 
 class LogType(Enum):
@@ -100,7 +103,11 @@ class SalesforceHttpClient(object):
             AsyncGenerator[ClientSession, None]:
         """
         if cls._session is None:
-            cls._session = ClientSession(headers={"Accept-Encoding": "gzip"}, auto_decompress=True)
+            cls._session = ClientSession(
+                headers={"Accept-Encoding": "gzip"},
+                auto_decompress=True,
+                timeout=DEFAULT_TIMEOUT,
+            )
 
         if cls._rate_limiter:
             async with cls._rate_limiter:
@@ -309,73 +316,43 @@ class SalesforceHttpClient(object):
 
         return result
 
-    async def get_log_file_content(
+    @asynccontextmanager
+    async def download_log_file(
         self,
         log_file: EventLogFile,
-        size_to_process: int = 1024 * 1024,
-        chunk_size: int = 1024,
+        chunk_size: int = 1024 * 1024,
         temp_dir: str | None = None,
-        persist_to_file: bool | None = None,
-    ) -> Tuple[list[dict[str, Any]] | None, str | None]:
+    ) -> AsyncGenerator[str, None]:
         """
-        Get log file content.
+        Download the content of a log file into a local temporary file.
 
         Api docs:
         https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_sobject_blob_retrieve.htm
         https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_event_log_file_blob.htm
 
-            Persists response into local file or return response body as dict. If persist_to_file is None, then check
-        response content-length and if it is greater than `size_to_process`, then persist to file, otherwise
-        return parsed data.
-
-            Left part of tuple is data as dict, right part is filepath on local machine.
+        The response body is written to disk chunk by chunk, so memory usage does not depend on the file size.
+        The temporary file is deleted when the context exits, including on error.
 
         Args:
             log_file: EventLogFile
-            size_to_process: int
-            chunk_size: int
-            temp_dir: str | None
-            persist_to_file: bool | None
+            chunk_size: int - number of bytes read from the response at a time
+            temp_dir: str | None - directory of the temporary file. Defaults to the system temporary directory
 
-        Returns:
-            Tuple[str, str]:
+        Yields:
+            str: path of the temporary file holding the CSV content
         """
         url = URL(urljoin(str(self.base_url), log_file.LogFile.lstrip("/")))
-        _tmp_dir = temp_dir if temp_dir is not None else "/tmp"
 
-        logger.info("Start to process log file from Salesforce. Log file is {0}", log_file.Id)
+        logger.info(
+            "Download log file {file_id} ({content_length} bytes) to a local file",
+            file_id=log_file.Id,
+            content_length=int(log_file.LogFileLength),
+        )
+
         async with self._get_request(url) as response:
-            content_length = int(log_file.LogFileLength)
+            file_name = await save_response_to_temp_file(response, chunk_size=chunk_size, temp_dir=temp_dir)
 
-            logger.info(
-                """
-                    Log file info:
-                     logfile Id: {file_id}
-                     logfile Url: {url}
-                     content length: {content_length}
-                     maximum log file size to process in memory: {size_to_process}
-                     chunk size: {chunk_size}
-                     always persist to file: {persist_to_file}
-                 """,
-                file_id=log_file.Id,
-                url=log_file.LogFile,
-                content_length=content_length,
-                size_to_process=size_to_process,
-                chunk_size=chunk_size,
-                persist_to_file=persist_to_file,
-            )
-
-            save_to_file = persist_to_file if persist_to_file is not None else content_length > size_to_process
-
-            if save_to_file:
-                logger.info("Persist log file {0} to local file", log_file.Id)
-
-                file_name = await save_response_to_temp_file(response, chunk_size=chunk_size, temp_dir=_tmp_dir)
-
-                return None, file_name
-            else:
-                logger.info("Get log file content in memory {0}", log_file.Id)
-
-                data = await response.text()
-
-                return list(csv.DictReader(data.splitlines(), delimiter=",")), None
+        try:
+            yield file_name
+        finally:
+            await delete_file(file_name)
