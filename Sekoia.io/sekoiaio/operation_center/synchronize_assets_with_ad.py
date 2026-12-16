@@ -5,7 +5,12 @@ from urllib.parse import urljoin
 
 import requests
 from pydantic import BaseModel
+from requests.adapters import HTTPAdapter
 from sekoia_automation.action import Action
+from urllib3.util.retry import Retry
+
+
+REQUEST_TIMEOUT = 120
 
 
 class UnexpectedJSONResponseError(Exception):
@@ -51,7 +56,18 @@ class SynchronizeAssetsWithAD(Action):
             "Authorization": f"Bearer {self.api_key}",
         }
 
+        retry_strategy = Retry(
+            total=3,
+            status_forcelist=[429, 502, 503, 504],
+            allowed_methods=["GET", "PUT"],
+            backoff_factor=5,
+            raise_on_status=False,
+        )
+        adapter = HTTPAdapter(max_retries=retry_strategy)
+
         session = requests.Session()
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
         session.headers.update(headers)
 
         return session
@@ -81,13 +97,16 @@ class SynchronizeAssetsWithAD(Action):
             self.error(str(error_message))
             return None
 
-    def get_assets(self, search_query: str, also_search_in_detection_properties: bool = False) -> Any:
-        params = {"search": search_query}
+    def get_assets(
+        self, search_query: str, community_uuid: str, also_search_in_detection_properties: bool = False
+    ) -> Any:
+        
+        params = {"search": search_query, "community_uuids": community_uuid}
         if also_search_in_detection_properties:
             params["also_search_in_detection_properties"] = "true"
 
         api_path = urljoin(self.base_url + "/", "v2/asset-management/assets")
-        response = self.session.get(api_path, params=params)
+        response = self.session.get(api_path, params=params, timeout=REQUEST_TIMEOUT)
         if not response.ok:
             self.error(
                 f"HTTP GET request failed: {response.url} with status code "
@@ -99,7 +118,7 @@ class SynchronizeAssetsWithAD(Action):
 
     def post_request(self, endpoint: str, json_data: str) -> Any:
         api_path = urljoin(self.base_url + "/", endpoint)
-        response = self.session.post(api_path, data=json_data)
+        response = self.session.post(api_path, data=json_data, timeout=REQUEST_TIMEOUT)
         if not response.ok:
             self.error(
                 f"HTTP POST request failed: {api_path} with status code "
@@ -111,7 +130,7 @@ class SynchronizeAssetsWithAD(Action):
 
     def put_request(self, endpoint: str, json_data: str) -> None:
         api_path = urljoin(self.base_url + "/", endpoint)
-        response = self.session.put(api_path, data=json_data)
+        response = self.session.put(api_path, data=json_data, timeout=REQUEST_TIMEOUT)
         if not response.ok:
             self.error(
                 f"HTTP PUT request failed: {api_path} with status code "
@@ -122,7 +141,7 @@ class SynchronizeAssetsWithAD(Action):
     def merge_assets(self, destination: str, sources: list[str]) -> None:
         api_path = urljoin(self.base_url + "/", "v2/asset-management/assets/merge")
         payload = {"destination": destination, "sources": sources}
-        response = self.session.post(api_path, json=payload)
+        response = self.session.post(api_path, json=payload, timeout=REQUEST_TIMEOUT)
         if not response.ok:
             self.error(
                 f"HTTP POST merge request failed: {api_path} with status code "
@@ -160,23 +179,30 @@ class SynchronizeAssetsWithAD(Action):
 
             assert isinstance(asset_name, str)
 
-            asset_name_json = self.get_assets(search_query=asset_name)
+            asset_name_json = self.get_assets(search_query=asset_name, community_uuid=community_uuid)
             if asset_name_json is None:
                 return None
 
             detection_properties_config = asset_conf.get("detection_properties", {})
             found_assets = set()
 
+            # Several AD fields often hold the same value (cn, name, displayName): search each value once
+            search_values: list[Any] = []
             for keys in detection_properties_config.values():
                 for key in keys:
                     value = single_user_ad_data.get(key)
-                    if value:
-                        assets = self.get_assets(search_query=value, also_search_in_detection_properties=True)
-                        if assets is None:
-                            return None
-                        if assets.get("total", 0) > 0:
-                            for asset in assets.get("items", []):
-                                found_assets.add(asset["uuid"])
+                    if value and value not in search_values:
+                        search_values.append(value)
+
+            for value in search_values:
+                assets = self.get_assets(
+                    search_query=value, community_uuid=community_uuid, also_search_in_detection_properties=True
+                )
+                if assets is None:
+                    return None
+                if assets.get("total", 0) > 0:
+                    for asset in assets.get("items", []):
+                        found_assets.add(asset["uuid"])
 
             detection_properties = {}
             for prop, keys in detection_properties_config.items():
