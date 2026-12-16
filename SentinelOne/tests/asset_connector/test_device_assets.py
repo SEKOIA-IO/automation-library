@@ -727,14 +727,18 @@ def test_update_checkpoint_success(test_sentinelone_device_asset_connector):
     test_sentinelone_device_asset_connector.update_checkpoint()
 
     # Assert
-    assert mock_cache["most_recent_date_seen"] == "2018-02-28T04:49:26.257525Z"
+    assert mock_cache["most_recent_date_seen_v2"] == "2018-02-28T04:49:26.257525Z"
 
 
 def test_reset_checkpoint(test_sentinelone_device_asset_connector):
     """Reset clears the stored and the in-memory checkpoint."""
     connector = test_sentinelone_device_asset_connector
     connector.new_most_recent_date = "2018-02-28T04:49:26.257525Z"
-    mock_cache = {"most_recent_date_seen": "2018-02-28T04:49:26.257525Z", "other": "kept"}
+    mock_cache = {
+        "most_recent_date_seen_v2": "2018-02-28T04:49:26.257525Z",
+        "most_recent_date_seen": "2018-01-01T00:00:00.000000Z",
+        "other": "kept",
+    }
     mock_context = MagicMock()
     mock_context.__enter__ = MagicMock(return_value=mock_cache)
     mock_context.__exit__ = MagicMock(return_value=None)
@@ -744,7 +748,6 @@ def test_reset_checkpoint(test_sentinelone_device_asset_connector):
 
     assert mock_cache == {"other": "kept"}
     assert connector.new_most_recent_date is None
-    assert connector.get_mapped_fields() == {}
     mock_context.__enter__.assert_called_once()
     mock_context.__exit__.assert_called_once()
 
@@ -766,7 +769,7 @@ def test_update_checkpoint_none_date(test_sentinelone_device_asset_connector):
 def test_most_recent_date_seen_property(test_sentinelone_device_asset_connector):
     """Test the most_recent_date_seen property."""
     # Arrange
-    mock_cache = {"most_recent_date_seen": "2018-02-27T04:49:26.257525Z"}
+    mock_cache = {"most_recent_date_seen_v2": "2018-02-27T04:49:26.257525Z"}
     mock_context = MagicMock()
     mock_context.__enter__ = MagicMock(return_value=mock_cache)
     mock_context.__exit__ = MagicMock(return_value=None)
@@ -1118,3 +1121,38 @@ def test_map_fields_no_threat_enrichments(test_sentinelone_device_asset_connecto
     assert update_enrichment is None
     assert threats_enrichment is None
     assert infection_enrichment is None
+
+
+def test_a_checkpoint_stored_under_the_previous_key_is_ignored(test_sentinelone_device_asset_connector):
+    mock_cache = {"most_recent_date_seen": "2018-02-27T04:49:26.257525Z"}
+    mock_context = MagicMock()
+    mock_context.__enter__ = MagicMock(return_value=mock_cache)
+    mock_context.__exit__ = MagicMock(return_value=None)
+    test_sentinelone_device_asset_connector.context = mock_context
+
+    assert test_sentinelone_device_asset_connector.most_recent_date_seen is None
+
+
+def test_map_fields_sends_the_serial_number(test_sentinelone_device_asset_connector, sample_agent):
+    agent = sample_agent.model_copy(update={"serialNumber": " ABC123DEF456GHI "})
+
+    result = test_sentinelone_device_asset_connector.map_fields(agent)
+
+    assert result.device.hw_info.serial_number == "ABC123DEF456GHI"
+
+
+@pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+def test_map_fields_leaves_out_a_placeholder_serial_number(
+    test_sentinelone_device_asset_connector, sample_agent, value
+):
+    agent = sample_agent.model_copy(update={"serialNumber": value})
+
+    result = test_sentinelone_device_asset_connector.map_fields(agent)
+
+    assert result.device.hw_info is None
+
+
+def test_mapped_fields_declare_the_serial_number(test_sentinelone_device_asset_connector):
+    assert (
+        test_sentinelone_device_asset_connector.get_mapped_fields()["serialNumber"] == "device.hw_info.serial_number"
+    )
