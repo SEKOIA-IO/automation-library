@@ -586,7 +586,7 @@ class TestSynchronizeAssetsWithAD:
         assets_url = urljoin(base_url + "/", "v2/asset-management/assets")
         requests_mock.get(assets_url, status_code=500, text="boom", reason="Server Error")
 
-        resp = action_instance.get_assets("jdoe")
+        resp = action_instance.get_assets("jdoe", community_uuid="community-1234")
 
         assert resp is None
         assert action_instance.error_message is not None
@@ -871,3 +871,60 @@ class TestSynchronizeAssetsWithAD:
         assert resp is None
         assert action_instance.error_message is not None
         assert "HTTP POST merge request failed" in action_instance.error_message
+
+    def test_searches_are_scoped_to_the_community(self, requests_mock, action_instance, arguments):
+        base_url = action_instance.module.configuration["base_url"]
+        assets_url = urljoin(base_url + "/", "v2/asset-management/assets")
+        requests_mock.get(assets_url, json={"total": 0, "items": []}, status_code=200)
+        requests_mock.post(assets_url, json={"uuid": "asset-uuid-1"}, status_code=200)
+
+        resp = action_instance.run(arguments)
+
+        assert resp is not None
+        get_requests = [req for req in requests_mock.request_history if req.method == "GET"]
+        assert len(get_requests) == 3
+        assert all(req.qs.get("community_uuids") == ["community-1234"] for req in get_requests)
+
+    def test_same_value_in_several_fields_is_searched_once(self, requests_mock, action_instance):
+        base_url = action_instance.module.configuration["base_url"]
+        assets_url = urljoin(base_url + "/", "v2/asset-management/assets")
+        requests_mock.get(assets_url, json={"total": 0, "items": []}, status_code=200)
+        requests_mock.post(assets_url, json={"uuid": "asset-uuid-1"}, status_code=200)
+        arguments = {
+            "user_ad_data": {
+                "sAMAccountName": "jdoe",
+                "mail": "jdoe@example.com",
+                "cn": "John Doe",
+                "name": "John Doe",
+                "displayName": "John Doe",
+            },
+            "asset_synchronization_configuration": {
+                "asset_name_field": "sAMAccountName",
+                "detection_properties": {
+                    "email": ["mail"],
+                    "username": ["cn", "name", "displayName"],
+                },
+            },
+            "community_uuid": "community-1234",
+        }
+
+        resp = action_instance.run(arguments)
+
+        assert resp is not None
+        flagged_searches = [
+            req.qs["search"][0]
+            for req in requests_mock.request_history
+            if req.method == "GET" and "also_search_in_detection_properties" in req.qs
+        ]
+        # requests_mock lowercases query string values
+        assert flagged_searches == ["jdoe@example.com", "john doe"]
+
+    def test_session_retries_idempotent_calls_on_overload(self, action_instance):
+        for prefix in ("https://", "http://"):
+            retry = action_instance.session.adapters[prefix].max_retries
+            assert retry.total == 3
+            assert 504 in retry.status_forcelist
+            assert 500 not in retry.status_forcelist
+            assert set(retry.allowed_methods) == {"GET", "PUT"}
+            # the last error response reaches the action error path instead of raising
+            assert retry.raise_on_status is False

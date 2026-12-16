@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 2.85.5
+
+### Fixed
+
+- `Synchronize Assets with AD`: search only the given community, search each value once and retry on API timeouts
+
 ## 2026-12-15 - 2.85.4
 
 ### Changed
