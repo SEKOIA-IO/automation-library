@@ -11,6 +11,7 @@ from sekoia_automation.asset_connector import AssetConnector
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
 from sekoia_automation.asset_connector.models.ocsf.device import (
     Device,
+    DeviceHardwareInfo,
     DeviceOCSFModel,
     DeviceTypeId,
     DeviceTypeStr,
@@ -30,6 +31,7 @@ from eset_modules.asset_connector.models import (
     EsetDeviceGroup,
     EsetDeviceGroupPage,
     EsetDevicePage,
+    EsetHardwareProfile,
 )
 from eset_modules.client import ApiClient
 
@@ -224,9 +226,11 @@ class EsetDeviceAssetConnector(AssetConnector):
 
         model = None
         manufacturer = None
+        hw_info = None
         if eset_device.hardwareProfiles:
             model = eset_device.hardwareProfiles[0].model
             manufacturer = eset_device.hardwareProfiles[0].manufacturer
+            hw_info = self.build_hardware_info(eset_device.hardwareProfiles[0])
 
         return Device(
             uid=eset_device.uuid,
@@ -242,6 +246,7 @@ class EsetDeviceAssetConnector(AssetConnector):
             is_managed=True,
             model=model,
             vendor_name=manufacturer,
+            hw_info=hw_info,
             # `managementDomain` is the ESET tenant binding, not a network domain
             domain=domain,
             groups=ocsf_groups,
@@ -389,6 +394,30 @@ class EsetDeviceAssetConnector(AssetConnector):
             self.log(f"Device iteration failed: {e}", level="error")
             raise
 
+    # Values firmware puts in place of a serial number it does not know
+    PLACEHOLDER_SERIAL_NUMBERS = frozenset(
+        {
+            "0",
+            "default string",
+            "n/a",
+            "none",
+            "not applicable",
+            "not specified",
+            "null",
+            "system serial number",
+            "to be filled by o.e.m.",
+            "unknown",
+        }
+    )
+
+    @classmethod
+    def build_hardware_info(cls, profile: EsetHardwareProfile) -> DeviceHardwareInfo | None:
+        """Return the BIOS serial number of the hardware profile, None when it is empty or a placeholder."""
+        serial_number = ((profile.bios.serialNumber if profile.bios else None) or "").strip()
+        if not serial_number or serial_number.lower() in cls.PLACEHOLDER_SERIAL_NUMBERS:
+            return None
+        return DeviceHardwareInfo(serial_number=serial_number)
+
     def get_mapped_fields(self) -> dict[str, str]:
         """Return the ESET -> OCSF field mapping used to fingerprint the device schema.
 
@@ -412,6 +441,7 @@ class EsetDeviceAssetConnector(AssetConnector):
             "hardwareProfiles.networkAdapters.caption": "device.network_interfaces.name",
             "hardwareProfiles.manufacturer": "device.vendor_name",
             "hardwareProfiles.model": "device.model",
+            "hardwareProfiles.bios.serialNumber": "device.hw_info.serial_number",
             "lastSyncTime": "device.last_seen_time",
             "parentGroupUuid": "device.groups",
         }
