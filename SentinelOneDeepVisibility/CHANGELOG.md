@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 1.2.3
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.0 and the AWS dependency, so that the S3 logs connector keeps forwarding events after an error recreates its event loop (it failed every push with `Event loop is closed`)
+
 ## 2026-12-12 - 1.2.2
 
 ### Changed
