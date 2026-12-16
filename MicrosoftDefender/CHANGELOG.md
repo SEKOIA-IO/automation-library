@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 2026-12-16 - 1.5.0
+
+### Added
+
+- Device asset connector: send the Intune serial number in `device.hw_info.serial_number`, left empty for a placeholder value
+- Add `sekoia-automation-models` 1.9.0 as a direct dependency
+
 ## 2026-12-12 - 1.4.5
 
 ### Changed

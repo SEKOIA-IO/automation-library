@@ -204,6 +204,7 @@ class TestBuildDeviceFromMachine:
         assert device.domain == "contoso.com"
         assert device.model == "Surface Pro 9"
         assert device.vendor_name == "Microsoft Corporation"
+        assert device.hw_info.serial_number == "012345678901"
         assert device.is_compliant is True
         assert device.is_personal is False
         assert device.is_supervised is False
@@ -211,6 +212,18 @@ class TestBuildDeviceFromMachine:
         assert device.imei_list == ["353456789012345"]
         # OS version enriched from managed device
         assert device.os.name == "10.0.22631.3880"
+
+    @pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+    def test_placeholder_serial_number_is_left_out(self, sample_defender_machine, sample_managed_device, value):
+        sample_managed_device.serial_number = value
+        device = DeviceMapper(sample_defender_machine, sample_managed_device).build_device()
+
+        assert device.hw_info is None
+
+    def test_no_serial_number_without_managed_device(self, sample_defender_machine):
+        device = DeviceMapper(sample_defender_machine).build_device()
+
+        assert device.hw_info is None
 
     def test_minimal_machine(self):
         machine = DefenderMachine(id="minimal-id")
