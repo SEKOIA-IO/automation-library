@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from prometheus_client import Counter
+from tenacity import Retrying, stop_after_attempt
 
 from office365.management_api.checkpoint import Checkpoint
 from office365.management_api.configuration import Office365Configuration
@@ -999,6 +1000,9 @@ def test_restart_after_unauthorized_forwards_events_with_a_new_intake_session(co
     with (
         patch.object(connector, "pull_content", pull_content),
         patch.object(connector, "_wait_before_restart"),
+        # push to the intake only once: the SDK retries a failed push for 1 hour, so a stale intake session
+        # would hang the test instead of failing it with `Event loop is closed`
+        patch.object(Office365Connector, "_retry", lambda self: Retrying(stop=stop_after_attempt(1), reraise=True)),
     ):
         # first run: a batch is sent, then the 401 is raised to the SDK
         with pytest.raises(FailedToListO365Subscriptions):

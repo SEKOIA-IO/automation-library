@@ -374,7 +374,9 @@ class Office365Connector(AsyncConnector):
         """
         # Forget them all first, so that none survives into the next run even if closing one fails or is cancelled:
         # the Office 365 client (cached_property stores it in __dict__), and the session and rate limiter
-        # used by the SDK to push the events to the intake
+        # used by the SDK to push the events to the intake.
+        # `_session` and `_rate_limiter` are private attributes of the SDK's AsyncConnector: if the SDK renames them,
+        # test_restart_after_unauthorized_forwards_events_with_a_new_intake_session fails
         client = self.__dict__.pop("client", None)
         client_already_closed = getattr(self, "_client_closed", False)
         self._client_closed = True

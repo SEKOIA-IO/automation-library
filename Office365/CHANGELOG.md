@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.21.4] - 2026-12-14
+## [2.21.4] - 2026-12-16
 
 ### Fixed
 
@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - close and forget the HTTP clients (Office 365 client, intake session and rate limiter) when the connector stops or restarts: after a restart, the events were no longer forwarded and the connector logged `Failed to forward events: Event loop is closed` in a loop
   - retry a request rejected by Microsoft with HTTP 401 once with a new access token, instead of restarting the connector
   - give the HTTP 401 errors their own message, as they are not necessarily caused by a missing permission
+
 ## [2.21.3] - 2026-12-15
 
 ### Fixed
