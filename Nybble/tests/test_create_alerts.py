@@ -72,7 +72,7 @@ def test_create_alert(symphony_storage, nybble_module, arguments):
     create_alert_action = CreateAlertAction(module=nybble_module, data_path=symphony_storage)
     with requests_mock.Mocker() as mock:
         mock.post(
-            f"{nybble_module.configuration.nhub_url}/conn/sekoia", json={"ok": "created with success"}, status_code=200
+            "https://abcdef.nybble-analytics.io/conn/sekoia", json={"ok": "created with success"}, status_code=200
         )
         results = create_alert_action.run(arguments)
 
@@ -86,7 +86,7 @@ def test_create_alert_noFields_noTags(symphony_storage, nybble_module, arguments
     create_alert_action = CreateAlertAction(module=nybble_module, data_path=symphony_storage)
     with requests_mock.Mocker() as mock:
         mock.post(
-            f"{nybble_module.configuration.nhub_url}/conn/sekoia", json={"ok": "created with success"}, status_code=200
+            "https://abcdef.nybble-analytics.io/conn/sekoia", json={"ok": "created with success"}, status_code=200
         )
         results = create_alert_action.run(arguments)
 
@@ -100,7 +100,7 @@ def test_create_alert_missing_field(symphony_storage, nybble_module, arguments):
     create_alert_action = CreateAlertAction(module=nybble_module, data_path=symphony_storage)
     with requests_mock.Mocker() as mock:
         mock.post(
-            f"{nybble_module.configuration.nhub_url}/conn/sekoia", json={"ok": "created with success"}, status_code=200
+            "https://abcdef.nybble-analytics.io/conn/sekoia", json={"ok": "created with success"}, status_code=200
         )
         results = create_alert_action.run(arguments)
 
@@ -112,9 +112,7 @@ def test_create_alert_error(symphony_storage, nybble_module, arguments):
     arguments.rule = SEKOIA_ALERT_RULE_MOCK
     create_alert_action = CreateAlertAction(module=nybble_module, data_path=symphony_storage)
     with requests_mock.Mocker() as mock:
-        mock.post(
-            f"{nybble_module.configuration.nhub_url}/conn/sekoia", json={"error": "dummy error"}, status_code=500
-        )
+        mock.post("https://abcdef.nybble-analytics.io/conn/sekoia", json={"error": "dummy error"}, status_code=500)
         results = create_alert_action.run(arguments)
 
         assert results["status"] == False

@@ -155,7 +155,7 @@ class NozomiQueryClient:
             raw = self._do_query(query)
         except RequestException as error:
             raise NozomiQueryError(0, f"Query request error: {error}") from error
-        return NozomiAssetPage.parse_obj(raw).result
+        return NozomiAssetPage(**raw).result
 
     def _fetch_same_timestamp(self, timestamp_ms: int) -> list[NozomiAsset]:
         assets: list[NozomiAsset] = []

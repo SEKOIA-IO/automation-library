@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import orjson
+import meteorjson
 import pytest
 
 from sentinelone_module.base import SentinelOneModule
@@ -93,7 +93,8 @@ def patch_connector(connector: AbstractSingularityConnector, alert_ids: list) ->
     connector.client._client = graphql
 
     result_events = [
-        orjson.dumps({**alert["node"], **details}).decode("utf-8") for alert in first_page_alerts + second_page_alerts
+        meteorjson.dumps({**alert["node"], **details}).decode("utf-8")
+        for alert in first_page_alerts + second_page_alerts
     ]
 
     connector.push_data_to_intakes = mock_push_data_to_intakes(result_events)

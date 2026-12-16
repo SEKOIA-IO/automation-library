@@ -278,6 +278,7 @@ default-groups = ["dev", "lint"]
 dependencies = [
     { name = "pydantic" },
     { name = "requests" },
+    { name = "sekoia-automation-models" },
     { name = "sekoia-automation-sdk" },
 ]
 
@@ -298,6 +299,7 @@ lint = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "requests", specifier = ">=2.32,<3" },
+    { name = "sekoia-automation-models", specifier = ">=1.7.0,<2" },
     { name = "sekoia-automation-sdk", specifier = ">=1.30.0,<2" },
 ]
 

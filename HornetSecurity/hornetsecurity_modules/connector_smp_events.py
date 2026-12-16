@@ -6,7 +6,7 @@ from posixpath import join as urljoin
 from typing import Any
 
 import requests
-from pydantic.v1 import Field
+from pydantic import Field
 
 from hornetsecurity_modules.connector_base import BaseConnector, BaseConnectorConfiguration
 from hornetsecurity_modules.errors import FailedEmailHeaderFetchError, InvalidObjectIdError, UnknownObjectIdError

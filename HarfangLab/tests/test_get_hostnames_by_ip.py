@@ -63,7 +63,7 @@ def test_get_hostnames_by_ip():
                     status="inactive",
                 ),
             ]
-        ).dict()
+        ).model_dump()
         assert res == expected_result
 
         # Test with get_only_last_seen = True
@@ -78,7 +78,7 @@ def test_get_hostnames_by_ip():
                     status="inactive",
                 )
             ]
-        ).dict()
+        ).model_dump()
         assert res == expected_result
 
 

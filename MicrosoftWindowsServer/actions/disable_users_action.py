@@ -14,8 +14,8 @@ from client.windows_client import WindowsRemoteClient
 class DisableUsersActionConfig(BaseModel):
     """Config for DisableUsersAction."""
 
-    users: list[str] | None
-    sids: list[str] | None
+    users: list[str] | None = None
+    sids: list[str] | None = None
     server: str
 
 

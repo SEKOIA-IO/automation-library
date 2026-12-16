@@ -1,4 +1,4 @@
-from pydantic.v1 import BaseModel, Field
+from pydantic import BaseModel, Field
 
 
 class AzureMonitorModuleConfiguration(BaseModel):
@@ -8,6 +8,6 @@ class AzureMonitorModuleConfiguration(BaseModel):
         description="Client ID. An application needs to be created in the Azure Portal and assigned relevant permissions.",  # noqa: E501
     )
     client_secret: str = Field(
-        secret=True,
         description="Client Secret associated with the registered application.",  # noqa: E501
+        json_schema_extra={"secret": True},
     )
