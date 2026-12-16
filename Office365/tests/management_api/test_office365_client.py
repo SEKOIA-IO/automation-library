@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 import meteorjson
 import pytest
 from aiohttp import ClientConnectionError, ClientPayloadError
-from aioresponses import aioresponses
+from aioresponses import CallbackResult, aioresponses
 from yarl import URL
 
 from office365.management_api.errors import (
@@ -587,3 +587,104 @@ async def test_read_calls_honour_retry_after_when_the_body_is_unreadable(
         await call(client)
 
     no_retry_sleep.assert_awaited_once_with(30.0)
+
+
+UNAUTHORIZED_ERROR = meteorjson.dumps({"error": {"code": "AF10001", "message": "Token is invalid."}})
+UNAUTHORIZED_EXCEPTIONS = {
+    "list_subscriptions": FailedToListO365Subscriptions,
+    "activate_subscriptions": FailedToActivateSomeO365Subscriptions,
+    "get_subscription_contents": FailedToGetO365SubscriptionContents,
+    "get_content": FailedToGetO365AuditContent,
+}
+
+
+def unauthorized_call_target(call_name: str, client: Office365API, base_url: str) -> tuple[str, str, object]:
+    """Return the HTTP method, the URL and a successful body of the request of a client call"""
+    if call_name == "activate_subscriptions":
+        client.list_subscriptions = AsyncMock(return_value=list(EXPECTED_SUBSCRIPTIONS - {"Audit.General"}))
+        return "post", f"{base_url}/subscriptions/start?contentType=Audit.General", {}
+    if call_name == "list_subscriptions":
+        return "get", f"{base_url}/subscriptions/list", []
+    if call_name == "get_subscription_contents":
+        return "get", f"{base_url}/subscriptions/content?contentType=Audit.SharePoint", []
+    return "get", CONTENT_URI, []
+
+
+@pytest.mark.parametrize("call,_http_method", CLIENT_CALLS)
+async def test_calls_retry_once_with_a_new_token_on_unauthorized(
+    client, mocked_responses, requests_mock, base_url, tenant_id, no_retry_sleep, request, call, _http_method
+):
+    """A 401 (token rejected by Microsoft) is retried with a new token, instead of failing the call"""
+    # Long-lived tokens, so that MSAL caches them: the retry must not reuse the rejected one
+    token_endpoint = requests_mock.post(
+        f"https://login.microsoftonline.com/{tenant_id}/oauth2/token",
+        [
+            {"json": {"access_token": "rejected", "token_type": "Bearer", "expires_in": 3600}},
+            {"json": {"access_token": "new", "token_type": "Bearer", "expires_in": 3600}},
+        ],
+    )
+    method, url, success = unauthorized_call_target(request.node.callspec.id, client, base_url)
+    sent_tokens: list[str] = []
+
+    def microsoft(_url, **_kwargs) -> CallbackResult:
+        """Reject the requests sent with the rejected token, and only them"""
+        authorization = client._session.headers["Authorization"]
+        sent_tokens.append(authorization)
+        if authorization == "Bearer rejected":
+            return CallbackResult(status=401, body=UNAUTHORIZED_ERROR)
+        return CallbackResult(status=200, body=meteorjson.dumps(success))
+
+    getattr(mocked_responses, method)(url, callback=microsoft, repeat=True)
+
+    await call(client)
+
+    assert sent_tokens == ["Bearer rejected", "Bearer new"]
+    assert token_endpoint.call_count == 2
+    no_retry_sleep.assert_not_awaited()
+
+
+@pytest.mark.parametrize("call,_http_method", CLIENT_CALLS)
+async def test_calls_raise_when_unauthorized_persists(client, mocked_responses, base_url, request, call, _http_method):
+    """A 401 that persists with a new token is raised, as an error that needs an action from the customer"""
+    method, url, _success = unauthorized_call_target(request.node.callspec.id, client, base_url)
+    getattr(mocked_responses, method)(url, status=401, body=UNAUTHORIZED_ERROR, repeat=True)
+
+    expected_exception = UNAUTHORIZED_EXCEPTIONS[request.node.callspec.id]
+    with (
+        patch.object(client, "reset_token", wraps=client.reset_token) as reset_token,
+        pytest.raises(expected_exception) as exc_info,
+    ):
+        await call(client)
+
+    reset_token.assert_called_once_with()
+    assert len(mocked_responses.requests[(method.upper(), URL(url))]) == 2
+    error = exc_info.value
+    if isinstance(error, FailedToActivateSomeO365Subscriptions):
+        error = error.failures["Audit.General"]
+    assert error.is_unauthorized
+    assert error.is_actionable
+
+
+async def test_reset_token_requests_a_new_token_instead_of_the_cached_one(client, requests_mock, tenant_id):
+    """MSAL caches the access tokens: without the reset, it would return the token rejected by Microsoft"""
+    token_endpoint = requests_mock.post(
+        f"https://login.microsoftonline.com/{tenant_id}/oauth2/token",
+        [
+            {"json": {"access_token": "rejected", "token_type": "Bearer", "expires_in": 3600}},
+            {"json": {"access_token": "new", "token_type": "Bearer", "expires_in": 3600}},
+        ],
+    )
+    await client._authenticate_client()
+
+    # a forced renewal is served by the MSAL cache
+    client._token_expiration = 0.0
+    await client._authenticate_client()
+    assert client._session.headers["Authorization"] == "Bearer rejected"
+    assert token_endpoint.call_count == 1
+
+    client.reset_token()
+
+    assert client._token_expiration == 0.0
+    await client._authenticate_client()
+    assert client._session.headers["Authorization"] == "Bearer new"
+    assert token_endpoint.call_count == 2

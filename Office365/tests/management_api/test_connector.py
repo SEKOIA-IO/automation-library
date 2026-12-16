@@ -1,10 +1,13 @@
 import asyncio
 import json
+import threading
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from prometheus_client import Counter
+from tenacity import Retrying, stop_after_attempt
 
 from office365.management_api.checkpoint import Checkpoint
 from office365.management_api.configuration import Office365Configuration
@@ -872,3 +875,149 @@ async def test_activate_subscriptions_partial_failure_during_shutdown(connector)
     connector.log.assert_not_called()
     connector.log_exception.assert_not_called()
     assert connector._activation_failures == 0
+
+
+@pytest.mark.parametrize(
+    "session_state,rate_limiter",
+    [
+        pytest.param(None, None, id="nothing_to_close"),
+        pytest.param("open", Mock(), id="open_session"),
+        pytest.param("closed", Mock(), id="closed_session"),
+    ],
+)
+async def test_collect_events_forgets_the_intake_session_on_exit(connector, session_state, rate_limiter):
+    """The intake session and rate limiter are bound to the event loop of the run: they must not outlive it"""
+    session = None
+    if session_state is not None:
+        session = Mock(closed=session_state == "closed", close=AsyncMock())
+    connector._session = session
+    connector._rate_limiter = rate_limiter
+
+    with (
+        patch.object(connector, "activate_subscriptions", new_callable=AsyncMock),
+        patch.object(connector, "forward_events_forever", new_callable=AsyncMock),
+    ):
+        await connector.collect_events()
+
+    assert connector._session is None
+    assert connector._rate_limiter is None
+    if session is not None:
+        assert session.close.await_count == (1 if session_state == "open" else 0)
+
+
+async def test_collect_events_cleanup_survives_a_failed_close(connector):
+    """A client that fails to close must neither skip the cleanup of the others nor hide the error of the run"""
+    client = AsyncMock()
+    client.close.side_effect = RuntimeError("close failed")
+    connector.__dict__["client"] = client
+    connector._client_closed = False
+    session = Mock(closed=False, close=AsyncMock())
+    connector._session = session
+    connector._rate_limiter = Mock()
+    run_error = FailedToListO365Subscriptions(status_code=401, body="Unauthorized")
+
+    with (
+        patch.object(connector, "activate_subscriptions", new_callable=AsyncMock),
+        patch.object(connector, "forward_events_forever", new_callable=AsyncMock, side_effect=run_error),
+        pytest.raises(FailedToListO365Subscriptions) as exc_info,
+    ):
+        await connector.collect_events()
+
+    assert exc_info.value is run_error
+    session.close.assert_awaited_once()
+    assert "client" not in connector.__dict__
+    assert connector._session is None
+    assert connector._rate_limiter is None
+    connector.log_exception.assert_called_once_with(
+        client.close.side_effect, message="Failed to close the Office365 client"
+    )
+
+
+@pytest.fixture
+def intake_server():
+    """A local intake, to push the events with the real aiohttp session of the SDK"""
+    received_batches: list[dict] = []
+
+    class IntakeHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            received_batches.append(body)
+            payload = json.dumps({"event_ids": [str(index) for index, _ in enumerate(body["jsons"])]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), IntakeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}", received_batches
+    server.shutdown()
+    server.server_close()
+
+
+def test_restart_after_unauthorized_forwards_events_with_a_new_intake_session(connector, intake_server):
+    """Regression test: after a restart caused by a 401 from Microsoft, the events must be forwarded again.
+
+    The SDK restarts the connector by calling `run` again on the same instance, with a new event loop.
+    An intake session kept from the previous run failed every push with `Event loop is closed`.
+    """
+    intake_url, received_batches = intake_server
+    connector.configuration.intake_server = intake_url
+    connector._frequency = 0
+    connector.client.activate_subscriptions.return_value = {"Audit.General"}
+
+    checkpoint_offsets: dict[str, datetime] = {}
+    intake_sessions: list = []
+
+    def read_offset() -> datetime:
+        return Checkpoint(connector.data_path, connector.configuration.intake_key).offset
+
+    list_calls = 0
+
+    async def list_subscriptions():
+        nonlocal list_calls
+        list_calls += 1
+        if list_calls == 2:
+            # Microsoft rejects the token after a first batch was sent: the connector restarts
+            checkpoint_offsets["before_401"] = read_offset()
+            raise FailedToListO365Subscriptions(status_code=401, body="Unauthorized")
+        if list_calls >= 4:
+            connector._stop_event.set()
+            return []
+        return ["Audit.General"]
+
+    async def pull_content(start_date, end_date, content_types=None):
+        yield [json.dumps({"run": list_calls})]
+        intake_sessions.append(connector._session)
+
+    connector.client.list_subscriptions.side_effect = list_subscriptions
+
+    with (
+        patch.object(connector, "pull_content", pull_content),
+        patch.object(connector, "_wait_before_restart"),
+        # push to the intake only once: the SDK retries a failed push for 1 hour, so a stale intake session
+        # would hang the test instead of failing it with `Event loop is closed`
+        patch.object(Office365Connector, "_retry", lambda self: Retrying(stop=stop_after_attempt(1), reraise=True)),
+    ):
+        # first run: a batch is sent, then the 401 is raised to the SDK
+        with pytest.raises(FailedToListO365Subscriptions):
+            connector.run()
+
+        # the failed cycle did not advance the checkpoint
+        assert read_offset() == checkpoint_offsets["before_401"]
+
+        # the SDK restarts the connector on the same instance, while Microsoft accepts the token again
+        connector.run()
+
+    connector.log_exception.assert_not_called()
+    assert [batch["jsons"] for batch in received_batches] == [['{"run": 1}'], ['{"run": 3}']]
+
+    first_session, second_session = intake_sessions
+    assert second_session is not first_session
+    assert first_session.closed
+    assert read_offset() > checkpoint_offsets["before_401"]
