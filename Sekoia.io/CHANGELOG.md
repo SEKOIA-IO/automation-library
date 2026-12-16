@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-15 - 2.85.4
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.1
+
+## 2026-12-12 - 2.85.3
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
+## 2026-12-09 - 2.85.2
+
+### Fixed
+
+- Search only the community of the alert when the `Alert Events Threshold` trigger fetches or counts its events, instead of every community of the API key
+
 ## 2026-11-30 - 2.85.1
 
 ### Changed
