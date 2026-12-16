@@ -845,3 +845,35 @@ def test_reset_checkpoint_only_pops_its_own_key(connector):
     connector.reset_checkpoint()
 
     assert connector.context.store == {"other_key": "kept"}
+
+
+def test_map_device_fields_sends_the_serial_number_and_the_instance_id(connector):
+    device = CrowdStrikeDevice(
+        device_id="dev3",
+        hostname="host3",
+        serial_number=" 5CG1234XYZ ",
+        instance_id="i-0123456789abcdef0",
+    )
+
+    model = connector.map_device_fields(device)
+
+    assert model.device.hw_info.serial_number == "5CG1234XYZ"
+    assert model.device.instance_uid == "i-0123456789abcdef0"
+    assert model.device.uid_alt == " 5CG1234XYZ "
+
+
+@pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+def test_map_device_fields_leaves_out_a_placeholder_identifier(connector, value):
+    device = CrowdStrikeDevice(device_id="dev4", hostname="host4", serial_number=value, instance_id=value)
+
+    model = connector.map_device_fields(device)
+
+    assert model.device.hw_info is None
+    assert model.device.instance_uid is None
+
+
+def test_mapped_fields_cover_the_serial_number_and_the_instance_id(connector):
+    mapped = connector.get_mapped_fields()
+
+    assert "device.hw_info.serial_number" in mapped["serial_number"]
+    assert mapped["instance_id"] == "device.instance_uid"
