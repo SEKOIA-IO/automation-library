@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import requests_mock
 
 from crowdstrike_falcon import CrowdStrikeFalconModule
@@ -71,3 +73,12 @@ def test_deisolate_hosts_action():
         history = mock.request_history
         assert mock.call_count == 2  # One call to OAUTH2 token, one call to isolate hosts
         assert "action_name=lift_containment" in history[1].url
+
+
+def test_host_action_refuses_an_empty_list_of_ids():
+    action = configured_action(CrowdstrikeActionIsolateHosts)
+    action.error = Mock()
+
+    action.run({"ids": []})
+
+    action.error.assert_called_once()
