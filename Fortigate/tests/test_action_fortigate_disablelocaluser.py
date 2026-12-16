@@ -26,6 +26,8 @@ REQUEST_RETURN = {
     "name,encoded_name",
     [
         pytest.param("test", "test", id="simple_name"),
+        pytest.param("john.doe", "john.doe", id="name_with_a_dot"),
+        pytest.param(" ..", "%20..", id="dots_after_a_space"),
         pytest.param("sekoïa", "seko%C3%AFa", id="non_ascii_name"),
         pytest.param("team/john doe", "team%2Fjohn%20doe", id="name_with_a_slash"),
     ],
@@ -51,3 +53,16 @@ def test_fortigate_disable_local_user(module_configuration, name, encoded_name):
     assert results["name"] == name
     assert [firewall["success"] for firewall in results["firewalls"]] == [True, True]
     assert action.error_message is None
+
+
+@pytest.mark.parametrize("name", ["", " ", ".", ".."])
+def test_fortigate_disable_local_user_rejects_names_that_target_no_account(module_configuration, name):
+    action = FortigateDisableLocalUserAction()
+    action.module.configuration = module_configuration
+
+    with requests_mock.Mocker() as mock:
+        results = action.run({"name": name})
+
+    assert mock.call_count == 0
+    assert action.error_message == f"Invalid local user account name: {name!r}"
+    assert results == {"name": name, "firewalls": []}

@@ -1,4 +1,5 @@
 import json
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
@@ -7,7 +8,7 @@ import requests_mock
 from fortigate.action_fortigate_add_fqdn import FortigateAddFQDNAction
 from fortigate.action_fortigate_add_ip_address import FortigateAddIPAction
 from fortigate.action_fortigate_disable_local_user import FortigateDisableLocalUserAction
-from fortigate.firewalls import FirewallOutcome, categorize_error
+from fortigate.firewalls import FirewallOutcome, categorize_error, categorize_response_error
 from tests.conftest import API_KEYS, FIREWALLS, firewall_url
 
 # (action class, arguments, HTTP method, API path, operation in the messages)
@@ -150,7 +151,54 @@ def test_action_sends_the_api_key_of_each_firewall(
     assert [request.headers["Authorization"] for request in mock.request_history] == [
         f"Bearer {api_key}" for api_key in API_KEYS
     ]
-    assert [request.qs["vdom"] for request in mock.request_history] == [["root"], ["dci"]]
+    # `request.qs` lowercases the values: read the query of the URL to check the case of the VDOM
+    assert [parse_qs(urlsplit(request.url).query) for request in mock.request_history] == [
+        {"vdom": ["root"]},
+        {"vdom": ["DCI"]},
+    ]
+
+
+@pytest.mark.parametrize("action_class,arguments,method,path,operation", ACTIONS)
+def test_action_fails_on_an_error_in_a_successful_response(
+    module_configuration, action_class, arguments, method, path, operation
+):
+    """A FortiGate may report an error in the body of a response with a successful HTTP status"""
+    action = make_action(action_class, module_configuration)
+
+    with requests_mock.Mocker() as mock:
+        mock_firewall(mock, method, FIREWALLS[0], path, json={"status": "error", "http_status": 424, "error": -3})
+        mock_firewall(mock, method, FIREWALLS[1], path, json={"status": "error", "http_status": 404})
+        results = action.run(arguments)
+
+    assert action.error_message == (
+        f"Failed to {operation} on all the firewalls: "
+        "31.70.249.199:4443 (VDOM root): api_error (HTTP 424); 31.70.249.200:443 (VDOM DCI): not_found (HTTP 404)"
+    )
+    assert [firewall["success"] for firewall in results["firewalls"]] == [False, False]
+    assert_no_secret(action, results)
+
+
+def json_response(body: str, status_code: int = 200) -> requests.Response:
+    response = requests.Response()
+    response.status_code = status_code
+    response._content = body.encode()
+    return response
+
+
+@pytest.mark.parametrize(
+    "response,expected",
+    [
+        pytest.param(json_response('{"status": "success", "http_status": 200}'), None, id="success"),
+        pytest.param(json_response(""), None, id="empty_body"),
+        pytest.param(json_response("not json"), None, id="not_json"),
+        pytest.param(json_response('["error"]'), None, id="not_an_object"),
+        pytest.param(json_response('{"status": "error", "http_status": 403}'), ("permission", 403), id="http_403"),
+        pytest.param(json_response('{"status": "error", "http_status": 500}'), ("api_error", 500), id="http_500"),
+        pytest.param(json_response('{"status": "error"}', 200), ("api_error", 200), id="without_http_status"),
+    ],
+)
+def test_categorize_response_error(response, expected):
+    assert categorize_response_error(response) == expected
 
 
 def http_error(status_code: int) -> requests.exceptions.HTTPError:

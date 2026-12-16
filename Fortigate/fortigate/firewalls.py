@@ -49,6 +49,24 @@ def categorize_error(error: Exception) -> tuple[str, int | None]:
     return f"unexpected_error: {type(error).__name__}", None
 
 
+def categorize_response_error(response: requests.Response) -> tuple[str, int | None] | None:
+    """Return the category and the HTTP status of the error a FortiGate reports in the body of its response,
+    if any, e.g. `{"status": "error", "http_status": 404}`. FortiGate gives this status in the body of all its
+    answers: don't trust a successful HTTP status alone.
+    """
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    if not isinstance(body, dict) or body.get("status") != "error":
+        return None
+
+    status_code = body.get("http_status")
+    if not isinstance(status_code, int):
+        return "api_error", response.status_code
+    return HTTP_ERROR_CATEGORIES.get(status_code, "api_error"), status_code
+
+
 class FortigateFirewallsAction(Action):
     """An action applied to every firewall of the module configuration"""
 
@@ -81,9 +99,14 @@ class FortigateFirewallsAction(Action):
                     timeout=10,
                 )
                 response.raise_for_status()
+                response_error = categorize_response_error(response)
             except Exception as error:
                 outcome.success = False
                 outcome.error, outcome.status_code = categorize_error(error)
+            else:
+                if response_error is not None:
+                    outcome.success = False
+                    outcome.error, outcome.status_code = response_error
 
             outcomes.append(outcome)
         return outcomes
