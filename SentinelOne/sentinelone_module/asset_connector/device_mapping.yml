@@ -295,6 +295,12 @@ mapping:
       logic: "Direct mapping of device model name"
       description: "Device model name"
 
+    - source: "serialNumber"
+      target: "device.hw_info.serial_number"
+      type: "string"
+      logic: "Serial number without surrounding spaces; null when empty or a placeholder (To Be Filled By O.E.M., Default string, 0...)"
+      description: "Device serial number"
+
     # DEVICE TIMESTAMPS
     - source: "createdAt"
       target: "device.created_time"
@@ -486,6 +492,9 @@ mapping:
             "type": "Desktop",
             "type_id": 2,
             "model": "Latitude 5540",
+            "hw_info": {
+              "serial_number": "ABC123DEF456GHI"
+            },
             "ip": "192.168.1.100",
             "subnet": null,
             "is_managed": true,
