@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.21.5] - 2026-12-16
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.0
+- Management API: the intake session is now closed with the SDK's `close_session()` instead of resetting its private attributes
+
 ## [2.21.4] - 2026-12-16
 
 ### Fixed
