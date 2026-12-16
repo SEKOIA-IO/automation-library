@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 1.32.0
+
+### Added
+
+- Device asset connector: send the serial number in `device.hw_info.serial_number`, left empty for a placeholder value, and declare the mapped fields so a mapping change fetches every agent again
+- Fetch every agent again once, so the agents already collected get their serial number
+- Update `sekoia-automation-models` to 1.9.0
+
 ## 2026-12-14 - 1.31.14
 
 ### Changed

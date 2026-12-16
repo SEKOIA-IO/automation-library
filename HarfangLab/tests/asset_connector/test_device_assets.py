@@ -1178,7 +1178,6 @@ def test_reset_checkpoint(test_harfanglab_asset_connector):
 
     assert test_harfanglab_asset_connector.most_recent_date_seen is None
     assert test_harfanglab_asset_connector._latest_time is None
-    assert test_harfanglab_asset_connector.get_mapped_fields() == {}
 
 
 def test_get_assets(test_harfanglab_asset_connector, agent_endpoint_response):
@@ -1216,3 +1215,47 @@ def test_get_assets_skips_on_map_error(test_harfanglab_asset_connector, agent_en
             with patch.object(test_harfanglab_asset_connector, "map_fields", side_effect=ValueError("mapping error")):
                 assets = list(test_harfanglab_asset_connector.get_assets())
                 assert len(assets) == 0
+
+
+def test_a_checkpoint_stored_under_the_previous_key_is_ignored(test_harfanglab_asset_connector):
+    with test_harfanglab_asset_connector.context as cache:
+        cache["most_recent_date_seen"] = "2025-06-12T00:15:06.454735+00:00"
+
+    assert test_harfanglab_asset_connector.most_recent_date_seen is None
+
+
+def test_reset_checkpoint_clears_the_previous_key(test_harfanglab_asset_connector):
+    with test_harfanglab_asset_connector.context as cache:
+        cache["most_recent_date_seen"] = "2025-06-12T00:15:06.454735+00:00"
+
+    test_harfanglab_asset_connector.reset_checkpoint()
+
+    with test_harfanglab_asset_connector.context as cache:
+        assert "most_recent_date_seen" not in cache
+
+
+def test_build_device_sends_the_serial_number(test_harfanglab_asset_connector):
+    agent = HarfanglabAgent(
+        id="agent-1", hostname="pc1", firstseen="2025-06-12T00:15:06.454735+00:00", machine_serial=" 5CG1234XYZ "
+    )
+
+    device = test_harfanglab_asset_connector.build_device(agent)
+
+    assert device.hw_info.serial_number == "5CG1234XYZ"
+
+
+@pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+def test_build_device_leaves_out_a_placeholder_serial_number(test_harfanglab_asset_connector, value):
+    agent = HarfanglabAgent(
+        id="agent-1", hostname="pc1", firstseen="2025-06-12T00:15:06.454735+00:00", machine_serial=value
+    )
+
+    device = test_harfanglab_asset_connector.build_device(agent)
+
+    assert device.hw_info is None
+
+
+def test_mapped_fields_declare_the_serial_number(test_harfanglab_asset_connector):
+    mapped_fields = test_harfanglab_asset_connector.get_mapped_fields()
+
+    assert mapped_fields["machine_serial"] == "device.hw_info.serial_number"
