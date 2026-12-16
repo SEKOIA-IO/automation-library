@@ -5,6 +5,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from tenacity import retry, retry_if_exception, stop_after_delay, wait_exponential
+
+from .storage_errors import is_transient_storage_error
+
 
 class AlertStateManager:
     """
@@ -61,6 +65,13 @@ class AlertStateManager:
                 # Silently fail if logging doesn't work
                 pass
 
+    # The storage can be unavailable for a few minutes: wait for it instead of starting from an empty state
+    @retry(
+        reraise=True,
+        retry=retry_if_exception(is_transient_storage_error),
+        wait=wait_exponential(max=30),
+        stop=stop_after_delay(300),
+    )
     def _load_state_from_s3(self) -> dict[str, Any]:
         """Load JSON from S3 using Path.open() for SDK compatibility."""
         try:
@@ -83,6 +94,8 @@ class AlertStateManager:
                 },
             }
         except (FileNotFoundError, OSError) as exc:
+            if is_transient_storage_error(exc):
+                raise
             # Handle both standard file errors and S3-specific errors (404, etc.)
             self._log(
                 "State file not found or inaccessible in S3, creating new state",
@@ -146,6 +159,16 @@ class AlertStateManager:
         try:
             return self._load_state_from_s3()
         except Exception as exc:
+            if "_state" in self.__dict__:
+                # A reload must never replace the known state with an empty one: the next save would overwrite it
+                self._log(
+                    "Failed to reload state from S3, keeping the state in memory",
+                    level="error",
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    file_path=str(self.state_file_path),
+                )
+                return self._state
             self._log(
                 "Failed to load state from S3, starting with fresh state",
                 level="error",

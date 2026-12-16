@@ -7,7 +7,6 @@ from posixpath import join as urljoin
 from threading import Event, Lock, Thread
 from typing import Any, ClassVar
 
-import botocore.exceptions
 import meteorjson
 import requests
 import urllib3
@@ -26,21 +25,8 @@ from sekoiaio.utils import user_agent
 
 from .base import _SEKOIANotificationBaseTrigger
 from .helpers.state_manager import AlertStateManager
+from .helpers.storage_errors import is_transient_storage_error
 from .metrics import EVENTS_FILTERED, EVENTS_FORWARDED, STATE_SIZE, THRESHOLD_CHECKS
-
-_TRANSIENT_STORAGE_ERROR_CODES = {"SlowDown", "Throttling", "ThrottlingException", "RequestTimeout"}
-
-
-def _is_transient_storage_error(exc: BaseException | None) -> bool:
-    # smart_open wraps the S3 ClientError in a ValueError: walk the cause chain
-    while exc is not None:
-        if isinstance(exc, (botocore.exceptions.ConnectionError, botocore.exceptions.HTTPClientError)):
-            return True
-        if isinstance(exc, botocore.exceptions.ClientError):
-            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") or 0
-            return status >= 500 or exc.response.get("Error", {}).get("Code") in _TRANSIENT_STORAGE_ERROR_CODES
-        exc = exc.__cause__
-    return False
 
 
 def _log_storage_retry(retry_state: RetryCallState) -> None:
@@ -55,7 +41,7 @@ def _log_storage_retry(retry_state: RetryCallState) -> None:
 # The storage can be unavailable for a few minutes (e.g. during a migration): an alert notification is not replayed
 _storage_retry = retry(
     reraise=True,
-    retry=retry_if_exception(_is_transient_storage_error),
+    retry=retry_if_exception(is_transient_storage_error),
     wait=wait_exponential(max=30),
     stop=stop_after_delay(300),
     before_sleep=_log_storage_retry,

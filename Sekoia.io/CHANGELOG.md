@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Retry the storage operations of the alert triggers for up to 5 minutes when the storage is temporarily unavailable, instead of losing the alert notification
+- Keep the alert events threshold state in memory when reloading it fails, instead of replacing it with an empty state that the next save would write back
 
 ## 2026-12-15 - 2.85.4
 
