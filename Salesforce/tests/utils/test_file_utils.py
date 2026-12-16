@@ -102,6 +102,28 @@ async def test_save_response_to_temporary_file(tmp_path, session_faker):
 
 
 @pytest.mark.asyncio
+async def test_save_response_to_temporary_file_reads_the_body_by_chunks(tmp_path):
+    """
+    The body is read chunk by chunk and written to the disk, never loaded in memory at once.
+
+    Args:
+        tmp_path: Path
+    """
+    chunks = [b"EVENT_ID,VALUE\n", b"1,value-1\n", b"2,value-2\n", b""]
+    response = MagicMock()
+    response.content.read = AsyncMock(side_effect=chunks)
+
+    file_path = await save_response_to_temp_file(response, chunk_size=16, temp_dir=str(tmp_path))
+
+    # Every read is bounded by the chunk size: no read() without argument, which would load the whole body
+    assert [call.args for call in response.content.read.await_args_list] == [(16,)] * len(chunks)
+    with open(file_path, "rb") as file:
+        assert file.read() == b"".join(chunks)
+
+    await delete_file(file_path)
+
+
+@pytest.mark.asyncio
 async def test_save_response_to_temporary_file_removes_partial_file_on_error(tmp_path):
     """
     A download interrupted in the middle does not leave a partial file on the disk.

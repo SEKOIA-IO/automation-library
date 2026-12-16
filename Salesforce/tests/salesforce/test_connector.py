@@ -1010,7 +1010,7 @@ async def test_interrupted_log_file_resumes_after_last_forwarded_batch(
             await first_run.get_salesforce_events(*window)
 
         with first_run.context as cache:
-            assert cache["log_file_progress"] == {"id": "big-file", "offset": 20}
+            assert cache["log_file_progress"] == {"big-file": 20}
 
         second_intake = FakeIntake()
         second_run = _restart(first_run, tmp_path, connector_factory, second_intake, log_files)
@@ -1024,6 +1024,83 @@ async def test_interrupted_log_file_resumes_after_last_forwarded_batch(
     with second_run.context as cache:
         assert "log_file_progress" not in cache
         assert cache["window_processed_log_files"] == ["big-file"]
+
+
+@pytest.mark.asyncio
+async def test_interrupted_log_file_resumes_when_log_files_come_in_another_order(
+    tmp_path, monkeypatch, connector_factory, window, salesforce_url, http_token
+):
+    """
+    Salesforce does not guarantee the order of the log files: forwarding another file first after a restart does not
+    reset the progress of the interrupted file.
+    """
+    monkeypatch.setenv("PUSH_BATCH_SIZE", "10")
+
+    contents = {"big-file": _csv("big-file", 25), "small-file": _csv("small-file", 3)}
+    big_file = _log_file("big-file", contents["big-file"])
+    small_file = _log_file("small-file", contents["small-file"])
+
+    first_intake = FakeIntake(fail_on_call=3)
+    first_run = connector_factory(Path(tempfile.mkdtemp(dir=tmp_path)), first_intake, [big_file, small_file])
+
+    with aioresponses() as mocked_responses:
+        _mock_log_files_content(mocked_responses, salesforce_url, http_token, contents)
+
+        with pytest.raises(RuntimeError):
+            await first_run.get_salesforce_events(*window)
+
+        second_intake = FakeIntake()
+        second_run = _restart(first_run, tmp_path, connector_factory, second_intake, [small_file, big_file])
+
+        result = await second_run.get_salesforce_events(*window)
+
+    assert first_intake.event_ids == _event_ids("big-file", 25)[:20]
+    assert second_intake.event_ids == _event_ids("small-file", 3) + _event_ids("big-file", 25)[20:]
+    assert result == 8
+
+    with second_run.context as cache:
+        assert "log_file_progress" not in cache
+        assert cache["window_processed_log_files"] == ["big-file", "small-file"]
+
+
+@pytest.mark.asyncio
+async def test_progress_of_several_interrupted_log_files_is_kept(connector):
+    """Each interrupted log file keeps its own offset until it is marked processed."""
+    connector.save_log_file_offset("log_1", 10)
+    connector.save_log_file_offset("log_2", 20)
+
+    connector.mark_log_file_processed("log_2")
+
+    assert connector.get_log_file_offset("log_1") == 10
+    assert connector.get_log_file_offset("log_2") == 0
+
+    with connector.context as cache:
+        assert cache["log_file_progress"] == {"log_1": 10}
+
+
+@pytest.mark.asyncio
+async def test_first_window_is_persisted_before_being_processed(tmp_path, connector_factory):
+    """A connector restarted before completing its first window resumes it instead of starting a new one."""
+    first_run = connector_factory(Path(tempfile.mkdtemp(dir=tmp_path)), FakeIntake(), [])
+    first_stepper = first_run.stepper
+
+    with first_run.context as cache:
+        assert cache["last_event_date"] == first_stepper.start.isoformat()
+
+    second_run = _restart(first_run, tmp_path, connector_factory, FakeIntake(), [])
+
+    assert second_run.stepper.start == first_stepper.start
+    assert second_run.stepper.end == first_stepper.end
+
+
+@pytest.mark.asyncio
+async def test_chunk_size_is_at_least_one_byte(tmp_path, monkeypatch, connector_factory):
+    """A chunk size of 0 would end every download at once: it is raised to 1 byte."""
+    monkeypatch.setenv("CHUNK_SIZE", "0")
+
+    connector = connector_factory(Path(tempfile.mkdtemp(dir=tmp_path)), FakeIntake(), [])
+
+    assert connector.chunk_size == 1
 
 
 @pytest.mark.asyncio

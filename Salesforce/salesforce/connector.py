@@ -46,7 +46,8 @@ class SalesforceConnector(AsyncConnector):
     - `processed_log_files`: ids of the most recently processed log files (bounded LRU)
     - `window_processed_log_files`: ids of every log file fully forwarded in the current window,
       reset when the window completes
-    - `log_file_progress`: `{"id": ..., "offset": ...}`, number of rows of the current log file already forwarded
+    - `log_file_progress`: `{log_file_id: offset}`, number of rows already forwarded for each log file of the
+      current window interrupted before its end, reset when the window completes
     """
 
     name = "SalesforceConnector"
@@ -81,10 +82,11 @@ class SalesforceConnector(AsyncConnector):
         log_file_cache_size = int(os.getenv("LOG_FILE_CACHE_SIZE", self.LOG_FILE_CACHE_SIZE))
         self.log_file_cache: Cache[str, bool] = self._load_log_file_cache(log_file_cache_size)
         self.window_log_files: set[str]
-        self._log_file_progress: dict[str, Any]
+        self._log_file_progress: dict[str, int]
         self.window_log_files, self._log_file_progress = self._load_window_state()
 
-        self.chunk_size = int(os.getenv("CHUNK_SIZE", self.CHUNK_SIZE_DEFAULT))
+        # A chunk size of 0 would read an empty chunk and end the download of every log file at once
+        self.chunk_size = max(1, int(os.getenv("CHUNK_SIZE", self.CHUNK_SIZE_DEFAULT)))
         self.push_batch_size = max(1, int(os.getenv("PUSH_BATCH_SIZE", self.PUSH_BATCH_SIZE_DEFAULT)))
 
         self._consecutive_errors = 0
@@ -113,6 +115,11 @@ class SalesforceConnector(AsyncConnector):
                 self.configuration.timedelta,
                 self.configuration.initial_hours_ago,
             )
+
+            # Persist the start of the first window: if the connector restarts before completing it, it resumes
+            # this window instead of computing a new one from the current time, which would skip the files between.
+            with self.context as cache:
+                cache["last_event_date"] = self._stepper.start.isoformat()
 
             return self._stepper
 
@@ -171,28 +178,32 @@ class SalesforceConnector(AsyncConnector):
 
         return result
 
-    def _load_window_state(self) -> tuple[set[str], dict[str, Any]]:
+    def _load_window_state(self) -> tuple[set[str], dict[str, int]]:
         """
         Load the state of the current window: the ids of the log files already forwarded in it and the progress of
-        the log file that was being forwarded.
+        the log files interrupted before their end.
 
         Both are kept in memory afterwards: every `with self.context` writes the whole file back to the storage
         (S3 in production), so the context is only opened to change it.
 
         Returns:
-            set of log file ids, progress of the current log file
+            set of log file ids, number of rows already forwarded per log file id
         """
         with self.context as cache:
-            return set(cache.get("window_processed_log_files", [])), dict(cache.get("log_file_progress") or {})
+            window_log_files = set(cache.get("window_processed_log_files", []))
+            progress = cache.get("log_file_progress") or {}
+
+        return window_log_files, {str(log_file_id): int(offset) for log_file_id, offset in progress.items()}
 
     def _save_log_file_cache(self) -> None:
-        """Persist the processed log file ids and clear the progress of the current log file."""
+        """Persist the processed log file ids and the progress of the log files still in progress."""
         with self.context as cache:
             cache["processed_log_files"] = list(self.log_file_cache.keys())
             cache["window_processed_log_files"] = sorted(self.window_log_files)
-            cache.pop("log_file_progress", None)
-
-        self._log_file_progress = {}
+            if self._log_file_progress:
+                cache["log_file_progress"] = dict(self._log_file_progress)
+            else:
+                cache.pop("log_file_progress", None)
 
     def get_log_file_offset(self, log_file_id: str) -> int:
         """
@@ -204,20 +215,20 @@ class SalesforceConnector(AsyncConnector):
         Returns:
             Number of rows to skip
         """
-        if self._log_file_progress.get("id") != log_file_id:
-            return 0
-
-        return int(self._log_file_progress.get("offset", 0))
+        return self._log_file_progress.get(log_file_id, 0)
 
     def save_log_file_offset(self, log_file_id: str, offset: int) -> None:
         """
         Persist the number of rows of a log file already forwarded.
 
+        The progress is kept per log file: Salesforce does not guarantee the order of the log files, so after a
+        restart another log file of the window can be forwarded before the interrupted one resumes.
+
         Args:
             log_file_id: The Salesforce log file ID
             offset: Number of rows forwarded since the beginning of the file
         """
-        self._log_file_progress = {"id": log_file_id, "offset": offset}
+        self._log_file_progress[log_file_id] = offset
 
         with self.context as cache:
             cache["log_file_progress"] = dict(self._log_file_progress)
@@ -243,6 +254,7 @@ class SalesforceConnector(AsyncConnector):
         """
         self.log_file_cache[log_file_id] = True
         self.window_log_files.add(log_file_id)
+        self._log_file_progress.pop(log_file_id, None)
         self._save_log_file_cache()
 
     @property
