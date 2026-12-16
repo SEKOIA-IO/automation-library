@@ -167,6 +167,10 @@
 		{
 			"name": "MicrosoftEntraID",
 			"path": "MicrosoftEntraID"
+		},
+		{
+			"name": "SentinelOne",
+			"path": "SentinelOne"
 		}
 	],
 	"settings": {

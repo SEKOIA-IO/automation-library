@@ -1,6 +1,6 @@
 """SentinelOne data models for API responses."""
 
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -9,23 +9,23 @@ class NetworkInterface(BaseModel):
     """SentinelOne Network Interface."""
 
     id: str
-    name: Optional[str] = None
-    physical: Optional[str] = None
+    name: str | None = None
+    physical: str | None = None
     inet: list[str] | None = None
     inet6: list[str] | None = None
-    gatewayMacAddress: Optional[str] = None
-    gatewayIp: Optional[str] = None
+    gatewayMacAddress: str | None = None
+    gatewayIp: str | None = None
 
 
 class ActiveDirectory(BaseModel):
     """SentinelOne Active Directory information."""
 
-    lastUserDistinguishedName: Optional[str] = None
+    lastUserDistinguishedName: str | None = None
     lastUserMemberOf: list[str] | None = None
-    computerDistinguishedName: Optional[str] = None
+    computerDistinguishedName: str | None = None
     computerMemberOf: list[str] | None = None
-    userPrincipalName: Optional[str] = None
-    mail: Optional[str] = None
+    userPrincipalName: str | None = None
+    mail: str | None = None
 
 
 class Location(BaseModel):
@@ -42,9 +42,9 @@ class Tag(BaseModel):
     id: str
     key: str
     value: str
-    assignedAt: Optional[str] = None
-    assignedBy: Optional[str] = None
-    assignedById: Optional[str] = None
+    assignedAt: str | None = None
+    assignedBy: str | None = None
+    assignedById: str | None = None
 
 
 class SentinelOneAgent(BaseModel):
@@ -56,88 +56,88 @@ class SentinelOneAgent(BaseModel):
     id: str
     createdAt: str
     updatedAt: str
-    groupUpdatedAt: Optional[str] = None
-    policyUpdatedAt: Optional[str] = None
+    groupUpdatedAt: str | None = None
+    policyUpdatedAt: str | None = None
     accountId: str
-    accountName: Optional[str] = None
+    accountName: str | None = None
     siteId: str
-    siteName: Optional[str] = None
-    groupId: Optional[str] = None
-    groupName: Optional[str] = None
-    licenseKey: Optional[str] = None
+    siteName: str | None = None
+    groupId: str | None = None
+    groupName: str | None = None
+    licenseKey: str | None = None
     uuid: str
-    agentVersion: Optional[str] = None
+    agentVersion: str | None = None
     networkInterfaces: list[NetworkInterface] | None = None
-    domain: Optional[str] = None
-    computerName: Optional[str] = None
-    osName: Optional[str] = None
-    osRevision: Optional[str] = None
-    osArch: Optional[str] = None
-    osUsername: Optional[str] = None
-    osStartTime: Optional[str] = None
-    osType: Optional[str] = None
-    totalMemory: Optional[int] = None
-    modelName: Optional[str] = None
-    machineType: Optional[str] = None
-    cpuId: Optional[str] = None
-    cpuCount: Optional[int] = None
-    coreCount: Optional[int] = None
-    externalIp: Optional[str] = None
-    groupIp: Optional[str] = None
-    activeThreats: Optional[int] = None
-    infected: Optional[bool] = None
-    threatRebootRequired: Optional[bool] = None
-    lastActiveDate: Optional[str] = None
-    isActive: Optional[bool] = None
-    isUpToDate: Optional[bool] = None
-    networkStatus: Optional[str] = None
-    registeredAt: Optional[str] = None
-    isPendingUninstall: Optional[bool] = None
-    isUninstalled: Optional[bool] = None
-    isDecommissioned: Optional[bool] = None
-    encryptedApplications: Optional[bool] = None
-    lastLoggedInUserName: Optional[str] = None
-    activeDirectory: Optional[ActiveDirectory] = None
-    scanStatus: Optional[str] = None
-    scanStartedAt: Optional[str] = None
-    scanFinishedAt: Optional[str] = None
-    scanAbortedAt: Optional[str] = None
-    fullDiskScanLastUpdatedAt: Optional[str] = None
-    mitigationMode: Optional[str] = None
-    mitigationModeSuspicious: Optional[str] = None
+    domain: str | None = None
+    computerName: str | None = None
+    osName: str | None = None
+    osRevision: str | None = None
+    osArch: str | None = None
+    osUsername: str | None = None
+    osStartTime: str | None = None
+    osType: str | None = None
+    totalMemory: int | None = None
+    modelName: str | None = None
+    machineType: str | None = None
+    cpuId: str | None = None
+    cpuCount: int | None = None
+    coreCount: int | None = None
+    externalIp: str | None = None
+    groupIp: str | None = None
+    activeThreats: int | None = None
+    infected: bool | None = None
+    threatRebootRequired: bool | None = None
+    lastActiveDate: str | None = None
+    isActive: bool | None = None
+    isUpToDate: bool | None = None
+    networkStatus: str | None = None
+    registeredAt: str | None = None
+    isPendingUninstall: bool | None = None
+    isUninstalled: bool | None = None
+    isDecommissioned: bool | None = None
+    encryptedApplications: bool | None = None
+    lastLoggedInUserName: str | None = None
+    activeDirectory: ActiveDirectory | None = None
+    scanStatus: str | None = None
+    scanStartedAt: str | None = None
+    scanFinishedAt: str | None = None
+    scanAbortedAt: str | None = None
+    fullDiskScanLastUpdatedAt: str | None = None
+    mitigationMode: str | None = None
+    mitigationModeSuspicious: str | None = None
     userActionsNeeded: list[str] | None = None
     missingPermissions: list[str] | None = None
-    consoleMigrationStatus: Optional[str] = None
-    appsVulnerabilityStatus: Optional[str] = None
-    inRemoteShellSession: Optional[bool] = None
-    allowRemoteShell: Optional[bool] = None
+    consoleMigrationStatus: str | None = None
+    appsVulnerabilityStatus: str | None = None
+    inRemoteShellSession: bool | None = None
+    allowRemoteShell: bool | None = None
     locations: list[Location] | None = None
-    locationType: Optional[str] = None
-    externalId: Optional[str] = None
-    serialNumber: Optional[str] = None
-    machineSid: Optional[str] = None
-    installerType: Optional[str] = None
-    rangerVersion: Optional[str] = None
-    rangerStatus: Optional[str] = None
-    lastIpToMgmt: Optional[str] = None
-    operationalState: Optional[str] = None
-    operationalStateExpiration: Optional[str] = None
-    remoteProfilingState: Optional[str] = None
-    remoteProfilingStateExpiration: Optional[str] = None
-    networkQuarantineEnabled: Optional[bool] = None
-    firewallEnabled: Optional[bool] = None
-    locationEnabled: Optional[bool] = None
-    cloudProviders: Optional[dict[str, Any]] = None
-    storageType: Optional[str] = None
-    storageName: Optional[str] = None
-    detectionState: Optional[str] = None
-    firstFullModeTime: Optional[str] = None
-    tags: Optional[dict[str, list[Tag]]] = None
-    showAlertIcon: Optional[bool] = None
-    lastSuccessfulScanDate: Optional[str] = None
-    proxyStates: Optional[dict[str, Optional[bool]]] = None
-    containerizedWorkloadCounts: Optional[dict[str, Optional[int]]] = None
-    hasContainerizedWorkload: Optional[bool] = None
-    isAdConnector: Optional[bool] = None
-    isHyperAutomate: Optional[bool] = None
+    locationType: str | None = None
+    externalId: str | None = None
+    serialNumber: str | None = None
+    machineSid: str | None = None
+    installerType: str | None = None
+    rangerVersion: str | None = None
+    rangerStatus: str | None = None
+    lastIpToMgmt: str | None = None
+    operationalState: str | None = None
+    operationalStateExpiration: str | None = None
+    remoteProfilingState: str | None = None
+    remoteProfilingStateExpiration: str | None = None
+    networkQuarantineEnabled: bool | None = None
+    firewallEnabled: bool | None = None
+    locationEnabled: bool | None = None
+    cloudProviders: dict[str, Any] | None = None
+    storageType: str | None = None
+    storageName: str | None = None
+    detectionState: str | None = None
+    firstFullModeTime: str | None = None
+    tags: dict[str, list[Tag]] | None = None
+    showAlertIcon: bool | None = None
+    lastSuccessfulScanDate: str | None = None
+    proxyStates: dict[str, bool | None] | None = None
+    containerizedWorkloadCounts: dict[str, int | None] | None = None
+    hasContainerizedWorkload: bool | None = None
+    isAdConnector: bool | None = None
+    isHyperAutomate: bool | None = None
     activeProtection: list[str] | None = None
