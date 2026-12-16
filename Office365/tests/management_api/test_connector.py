@@ -483,6 +483,7 @@ async def test_shutdown(connector, client_closed, session_state, expected_sessio
     session = None if session_state is None else Mock(closed=session_state == "closed", close=AsyncMock())
     connector._client_closed = client_closed
     connector._session = session
+    connector._session_loop = asyncio.get_running_loop()
 
     await connector.shutdown()
 
@@ -891,6 +892,7 @@ async def test_collect_events_forgets_the_intake_session_on_exit(connector, sess
     if session_state is not None:
         session = Mock(closed=session_state == "closed", close=AsyncMock())
     connector._session = session
+    connector._session_loop = asyncio.get_running_loop()
     connector._rate_limiter = rate_limiter
 
     with (
@@ -913,6 +915,7 @@ async def test_collect_events_cleanup_survives_a_failed_close(connector):
     connector._client_closed = False
     session = Mock(closed=False, close=AsyncMock())
     connector._session = session
+    connector._session_loop = asyncio.get_running_loop()
     connector._rate_limiter = Mock()
     run_error = FailedToListO365Subscriptions(status_code=401, body="Unauthorized")
 
