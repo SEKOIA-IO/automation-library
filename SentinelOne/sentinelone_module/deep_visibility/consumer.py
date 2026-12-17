@@ -3,7 +3,7 @@ import time
 import zlib
 
 import certifi
-import orjson
+import meteorjson
 from confluent_kafka import Consumer, TopicPartition
 from google.protobuf.json_format import MessageToDict
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -153,7 +153,7 @@ class DeepVisibilityTrigger(Connector):
             # Add the real event details at the root of the event that will be pushed
             event_to_push.update(event)
 
-            event_str = orjson.dumps(event_to_push).decode("utf-8")
+            event_str = meteorjson.dumps(event_to_push).decode("utf-8")
             events_to_push.append(event_str)
 
         return events_to_push

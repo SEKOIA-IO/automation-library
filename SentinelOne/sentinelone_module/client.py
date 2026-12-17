@@ -1,7 +1,7 @@
 """SentinelOne HTTP client for asset connector with rate limiting."""
 
 import logging
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urljoin
 
 import requests
@@ -67,7 +67,7 @@ class SentinelOneClient:
 
         return session
 
-    def get(self, endpoint: str, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    def get(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Make a GET request to the SentinelOne API.
 
         Args:
@@ -90,8 +90,8 @@ class SentinelOneClient:
             result: dict[str, Any] = response.json()
             return result
 
-        except requests.exceptions.HTTPError as e:
-            logger.error(f"HTTP error occurred: {e.response.status_code} - {e.response.text}")
+        except requests.exceptions.HTTPError:
+            logger.error(f"HTTP error occurred: {response.status_code} - {response.text}")
             raise
 
         except requests.exceptions.RequestException as e:
