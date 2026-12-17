@@ -219,6 +219,19 @@ def test_add_events_to_case():
         assert url_decoder(history[0].url) == f"{base_url}{ressource}"
 
 
+def test_add_events_to_case_waits_for_the_api():
+    """The request outlasts the 20 seconds the API may take, so that the action doesn't retry it while in progress"""
+    action: AddEventsToACase = AddEventsToACase()
+    action.module.configuration = {"base_url": module_base_url, "api_key": apikey}
+
+    with requests_mock.Mocker() as mock:
+        mock.post(f"{base_url}cases/fake_uuid/events", status_code=204)
+
+        action.run({"uuid": "fake_uuid", "event_ids": ["fake_event_uuid"]})
+
+        assert mock.request_history[0].timeout > 20
+
+
 def test_remove_event_from_case():
     action: RemoveEventFromCase = RemoveEventFromCase()
     action.module.configuration = {"base_url": module_base_url, "api_key": apikey}
