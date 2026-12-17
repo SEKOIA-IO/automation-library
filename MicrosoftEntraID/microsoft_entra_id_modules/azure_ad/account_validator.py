@@ -44,7 +44,26 @@ class AzureADAccountValidator(AccountValidator):
     async def _check_user_auth_methods(self, user_id: str) -> None:
         await self.client.client.users.by_user_id(user_id).authentication.methods.get()
 
+    async def _close_client(self) -> None:
+        """Close the Graph client to release the HTTP transports of its client and credential."""
+        if self._client is None:
+            return
+
+        try:
+            await self._client.close()
+        except Exception:
+            # The validation result does not depend on the cleanup
+            pass
+        finally:
+            self._client = None
+
     async def _run_all_checks(self) -> bool:
+        try:
+            return await self._run_checks()
+        finally:
+            await self._close_client()
+
+    async def _run_checks(self) -> bool:
         try:
             user_id = await self._check_list_users()
         except Exception as e:
