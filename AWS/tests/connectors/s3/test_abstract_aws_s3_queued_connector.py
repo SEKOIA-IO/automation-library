@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import BinaryIO
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
-import orjson
+import meteorjson
 import pytest
 from faker import Faker
 
@@ -240,7 +240,7 @@ async def test_abstract_aws_s3_queued_connector_next_batch_with_errored_message_
         session_faker: Faker
         abstract_queued_connector: AbstractAwsS3QueuedConnector
     """
-    sqs_message = orjson.dumps({"Records": [{}]}).decode("utf-8")
+    sqs_message = meteorjson.dumps({"Records": [{}]}).decode("utf-8")
     message_timestamp = session_faker.pyint(min_value=1, max_value=1000)
     sqs_messages = [(sqs_message, message_timestamp)]
 
@@ -266,7 +266,7 @@ async def test_abstract_aws_s3_queued_connector_next_batch_with_errored_message_
         session_faker: Faker
         abstract_queued_connector: AbstractAwsS3QueuedConnector
     """
-    sqs_message = orjson.dumps({"Records": [{"s3": {"bucket": {"name": session_faker.word()}}}]}).decode("utf-8")
+    sqs_message = meteorjson.dumps({"Records": [{"s3": {"bucket": {"name": session_faker.word()}}}]}).decode("utf-8")
     message_timestamp = session_faker.pyint(min_value=1, max_value=1000)
     sqs_messages = [(sqs_message, message_timestamp)]
 
@@ -355,7 +355,7 @@ async def test_abstract_aws_s3_queued_connector_next_batch_with_prefix_filter(
     connector.log_exception = MagicMock()
 
     test_bucket = session_faker.word()
-    matching_message = orjson.dumps(
+    matching_message = meteorjson.dumps(
         {
             "Records": [
                 {
@@ -367,7 +367,7 @@ async def test_abstract_aws_s3_queued_connector_next_batch_with_prefix_filter(
             ]
         }
     ).decode("utf-8")
-    non_matching_message = orjson.dumps(
+    non_matching_message = meteorjson.dumps(
         {
             "Records": [
                 {
@@ -421,12 +421,12 @@ async def test_abstract_aws_s3_queued_connector_next_batch_without_prefix_filter
     key1 = "AWSLogs/CloudTrail/log1.json.gz"
     key2 = "OtherLogs/something.log"
 
-    message1 = orjson.dumps({"Records": [{"s3": {"bucket": {"name": test_bucket}, "object": {"key": key1}}}]}).decode(
-        "utf-8"
-    )
-    message2 = orjson.dumps({"Records": [{"s3": {"bucket": {"name": test_bucket}, "object": {"key": key2}}}]}).decode(
-        "utf-8"
-    )
+    message1 = meteorjson.dumps(
+        {"Records": [{"s3": {"bucket": {"name": test_bucket}, "object": {"key": key1}}}]}
+    ).decode("utf-8")
+    message2 = meteorjson.dumps(
+        {"Records": [{"s3": {"bucket": {"name": test_bucket}, "object": {"key": key2}}}]}
+    ).decode("utf-8")
 
     timestamp = session_faker.pyint(min_value=1, max_value=1000)
     sqs_messages = [(message1, timestamp), (message2, timestamp)]
@@ -622,7 +622,7 @@ async def test_abstract_aws_s3_queued_connector_next_batch_flushes_on_max_bytes(
     connector.log = MagicMock()
     connector.log_exception = MagicMock()
 
-    message = orjson.dumps(
+    message = meteorjson.dumps(
         {"Records": [{"s3": {"bucket": {"name": session_faker.word()}, "object": {"key": "file.log"}}}]}
     ).decode("utf-8")
     mock_sqs = MagicMock()
