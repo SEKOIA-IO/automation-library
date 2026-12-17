@@ -33,7 +33,7 @@ def test_query_api_wrong_creds(trigger, requests_mock, message_trace_api_401, st
         status_code=401,
     )
     assert trigger.query_api(start_time, end_time) == []
-    assert "Unauthorized: Access is denied due to invalid credentials." in trigger.log.call_args_list[1][1]["message"]
+    assert "Unauthorized: Access is denied due to invalid credentials." in trigger.log.call_args_list[0][1]["message"]
 
 
 def test_query_api(trigger, requests_mock, message_trace_report, start_time, end_time):
