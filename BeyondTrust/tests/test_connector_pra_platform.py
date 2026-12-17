@@ -327,6 +327,8 @@ def test_fetch_events_gives_up_on_session_after_max_attempts(trigger, sessions_l
         message=f"Giving up on the session e9e99aeb9ad54fb381634498502c5a1b after {trigger.MAX_SESSION_ATTEMPTS} failed attempts",
         level="error",
     )
+    # the abandoned session is not fetched again while it remains listed
+    assert "e9e99aeb9ad54fb381634498502c5a1b" in trigger.load_sessions_cache()
 
 
 def test_session_is_not_remembered_when_forwarding_fails(trigger, sessions_list_xml_with_one, session_xml):
@@ -342,3 +344,40 @@ def test_session_is_not_remembered_when_forwarding_fails(trigger, sessions_list_
     assert "e9e99aeb9ad54fb381634498502c5a1b" not in trigger.sessions_cache
     assert "e9e99aeb9ad54fb381634498502c5a1b" not in trigger.load_sessions_cache()
     assert trigger.from_date == 1732810704
+
+
+def test_fetch_events_retries_failed_session_on_no_data_listing(trigger, session_xml):
+    with trigger.cursor._context as cache:
+        cache["sessions_to_retry"] = {"e9e99aeb9ad54fb381634498502c5a1b": 1}
+
+    no_data_error_xml = b"""<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<error xmlns=\"http://www.beyondtrust.com/sra/namespaces/API/reporting\">No Support report information matching your chosen criteria is available.</error>"""
+
+    with requests_mock.Mocker() as mock_requests:
+        _mock_reporting(mock_requests, [{"content": no_data_error_xml}, {"content": session_xml}])
+
+        trigger.from_date = 1732810704
+        events = list(trigger.fetch_events())
+
+    assert events == [EXPECTED_SESSION_EVENTS]
+    assert trigger.load_sessions_to_retry() == {}
+
+
+def test_retried_session_is_kept_for_retry_when_forwarding_fails(trigger, session_xml):
+    with trigger.cursor._context as cache:
+        cache["sessions_to_retry"] = {"e9e99aeb9ad54fb381634498502c5a1b": 1}
+    trigger.push_events_to_intakes.side_effect = Exception("intake unavailable")
+
+    empty_listing = b"""<?xml version="1.0" encoding="UTF-8"?>
+<session_summary_list xmlns="http://www.beyondtrust.com/sra/namespaces/API/reporting">
+</session_summary_list>"""
+
+    with requests_mock.Mocker() as mock_requests:
+        _mock_reporting(mock_requests, [{"content": empty_listing}, {"content": session_xml}])
+
+        trigger.from_date = 1732810704
+        with pytest.raises(Exception, match="intake unavailable"):
+            trigger.next_batch()
+
+    assert trigger.load_sessions_to_retry() == {"e9e99aeb9ad54fb381634498502c5a1b": 1}
+    assert "e9e99aeb9ad54fb381634498502c5a1b" not in trigger.load_sessions_cache()

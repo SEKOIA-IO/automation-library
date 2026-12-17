@@ -70,6 +70,8 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
                 level="error",
             )
             sessions_to_retry.pop(session_id, None)
+            # Remembered as done so that it is not retried while it remains in the listing window
+            self.sessions_cache[session_id] = 1
             return
 
         self.log(
@@ -96,18 +98,19 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
         if self._handle_response_error(response):
             return
 
+        listed_sessions_ids: list[str]
         if "<error" in response.text and self.NO_DATA_ERROR_MESSAGE in response.text:
             EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(0)
-            # Just no new events for the requested interval.
-            return
-
-        if self._check_xml_error(response):
+            # Just no new sessions for the requested interval, but the failed sessions must still be retried
+            listed_sessions_ids = []
+        elif self._check_xml_error(response):
             EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(0)
             return
+        else:
+            listed_sessions_ids = parse_session_list(response.content)
 
         # The sessions that failed during the previous polls are retried first, even if they are no longer listed
         sessions_to_retry = self.load_sessions_to_retry()
-        listed_sessions_ids = parse_session_list(response.content)
         sessions_ids = list(sessions_to_retry) + [
             session_id for session_id in listed_sessions_ids if session_id not in sessions_to_retry
         ]
@@ -127,7 +130,6 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
                     self._postpone_session(session_id, sessions_to_retry)
                     continue
 
-                sessions_to_retry.pop(session_id, None)
                 session_end_time, parsed_events = session_details
 
                 if session_end_time is not None and session_end_time > most_recent_date_seen:
@@ -138,6 +140,7 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
 
                 # Remember the session only once its events were forwarded
                 self.sessions_cache[session_id] = 1
+                sessions_to_retry.pop(session_id, None)
         finally:
             self.save_sessions_cache(self.sessions_cache)
             self.save_sessions_to_retry(sessions_to_retry)
