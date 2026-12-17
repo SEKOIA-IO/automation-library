@@ -86,7 +86,7 @@ def parse_session_list(raw: bytes) -> list[str]:
 
     root = etree.fromstring(raw, parser=parser)
     lsids = root.xpath("//ns:session_summary/@lsid", namespaces=namespace)
-    return lsids
+    return [str(lsid) for lsid in lsids]
 
 
 def parse_session_end_time(raw: bytes) -> int | None:

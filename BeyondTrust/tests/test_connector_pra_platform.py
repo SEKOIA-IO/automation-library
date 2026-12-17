@@ -263,42 +263,82 @@ def test_fetch_events_session_without_jump_group_name(trigger, sessions_list_xml
     assert trigger.from_date == 1733240467
 
 
-def test_fetch_events_unparsable_session_does_not_block_the_others(trigger, session_xml):
-    invalid_session = b"""<?xml version="1.0" encoding="UTF-8"?>
+INVALID_SESSION_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <session_list xmlns="http://www.beyondtrust.com/sra/namespaces/API/reporting">
 <session><session_details /></session>
 </session_list>"""
 
+
+@pytest.mark.parametrize("failing_details", ["invalid_session", "xml_error"])
+def test_fetch_events_failing_session_does_not_block_the_others(
+    trigger, session_xml, error_response_xml, failing_details
+):
+    failing_content = INVALID_SESSION_XML if failing_details == "invalid_session" else error_response_xml
+
     with requests_mock.Mocker() as mock_requests:
         _mock_reporting(
             mock_requests,
-            [{"content": SESSION_LISTING_TWO}, {"content": invalid_session}, {"content": session_xml}],
+            [{"content": SESSION_LISTING_TWO}, {"content": failing_content}, {"content": session_xml}],
         )
 
         trigger.from_date = 1732810704
         events = list(trigger.fetch_events())
 
     assert events == [EXPECTED_SESSION_EVENTS]
-    assert trigger.log_exception.call_count == 1
-    # the unparsable session is skipped for good, the checkpoint moves forward
-    assert "failing-session-id" in trigger.sessions_cache
-    assert trigger.from_date == 1733240467
-    assert "failing-session-id" in trigger.load_sessions_cache()
-
-
-def test_fetch_events_xml_error_on_session_details_is_retried(trigger, session_xml, error_response_xml):
-    with requests_mock.Mocker() as mock_requests:
-        _mock_reporting(
-            mock_requests,
-            [{"content": SESSION_LISTING_TWO}, {"content": error_response_xml}, {"content": session_xml}],
-        )
-
-        trigger.from_date = 1732810704
-        events = list(trigger.fetch_events())
-
-    assert events == [EXPECTED_SESSION_EVENTS]
-    # the failed session is not cached and the checkpoint is kept to fetch it again at the next poll
+    # the failing session is not remembered as collected but scheduled for a retry
     assert "failing-session-id" not in trigger.sessions_cache
+    assert trigger.load_sessions_to_retry() == {"failing-session-id": 1}
     assert "e9e99aeb9ad54fb381634498502c5a1b" in trigger.load_sessions_cache()
+    # the checkpoint moves forward anyway
+    assert trigger.from_date == 1733240467
+
+
+def test_fetch_events_retries_failed_session_even_if_no_longer_listed(trigger, session_xml, error_response_xml):
+    with trigger.cursor._context as cache:
+        cache["sessions_to_retry"] = {"e9e99aeb9ad54fb381634498502c5a1b": 1}
+
+    empty_listing = b"""<?xml version="1.0" encoding="UTF-8"?>
+<session_summary_list xmlns="http://www.beyondtrust.com/sra/namespaces/API/reporting">
+</session_summary_list>"""
+
+    with requests_mock.Mocker() as mock_requests:
+        _mock_reporting(mock_requests, [{"content": empty_listing}, {"content": session_xml}])
+
+        trigger.from_date = 1732810704
+        events = list(trigger.fetch_events())
+
+    assert events == [EXPECTED_SESSION_EVENTS]
+    assert trigger.load_sessions_to_retry() == {}
+    assert "e9e99aeb9ad54fb381634498502c5a1b" in trigger.load_sessions_cache()
+
+
+def test_fetch_events_gives_up_on_session_after_max_attempts(trigger, sessions_list_xml_with_one, error_response_xml):
+    with trigger.cursor._context as cache:
+        cache["sessions_to_retry"] = {"e9e99aeb9ad54fb381634498502c5a1b": trigger.MAX_SESSION_ATTEMPTS - 1}
+
+    with requests_mock.Mocker() as mock_requests:
+        _mock_reporting(mock_requests, [{"content": sessions_list_xml_with_one}, {"content": error_response_xml}])
+
+        trigger.from_date = 1732810704
+        assert list(trigger.fetch_events()) == []
+
+    assert trigger.load_sessions_to_retry() == {}
+    trigger.log.assert_any_call(
+        message=f"Giving up on the session e9e99aeb9ad54fb381634498502c5a1b after {trigger.MAX_SESSION_ATTEMPTS} failed attempts",
+        level="error",
+    )
+
+
+def test_session_is_not_remembered_when_forwarding_fails(trigger, sessions_list_xml_with_one, session_xml):
+    trigger.push_events_to_intakes.side_effect = Exception("intake unavailable")
+
+    with requests_mock.Mocker() as mock_requests:
+        _mock_reporting(mock_requests, [{"content": sessions_list_xml_with_one}, {"content": session_xml}])
+
+        trigger.from_date = 1732810704
+        with pytest.raises(Exception, match="intake unavailable"):
+            trigger.next_batch()
+
+    assert "e9e99aeb9ad54fb381634498502c5a1b" not in trigger.sessions_cache
+    assert "e9e99aeb9ad54fb381634498502c5a1b" not in trigger.load_sessions_cache()
     assert trigger.from_date == 1732810704
-    assert trigger.cursor.offset != 1733240467

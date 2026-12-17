@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 
+import requests
 from cachetools import Cache, LRUCache
 from pydantic import Field
 from sekoia_automation.checkpoint import CheckpointTimestamp, TimeUnit
@@ -20,6 +21,8 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
     module: BeyondTrustModule
     configuration: BeyondTrustPRAPlatformConfiguration
     NO_DATA_ERROR_MESSAGE = "No Support report information matching your chosen criteria is available."
+    # Number of polls a session whose details cannot be fetched is tried before giving up
+    MAX_SESSION_ATTEMPTS = 3
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -48,6 +51,44 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
         with self.cursor._context as cache:
             cache["sessions_cache"] = list(sessions.keys())
 
+    def load_sessions_to_retry(self) -> dict[str, int]:
+        """Load the sessions whose details failed to be fetched, with their number of failed attempts."""
+        with self.cursor._context as cache:
+            return dict(cache.get("sessions_to_retry", {}))
+
+    def save_sessions_to_retry(self, sessions: dict[str, int]) -> None:
+        with self.cursor._context as cache:
+            cache["sessions_to_retry"] = sessions
+
+    def _postpone_session(self, session_id: str, sessions_to_retry: dict[str, int]) -> None:
+        """Schedule a session to be fetched again at the next poll, until too many attempts failed."""
+        attempts = sessions_to_retry.get(session_id, 0) + 1
+
+        if attempts >= self.MAX_SESSION_ATTEMPTS:
+            self.log(
+                message=f"Giving up on the session {session_id} after {attempts} failed attempts",
+                level="error",
+            )
+            sessions_to_retry.pop(session_id, None)
+            return
+
+        self.log(
+            message=f"Failed to fetch the details of the session {session_id}, it will be retried at the next poll",
+            level="warning",
+        )
+        sessions_to_retry[session_id] = attempts
+
+    def _parse_session_details(self, session_id: str, response: requests.Response) -> tuple[int | None, list] | None:
+        """Parse the details of a session. Returns None if the details are an error or cannot be parsed."""
+        if self._check_xml_error(response):
+            return None
+
+        try:
+            return parse_session_end_time(response.content), parse_session(response.content)
+        except Exception as error:
+            self.log_exception(error, message=f"Failed to parse the details of the session {session_id}")
+            return None
+
     def fetch_events(self) -> Generator[list, None, None]:
         most_recent_date_seen = self.from_date
 
@@ -64,51 +105,42 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
             EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(0)
             return
 
-        # Sessions whose details BeyondTrust failed to report and that must be retried at the next poll
-        sessions_to_retry = 0
+        # The sessions that failed during the previous polls are retried first, even if they are no longer listed
+        sessions_to_retry = self.load_sessions_to_retry()
+        listed_sessions_ids = parse_session_list(response.content)
+        sessions_ids = list(sessions_to_retry) + [
+            session_id for session_id in listed_sessions_ids if session_id not in sessions_to_retry
+        ]
 
-        sessions_ids = parse_session_list(response.content)
         try:
             for session_id in sessions_ids:
                 if session_id in self.sessions_cache:
+                    sessions_to_retry.pop(session_id, None)
                     continue
 
                 response = self.client.get_session(session_id)
                 if self._handle_response_error(response):
                     return
 
-                if self._check_xml_error(response):
-                    # Not cached: the session will be fetched again at the next poll
-                    sessions_to_retry += 1
+                session_details = self._parse_session_details(session_id, response)
+                if session_details is None:
+                    self._postpone_session(session_id, sessions_to_retry)
                     continue
 
-                try:
-                    session_end_time = parse_session_end_time(response.content)
-                    parsed_events = parse_session(response.content)
-                except Exception as error:
-                    # A session that cannot be parsed will fail the same way at every poll:
-                    # skip it instead of blocking the collection of the following sessions.
-                    self.log_exception(error, message=f"Failed to parse the details of the session {session_id}")
-                    self.sessions_cache[session_id] = 1
-                    continue
+                sessions_to_retry.pop(session_id, None)
+                session_end_time, parsed_events = session_details
 
                 if session_end_time is not None and session_end_time > most_recent_date_seen:
                     most_recent_date_seen = session_end_time
 
                 INCOMING_MESSAGES.labels(intake_key=self.configuration.intake_key).inc(len(parsed_events))
-
-                self.sessions_cache[session_id] = 1
                 yield parsed_events
+
+                # Remember the session only once its events were forwarded
+                self.sessions_cache[session_id] = 1
         finally:
             self.save_sessions_cache(self.sessions_cache)
-
-        if sessions_to_retry > 0:
-            # Keep the checkpoint so that the failed sessions are still listed at the next poll
-            self.log(
-                message=f"Failed to fetch the details of {sessions_to_retry} session(s), they will be retried",
-                level="warning",
-            )
-            return
+            self.save_sessions_to_retry(sessions_to_retry)
 
         if most_recent_date_seen > self.from_date:
             self.from_date = most_recent_date_seen
