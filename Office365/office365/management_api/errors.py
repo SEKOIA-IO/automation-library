@@ -12,6 +12,11 @@ TENANT_NOT_PROVISIONED_PATTERN = re.compile(r"Tenant \S+ does not exist", re.IGN
 ACTIONABLE_STATUS_CODES = {401, 403}
 
 AUTHENTICATION_HINT = "Please check the client ID, client secret and tenant ID of the connector."
+UNAUTHORIZED_HINT = (
+    "Microsoft rejected the access token of the connector (HTTP 401), even after a new token was requested. "
+    "If it persists, please check the client ID, client secret and tenant ID of the connector, and that the "
+    "application still has the ActivityFeed.Read permission on the Office 365 Management APIs."
+)
 PERMISSION_HINT = (
     "Please check that the application has the ActivityFeed.Read permission "
     "on the Office 365 Management APIs, with admin consent granted."
@@ -73,6 +78,11 @@ class ContextualizedO365Exception(O365Exception):
         return TENANT_NOT_PROVISIONED_PATTERN.search(str(self)) is not None
 
     @property
+    def is_unauthorized(self) -> bool:
+        """Whether Microsoft rejected the access token (HTTP 401)"""
+        return self.context.get("status_code") == 401
+
+    @property
     def is_actionable(self) -> bool:
         return self.context.get("status_code") in ACTIONABLE_STATUS_CODES or self.is_tenant_not_provisioned
 
@@ -80,6 +90,9 @@ class ContextualizedO365Exception(O365Exception):
     def hint(self) -> str:
         if self.is_tenant_not_provisioned:
             return TENANT_NOT_PROVISIONED_HINT
+
+        if self.is_unauthorized:
+            return UNAUTHORIZED_HINT
 
         if self.context.get("status_code") in ACTIONABLE_STATUS_CODES:
             return PERMISSION_HINT

@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-12-15 - 2.85.5
+## 2026-12-17 - 2.85.6
 
 ### Changed
 
 - Remove the `entity_uuid` argument from the `Update asset` and `Create an asset` actions: assets attached to an entity are not supported
+
+## 2026-12-16 - 2.85.5
+
+### Fixed
+
+- Wait up to 30 seconds for `Add events to a case`, which the API can take up to 20 seconds to answer, instead of retrying the request after 5 seconds and adding the events to the case again
 
 ## 2026-12-15 - 2.85.4
 

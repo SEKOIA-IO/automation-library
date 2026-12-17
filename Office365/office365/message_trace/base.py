@@ -1,3 +1,4 @@
+import logging
 import time
 from abc import abstractmethod
 from datetime import UTC, datetime, timedelta
@@ -15,6 +16,8 @@ from tenacity import Retrying, stop_after_attempt, wait_exponential
 from office365.metrics import FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
 
 from .timestepper import TimeStepper
+
+logger = logging.getLogger(__name__)
 
 # Maximum number of characters of an HTTP response body to include in the logs
 MAX_LOGGED_BODY_LENGTH = 500
@@ -140,10 +143,11 @@ class Office365MessageTraceBaseTrigger(Connector):
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(messages))
 
                 if len(messages) > 0:
-                    self.log(message=f"Forwarding {len(messages)} records", level="info")
+                    logger.debug(f"Forwarding {len(messages)} records")
                     self.push_events_to_intakes(events=messages)
+                    self.stepper.add_forwarded_events(len(messages))
                 else:
-                    self.log(message="No records to forward", level="info")
+                    logger.debug("No records to forward")
 
                 FORWARD_EVENTS_DURATION.labels(intake_key=self.configuration.intake_key).observe(
                     time.time() - duration_start

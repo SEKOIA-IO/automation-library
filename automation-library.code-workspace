@@ -167,6 +167,18 @@
 		{
 			"name": "MicrosoftEntraID",
 			"path": "MicrosoftEntraID"
+		},
+		{
+			"name": "SentinelOne",
+			"path": "SentinelOne"
+		},
+		{
+			"name": "ElasticSearch",
+			"path": "ElasticSearch"
+    },
+    {
+			"name": "NewRelic",
+			"path": "NewRelic"
 		}
 	],
 	"settings": {

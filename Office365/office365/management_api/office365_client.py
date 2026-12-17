@@ -21,7 +21,7 @@ from .errors import (
     SessionClosedError,
 )
 from .logging import get_logger
-from .retry import retry_on_transient_error
+from .retry import reauthenticate_on_unauthorized, retry_on_transient_error
 
 logger = get_logger()
 
@@ -78,6 +78,17 @@ class Office365API:
         self._token_expiration = time.time() + int(response["expires_in"])
         self._session.headers["Authorization"] = "{} {}".format(response["token_type"], response["access_token"])
 
+    def reset_token(self) -> None:
+        """Forget the access token, so that the next request gets a new one from Microsoft
+
+        The access tokens are removed from the MSAL cache too, otherwise MSAL would return the rejected one again.
+        """
+        token_cache = self._app.token_cache
+        for token in list(token_cache.search(msal.TokenCache.CredentialType.ACCESS_TOKEN)):
+            token_cache.remove_at(token)
+
+        self._token_expiration = 0.0
+
     @asynccontextmanager
     async def _fresh_session(self) -> AsyncGenerator[ClientSession]:
         """
@@ -111,13 +122,12 @@ class Office365API:
 
         # Activate missing types
         try:
-            async with self._fresh_session() as session:
-                for content_type in sorted(missing_types):
-                    try:
-                        await self._activate_subscription(session, content_type)
-                        active_types.add(content_type)
-                    except FailedToActivateO365Subscription as error:
-                        failures[content_type] = error
+            for content_type in sorted(missing_types):
+                try:
+                    await self._start_subscription(content_type)
+                    active_types.add(content_type)
+                except FailedToActivateO365Subscription as error:
+                    failures[content_type] = error
 
         except RuntimeError as exc:
             if "Session is closed" in str(exc):
@@ -128,6 +138,12 @@ class Office365API:
             raise FailedToActivateSomeO365Subscriptions(failures=failures, active_content_types=active_types)
 
         return active_types
+
+    @reauthenticate_on_unauthorized
+    async def _start_subscription(self, content_type: str) -> None:
+        """Activate the subscription for one content type, with a fresh token at each attempt"""
+        async with self._fresh_session() as session:
+            await self._activate_subscription(session, content_type)
 
     async def _activate_subscription(self, session: ClientSession, content_type: str) -> None:
         """
@@ -189,6 +205,7 @@ class Office365API:
         except (ClientError, TimeoutError) as exc:
             return f"<unreadable body: {type(exc).__name__}: {exc}>"
 
+    @reauthenticate_on_unauthorized
     @retry_on_transient_error
     async def list_subscriptions(self) -> list[str]:
         """
@@ -284,6 +301,7 @@ class Office365API:
             contents, next_page_uri = await self._get_contents_page(next_page_uri)
             yield contents
 
+    @reauthenticate_on_unauthorized
     @retry_on_transient_error
     async def _get_contents_page(self, page_uri: str) -> tuple[list[dict[str, Any]], str | None]:
         """
@@ -318,6 +336,7 @@ class Office365API:
                 raise SessionClosedError(str(exc)) from exc
             raise
 
+    @reauthenticate_on_unauthorized
     @retry_on_transient_error
     async def get_content(self, content_uri: str) -> list[dict[str, Any]]:
         """

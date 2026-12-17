@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 1.39.4
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.0, so that the connectors keep forwarding events after an error restarts their event loop (they failed every push with `Event loop is closed`)
+
 ## 2026-12-12 - 1.39.3
 
 ### Changed

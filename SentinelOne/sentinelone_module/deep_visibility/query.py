@@ -43,7 +43,7 @@ class QueryDeepVisibilityArguments(BaseModel):
 
 
 class DeepVisibilityEvent(BaseModel):
-    # The API sends some of these fields as numbers (e.g. dstPort)
+    # The API may return numbers for string fields (e.g. ports), which Pydantic v1 used to coerce
     model_config = ConfigDict(coerce_numbers_to_str=True)
 
     agentDomain: str | None = None

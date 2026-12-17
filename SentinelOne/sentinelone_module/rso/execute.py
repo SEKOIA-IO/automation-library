@@ -21,7 +21,7 @@ class ExecuteRemoteScriptSettings(BaseModel):
     scriptRuntimeTimeoutSeconds: int | None = None
 
 
-class OutputDestination(str, enum.Enum):
+class OutputDestination(str, enum.Enum):  # noqa: UP042 (StrEnum would change str())
     sentinel_cloud = "SentinelCloud"
     local = "Local"
     none = "None"

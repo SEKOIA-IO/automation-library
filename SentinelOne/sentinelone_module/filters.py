@@ -1,19 +1,19 @@
-from management.common.query_filter import QueryFilter
 from typing import ClassVar
 
+from management.common.query_filter import QueryFilter
 from pydantic import BaseModel
 
 from sentinelone_module.helpers import camelize
 
 
 class BaseFilters(BaseModel):
-    # SentinelOne query filter the fields are applied to: each subclass sets it
+    # The SentinelOne query filter class to build, defined by each subclass
     query_filter_class: ClassVar[type[QueryFilter]]
 
     def to_query_filter(self) -> QueryFilter:
-        assert getattr(
-            self, "query_filter_class", None
-        ), "Please define a SentinelOne `query_filter_class` class attribute on the model"
+        assert getattr(self, "query_filter_class", None), (
+            "Please define a SentinelOne `query_filter_class` class variable in the model"
+        )
         query_filter = self.query_filter_class()
 
         for field_name in type(self).model_fields:
