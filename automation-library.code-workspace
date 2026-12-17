@@ -173,6 +173,10 @@
 			"path": "SentinelOne"
 		},
 		{
+			"name": "ElasticSearch",
+			"path": "ElasticSearch"
+    },
+    {
 			"name": "NewRelic",
 			"path": "NewRelic"
 		}
