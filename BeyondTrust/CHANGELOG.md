@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [1.4.3] - 2026-12-17
+
+### Fixed
+
+- PRA platform connector: collect the sessions with an empty or no jump group instead of failing with `IndexError: list index out of range`
+- PRA platform connector: skip a session whose details cannot be parsed instead of blocking the collection of the following sessions and the checkpoint
+- PRA platform connector: retry at the next poll the sessions whose details request returns an XML error
+- Wait before the next batch when a batch fails, instead of retrying immediately
+
 ## [1.4.2] - 2026-12-12
 
 ### Changed

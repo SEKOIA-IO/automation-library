@@ -64,26 +64,51 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
             EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(0)
             return
 
+        # Sessions whose details BeyondTrust failed to report and that must be retried at the next poll
+        sessions_to_retry = 0
+
         sessions_ids = parse_session_list(response.content)
-        for session_id in sessions_ids:
-            if session_id in self.sessions_cache:
-                continue
+        try:
+            for session_id in sessions_ids:
+                if session_id in self.sessions_cache:
+                    continue
 
-            response = self.client.get_session(session_id)
-            if self._handle_response_error(response):
-                return
+                response = self.client.get_session(session_id)
+                if self._handle_response_error(response):
+                    return
 
-            session_end_time = parse_session_end_time(response.content)
-            if session_end_time > most_recent_date_seen:
-                most_recent_date_seen = session_end_time
+                if self._check_xml_error(response):
+                    # Not cached: the session will be fetched again at the next poll
+                    sessions_to_retry += 1
+                    continue
 
-            parsed_events = parse_session(response.content)
-            INCOMING_MESSAGES.labels(intake_key=self.configuration.intake_key).inc(len(parsed_events))
+                try:
+                    session_end_time = parse_session_end_time(response.content)
+                    parsed_events = parse_session(response.content)
+                except Exception as error:
+                    # A session that cannot be parsed will fail the same way at every poll:
+                    # skip it instead of blocking the collection of the following sessions.
+                    self.log_exception(error, message=f"Failed to parse the details of the session {session_id}")
+                    self.sessions_cache[session_id] = 1
+                    continue
 
-            self.sessions_cache[session_id] = 1
-            yield parsed_events
+                if session_end_time is not None and session_end_time > most_recent_date_seen:
+                    most_recent_date_seen = session_end_time
 
-        self.save_sessions_cache(self.sessions_cache)
+                INCOMING_MESSAGES.labels(intake_key=self.configuration.intake_key).inc(len(parsed_events))
+
+                self.sessions_cache[session_id] = 1
+                yield parsed_events
+        finally:
+            self.save_sessions_cache(self.sessions_cache)
+
+        if sessions_to_retry > 0:
+            # Keep the checkpoint so that the failed sessions are still listed at the next poll
+            self.log(
+                message=f"Failed to fetch the details of {sessions_to_retry} session(s), they will be retried",
+                level="warning",
+            )
+            return
 
         if most_recent_date_seen > self.from_date:
             self.from_date = most_recent_date_seen
