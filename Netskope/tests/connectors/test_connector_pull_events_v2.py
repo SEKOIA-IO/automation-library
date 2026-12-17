@@ -479,6 +479,90 @@ def test_next_batch_keeps_start_timestamp_when_seek_fails(trigger):
     assert trigger.create_consumer("alert-dlp", iterator).start_timestamp == 1760000000
 
 
+@pytest.mark.parametrize("status_code", [400, 404, 422])
+def test_next_batch_continues_when_seek_is_rejected(trigger, status_code):
+    trigger.configuration.consumer_group = "my-group"
+    trigger.configuration.start_timestamp = 1760000000
+
+    with (
+        patch("netskope_modules.connectors.connector_pull_events_v2.time") as mock_time,
+        requests_mock.Mocker() as mock_requests,
+    ):
+        mock_time.time.return_value = 1760000100.0
+        mock_requests.get(
+            "https://my.fake.sekoia/api/v2/events/dataexport/alerts/dlp?operation=1760000000",
+            status_code=status_code,
+            json={"ok": 0, "message": "timestamp is out of the retention window"},
+        )
+        mock_requests.get(
+            "https://my.fake.sekoia/api/v2/events/dataexport/alerts/dlp?operation=next",
+            status_code=200,
+            json={"ok": 1, "result": [{"timestamp": 1760000001, "_id": "1"}], "wait_time": 0},
+        )
+        iterator = trigger.create_iterator(NetskopeEventType.ALERT, NetskopeAlertType.DLP)
+        consumer = trigger.create_consumer("alert-dlp", iterator)
+
+        consumer.next_batch()
+        consumer.next_batch()
+
+        operations = [request.qs["operation"] for request in mock_requests.request_history]
+        assert operations == [["1760000000"], ["next"]]
+        assert consumer.start_timestamp is None
+        assert trigger.push_events_to_intakes.call_count == 1
+        assert any(call.kwargs.get("level") == "warning" for call in trigger.log.call_args_list)
+
+    # a restarted consumer must not seek again with the rejected timestamp
+    assert trigger.create_consumer("alert-dlp", iterator).start_timestamp is None
+
+
+@pytest.mark.parametrize("status_code", [401, 409, 429])
+def test_next_batch_keeps_start_timestamp_on_unrelated_client_error(trigger, status_code):
+    trigger.configuration.consumer_group = "my-group"
+    trigger.configuration.start_timestamp = 1760000000
+
+    with (
+        patch("netskope_modules.connectors.connector_pull_events_v2.time") as mock_time,
+        patch("netskope_api.iterator.netskope_iterator_client.time"),
+        requests_mock.Mocker() as mock_requests,
+    ):
+        mock_time.time.return_value = 1760000100.0
+        mock_requests.get(
+            "https://my.fake.sekoia/api/v2/events/dataexport/alerts/dlp",
+            status_code=status_code,
+            text="error",
+        )
+        iterator = trigger.create_iterator(NetskopeEventType.ALERT, NetskopeAlertType.DLP)
+        consumer = trigger.create_consumer("alert-dlp", iterator)
+
+        consumer.next_batch()
+
+    assert consumer.start_timestamp == 1760000000
+
+
+def test_next_batch_seek_acknowledged_with_empty_body(trigger):
+    trigger.configuration.consumer_group = "my-group"
+    trigger.configuration.start_timestamp = 1760000000
+
+    with (
+        patch("netskope_modules.connectors.connector_pull_events_v2.time") as mock_time,
+        requests_mock.Mocker() as mock_requests,
+    ):
+        mock_time.time.return_value = 1760000100.0
+        mock_requests.get(
+            "https://my.fake.sekoia/api/v2/events/dataexport/alerts/dlp",
+            status_code=200,
+            text="",
+        )
+        iterator = trigger.create_iterator(NetskopeEventType.ALERT, NetskopeAlertType.DLP)
+        consumer = trigger.create_consumer("alert-dlp", iterator)
+
+        consumer.next_batch()
+
+    assert consumer.start_timestamp is None
+    assert trigger.push_events_to_intakes.call_count == 0
+    assert trigger.create_consumer("alert-dlp", iterator).start_timestamp is None
+
+
 def test_start_timestamp_applies_to_new_consumer_group(trigger):
     trigger.configuration.start_timestamp = 1760000000
     trigger.configuration.consumer_group = "old-group"

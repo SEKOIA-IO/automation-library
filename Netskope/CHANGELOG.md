@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-17 - 1.16.3
+
+### Changed
+
+- Document the 72-hour retention window for `start_timestamp` and the reuse of the consumer group when recreating an intake
+
+### Fixed
+
+- Continue the collection from the current position of the index when Netskope rejects the starting timestamp (outside the 72-hour retention window or in the future), instead of retrying the same seek endlessly
+- Handle successful responses with an empty or non-JSON body, such as the acknowledgment of a timestamp seek
+
 ## 2026-12-12 - 1.16.2
 
 ### Changed

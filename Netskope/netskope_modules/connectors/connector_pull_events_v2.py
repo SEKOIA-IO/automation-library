@@ -24,6 +24,17 @@ SECURITY_CHECK_DATAEXPORTS: list[tuple[NetskopeEventType, NetskopeAlertType | No
     (NetskopeEventType.ALERT, NetskopeAlertType.DLP),
 ]
 
+# Client errors that are not related to the requested timestamp: authentication, concurrency conflict, rate limiting
+SEEK_UNRELATED_CLIENT_ERRORS = frozenset({401, 403, 409, 429})
+
+
+def is_seek_rejected(status_code: int) -> bool:
+    """
+    Return True if the status code means that Netskope rejected the requested timestamp
+    (out of the 72-hour retention window or in the future)
+    """
+    return 400 <= status_code < 500 and status_code not in SEEK_UNRELATED_CLIENT_ERRORS
+
 
 class NetskopeEventConnectorConfiguration(DefaultConnectorConfiguration):
     api_token: str = Field(..., description="The API token")
@@ -32,7 +43,10 @@ class NetskopeEventConnectorConfiguration(DefaultConnectorConfiguration):
     )
     start_timestamp: int | None = Field(
         None,
-        description="Epoch timestamp (in seconds) from which to start the collection, applied once per value",
+        description=(
+            "Epoch timestamp (in seconds) from which to start the collection, applied once per value. "
+            "Netskope only retains the last 72 hours of events"
+        ),
     )
     security_check_only: bool = Field(False, description="Collect only security-check alerts (malware, malsite, DLP)")
 
@@ -60,6 +74,28 @@ class NetskopeEventConsumer(Thread):
     @property
     def running(self):
         return not self._stop_event.is_set()
+
+    def _mark_start_timestamp_as_applied(self) -> None:
+        """
+        Remember that the starting timestamp was processed, so the next calls continue from the index position
+        """
+        if self.index_name is not None and self.start_timestamp is not None:
+            self.connector.mark_index_as_initialized(self.index_name, self.start_timestamp)
+        self.start_timestamp = None
+
+    def _parse_content(self, response) -> dict:
+        """
+        Return the JSON content of a successful response, or an empty content otherwise.
+        A seek can be acknowledged with an empty body.
+        """
+        if response.status_code != 200:
+            return {}
+
+        try:
+            return response.json()
+        except JSONDecodeError:
+            self.connector.log(message=f"Empty or non-JSON response for {self.name}", level="info")
+            return {}
 
     def next_batch(self):
         # save the starting time
@@ -125,6 +161,18 @@ class NetskopeEventConsumer(Thread):
                 ),
                 level="warning",
             )
+        elif self.start_timestamp is not None and is_seek_rejected(response.status_code):
+            # Netskope rejects timestamps outside its retention window (72 hours) or in the future.
+            # Retrying the same seek would block the collection: continue from the current position instead
+            self.connector.log(
+                message=(
+                    f"Netskope rejected the starting timestamp {self.start_timestamp} for {self.name} "
+                    f"({response.status_code} {response.text}). The timestamp must be within the last 72 hours. "
+                    "The collection continues from the current position of the index."
+                ),
+                level="warning",
+            )
+            self._mark_start_timestamp_as_applied()
         elif response.status_code > 299:
             self.connector.log(
                 message=f"Failed to fetch events for {self.name}: {response.status_code} {response.text}",
@@ -133,11 +181,9 @@ class NetskopeEventConsumer(Thread):
 
         # The iterator is positioned: the next calls must continue from it
         if self.start_timestamp is not None and response.status_code in (200, 204):
-            if self.index_name is not None:
-                self.connector.mark_index_as_initialized(self.index_name, self.start_timestamp)
-            self.start_timestamp = None
+            self._mark_start_timestamp_as_applied()
 
-        content = response.json() if response.status_code == 200 else {}
+        content = self._parse_content(response)
 
         # Serialize events and extract the most recent timestamp
         batch_of_events = []
