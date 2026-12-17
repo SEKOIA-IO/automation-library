@@ -381,3 +381,35 @@ def test_retried_session_is_kept_for_retry_when_forwarding_fails(trigger, sessio
 
     assert trigger.load_sessions_to_retry() == {"e9e99aeb9ad54fb381634498502c5a1b": 1}
     assert "e9e99aeb9ad54fb381634498502c5a1b" not in trigger.load_sessions_cache()
+
+
+@pytest.mark.parametrize(
+    "status_code,expected_events,expected_retry",
+    [
+        # session-specific error: counted, the other sessions are still collected
+        (404, [EXPECTED_SESSION_EVENTS], {"failing-session-id": 1}),
+        # the API may be unavailable: counted, the poll stops
+        (500, [], {"failing-session-id": 1}),
+        # authentication or rate limit issue: not counted, the poll stops
+        (401, [], {}),
+        (429, [], {}),
+    ],
+)
+def test_fetch_events_http_error_on_session_details(
+    trigger, session_xml, status_code, expected_events, expected_retry
+):
+    with requests_mock.Mocker() as mock_requests:
+        _mock_reporting(
+            mock_requests,
+            [
+                {"content": SESSION_LISTING_TWO},
+                {"status_code": status_code, "json": {"message": "boom"}},
+                {"content": session_xml},
+            ],
+        )
+
+        trigger.from_date = 1732810704
+        events = list(trigger.fetch_events())
+
+    assert events == expected_events
+    assert trigger.load_sessions_to_retry() == expected_retry

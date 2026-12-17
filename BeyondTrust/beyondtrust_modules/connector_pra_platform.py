@@ -23,6 +23,8 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
     NO_DATA_ERROR_MESSAGE = "No Support report information matching your chosen criteria is available."
     # Number of polls a session whose details cannot be fetched is tried before giving up
     MAX_SESSION_ATTEMPTS = 3
+    # HTTP errors on the details of a session that are not related to this session
+    GLOBAL_ERROR_STATUS_CODES = (401, 403, 429)
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -123,7 +125,17 @@ class BeyondTrustPRAPlatformConnector(BeyondTrustBaseConnector):
 
                 response = self.client.get_session(session_id)
                 if self._handle_response_error(response):
-                    return
+                    if response.status_code in self.GLOBAL_ERROR_STATUS_CODES:
+                        # Authentication or rate limit issue: not related to this session, stop the poll
+                        return
+
+                    self._postpone_session(session_id, sessions_to_retry)
+                    if response.status_code >= 500:
+                        # The API may be unavailable: stop the poll, the session is retried at the next one
+                        return
+
+                    # Session-specific error (e.g. 404): go on with the other sessions
+                    continue
 
                 session_details = self._parse_session_details(session_id, response)
                 if session_details is None:
