@@ -171,6 +171,10 @@
 		{
 			"name": "SentinelOne",
 			"path": "SentinelOne"
+		},
+		{
+			"name": "NewRelic",
+			"path": "NewRelic"
 		}
 	],
 	"settings": {
