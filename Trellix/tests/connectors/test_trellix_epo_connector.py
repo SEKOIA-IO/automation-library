@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import orjson
+import meteorjson
 import pytest
 from aioresponses import CallbackResult, aioresponses
 from faker import Faker
@@ -120,7 +120,7 @@ async def test_trellix_connector_get_epo_events(
             http_client.epo_events_url(_window(current_date), limit=connector.configuration.records_per_request),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_edr_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_edr_result).decode("utf-8")),
             },
         )
         # Requested only when the first page is full
@@ -151,7 +151,7 @@ def _epo_event(
     event.id = event_id
     event.attributes.timestamp = timestamp
 
-    return orjson.loads(orjson.dumps(event.model_dump()))
+    return meteorjson.loads(meteorjson.dumps(event.model_dump()))
 
 
 @pytest.mark.asyncio
@@ -195,7 +195,7 @@ async def test_trellix_connector_checkpoint_moves_forward_between_iterations(
         assert connector.last_event_date == start_date + timedelta(minutes=20)
 
     pushed = [call.args[0] for call in connector.push_data_to_intakes.call_args_list]
-    assert [[orjson.loads(e)["timestamp"] for e in batch] for batch in pushed] == [
+    assert [[meteorjson.loads(e)["timestamp"] for e in batch] for batch in pushed] == [
         [first_batch[0]["attributes"]["timestamp"], first_batch[1]["attributes"]["timestamp"]],
         [second_batch[0]["attributes"]["timestamp"]],
     ]
@@ -277,7 +277,8 @@ async def test_trellix_connector_does_not_push_boundary_events_twice(
         assert await connector.get_trellix_epo_events() == []
 
     pushed = [
-        [orjson.loads(e)["timestamp"] for e in call.args[0]] for call in connector.push_data_to_intakes.call_args_list
+        [meteorjson.loads(e)["timestamp"] for e in call.args[0]]
+        for call in connector.push_data_to_intakes.call_args_list
     ]
     assert pushed == [[already_pushed["attributes"]["timestamp"]], [same_second_new["attributes"]["timestamp"]]]
     assert connector.last_event_date == boundary + timedelta(milliseconds=100)
@@ -307,7 +308,8 @@ async def _mock_auth(mocked_responses: aioresponses, connector: TrellixEpoConnec
 
 def _pushed_ids(connector: TrellixEpoConnector) -> list[list[str]]:
     return [
-        [orjson.loads(e)["autoguid"] for e in call.args[0]] for call in connector.push_data_to_intakes.call_args_list
+        [meteorjson.loads(e)["autoguid"] for e in call.args[0]]
+        for call in connector.push_data_to_intakes.call_args_list
     ]
 
 

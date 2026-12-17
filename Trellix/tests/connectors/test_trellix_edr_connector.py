@@ -9,7 +9,7 @@ import pytest
 from aioresponses import aioresponses
 from dateutil.parser import isoparse
 from faker import Faker
-from orjson import orjson
+from meteorjson import meteorjson
 
 from client.http_client import TrellixHttpClient
 from client.schemas.attributes.edr_affectedhosts import EdrAffectedhostAttributes
@@ -124,13 +124,13 @@ async def test_trellix_connector_get_alert_events(
             http_client.edr_alerts_url(current_date, limit=connector.configuration.records_per_request),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_edr_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_edr_result).decode("utf-8")),
             },
         )
 
         result, _ = await connector.populate_alerts()
 
-        assert result == [orjson.dumps(event).decode("utf-8") for event in expected_edr_result_dto]
+        assert result == [meteorjson.dumps(event).decode("utf-8") for event in expected_edr_result_dto]
 
 
 @pytest.mark.asyncio
@@ -178,7 +178,7 @@ async def test_trellix_connector_get_detection_events(
             http_client.edr_threat_detections_url(threat_id, start_date, end_date, limit=limit, offset=0),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(first_request_expected_detections_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(first_request_expected_detections_result).decode("utf-8")),
             },
         )
 
@@ -186,7 +186,7 @@ async def test_trellix_connector_get_detection_events(
             http_client.edr_threat_detections_url(threat_id, start_date, end_date, limit=limit, offset=limit),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(second_request_expected_detections_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(second_request_expected_detections_result).decode("utf-8")),
             },
         )
 
@@ -194,7 +194,7 @@ async def test_trellix_connector_get_detection_events(
             http_client.edr_threat_detections_url(threat_id, start_date, end_date, limit=limit, offset=limit * 2),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(third_request_expected_detections_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(third_request_expected_detections_result).decode("utf-8")),
             },
         )
 
@@ -207,7 +207,7 @@ async def test_trellix_connector_get_detection_events(
             + third_request_expected_detections_result
         ]
 
-        assert result == [orjson.dumps(event).decode("utf-8") for event in total_expected_detections_result]
+        assert result == [meteorjson.dumps(event).decode("utf-8") for event in total_expected_detections_result]
 
 
 @pytest.mark.asyncio
@@ -255,7 +255,7 @@ async def test_trellix_connector_get_affectedhosts_events(
             http_client.edr_threat_affectedhosts_url(threat_id, start_date, end_date, limit=limit, offset=0),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(first_request_expected_detections_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(first_request_expected_detections_result).decode("utf-8")),
             },
         )
 
@@ -263,7 +263,7 @@ async def test_trellix_connector_get_affectedhosts_events(
             http_client.edr_threat_affectedhosts_url(threat_id, start_date, end_date, limit=limit, offset=limit),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(second_request_expected_detections_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(second_request_expected_detections_result).decode("utf-8")),
             },
         )
 
@@ -271,7 +271,7 @@ async def test_trellix_connector_get_affectedhosts_events(
             http_client.edr_threat_affectedhosts_url(threat_id, start_date, end_date, limit=limit, offset=limit * 2),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(third_request_expected_detections_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(third_request_expected_detections_result).decode("utf-8")),
             },
         )
 
@@ -284,7 +284,7 @@ async def test_trellix_connector_get_affectedhosts_events(
             + third_request_expected_detections_result
         ]
 
-        assert result == [orjson.dumps(event).decode("utf-8") for event in total_expected_detections_result]
+        assert result == [meteorjson.dumps(event).decode("utf-8") for event in total_expected_detections_result]
 
 
 @pytest.mark.asyncio
@@ -345,7 +345,7 @@ async def test_trellix_connector_get_threats_events(
             http_client.edr_threats_url(start_date, end_date, limit=limit, offset=0),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(first_threat_request_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(first_threat_request_result).decode("utf-8")),
             },
         )
 
@@ -353,7 +353,7 @@ async def test_trellix_connector_get_threats_events(
             http_client.edr_threats_url(start_date, end_date, limit=limit, offset=limit),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(second_threat_request_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(second_threat_request_result).decode("utf-8")),
             },
         )
 
@@ -361,7 +361,7 @@ async def test_trellix_connector_get_threats_events(
             http_client.edr_threats_url(start_date, end_date, limit=limit, offset=limit * 2),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps([]).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps([]).decode("utf-8")),
             },
         )
 
@@ -381,7 +381,9 @@ async def test_trellix_connector_get_threats_events(
                 http_client.edr_threat_detections_url(threat_id, start_date, end_date, limit=limit, offset=0),
                 status=200,
                 payload={
-                    "data": orjson.loads(orjson.dumps(first_request_expected_detections_result).decode("utf-8")),
+                    "data": meteorjson.loads(
+                        meteorjson.dumps(first_request_expected_detections_result).decode("utf-8")
+                    ),
                 },
             )
 
@@ -389,7 +391,9 @@ async def test_trellix_connector_get_threats_events(
                 http_client.edr_threat_detections_url(threat_id, start_date, end_date, limit=limit, offset=limit),
                 status=200,
                 payload={
-                    "data": orjson.loads(orjson.dumps(second_request_expected_detections_result).decode("utf-8")),
+                    "data": meteorjson.loads(
+                        meteorjson.dumps(second_request_expected_detections_result).decode("utf-8")
+                    ),
                 },
             )
 
@@ -397,7 +401,7 @@ async def test_trellix_connector_get_threats_events(
                 http_client.edr_threat_detections_url(threat_id, start_date, end_date, limit=limit, offset=limit * 2),
                 status=200,
                 payload={
-                    "data": orjson.loads(orjson.dumps([]).decode("utf-8")),
+                    "data": meteorjson.loads(meteorjson.dumps([]).decode("utf-8")),
                 },
             )
 
@@ -425,7 +429,9 @@ async def test_trellix_connector_get_threats_events(
                 http_client.edr_threat_affectedhosts_url(threat_id, start_date, end_date, limit=limit, offset=0),
                 status=200,
                 payload={
-                    "data": orjson.loads(orjson.dumps(first_request_expected_affectedhosts_result).decode("utf-8")),
+                    "data": meteorjson.loads(
+                        meteorjson.dumps(first_request_expected_affectedhosts_result).decode("utf-8")
+                    ),
                 },
             )
 
@@ -433,7 +439,9 @@ async def test_trellix_connector_get_threats_events(
                 http_client.edr_threat_affectedhosts_url(threat_id, start_date, end_date, limit=limit, offset=limit),
                 status=200,
                 payload={
-                    "data": orjson.loads(orjson.dumps(second_request_expected_affectedhosts_result).decode("utf-8")),
+                    "data": meteorjson.loads(
+                        meteorjson.dumps(second_request_expected_affectedhosts_result).decode("utf-8")
+                    ),
                 },
             )
 
@@ -443,7 +451,7 @@ async def test_trellix_connector_get_threats_events(
                 ),
                 status=200,
                 payload={
-                    "data": orjson.loads(orjson.dumps([]).decode("utf-8")),
+                    "data": meteorjson.loads(meteorjson.dumps([]).decode("utf-8")),
                 },
             )
 
@@ -463,7 +471,7 @@ async def test_trellix_connector_get_threats_events(
 
         assert sorted(result) == sorted(
             [
-                orjson.dumps(event).decode("utf-8")
+                meteorjson.dumps(event).decode("utf-8")
                 for event in [
                     threat_response_1.model_dump(exclude_none=True),
                     threat_response_2.model_dump(exclude_none=True),
