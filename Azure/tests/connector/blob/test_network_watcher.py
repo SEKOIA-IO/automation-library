@@ -17,6 +17,7 @@ from connectors.blob.azure_network_watcher import AzureNetworkWatcherConnector
 from tests.connector.blob import collect
 
 MAC_ADDRESS = "000D3AF87856"
+OTHER_MAC_ADDRESS = "000D3AF87857"
 OPERATION_NAME = "NetworkSecurityGroupFlowEvents"
 RESOURCE_ID = "/SUBSCRIPTIONS/SUB/RESOURCEGROUPS/RG/PROVIDERS/MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/TEST-NSG"
 
@@ -37,7 +38,7 @@ TWO_RULES_FLOWS: list[dict[str, Any]] = [
         "rule": DENY_IN_RULE,
         "flows": [
             {"mac": MAC_ADDRESS, "flowTuples": [DENY_IN_TUPLE_1]},
-            {"mac": "000D3AF87857", "flowTuples": [DENY_IN_TUPLE_2]},
+            {"mac": OTHER_MAC_ADDRESS, "flowTuples": [DENY_IN_TUPLE_2]},
         ],
     },
 ]
@@ -56,10 +57,10 @@ def build_record(time: str, flows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def expected_event(time: str, rule: str, flow_tuple: str) -> dict[str, Any]:
+def expected_event(time: str, rule: str, flow_tuple: str, mac_address: str = MAC_ADDRESS) -> dict[str, Any]:
     """Build the event expected for one flow tuple of a record built with `build_record`."""
     return {
-        "macAddress": MAC_ADDRESS,
+        "macAddress": mac_address,
         "operationName": OPERATION_NAME,
         "resourceId": RESOURCE_ID,
         "time": time,
@@ -74,7 +75,7 @@ def expected_two_rules_events(time: str) -> list[dict[str, Any]]:
         expected_event(time, ALLOW_OUT_RULE, ALLOW_OUT_TUPLE_1),
         expected_event(time, ALLOW_OUT_RULE, ALLOW_OUT_TUPLE_2),
         expected_event(time, DENY_IN_RULE, DENY_IN_TUPLE_1),
-        expected_event(time, DENY_IN_RULE, DENY_IN_TUPLE_2),
+        expected_event(time, DENY_IN_RULE, DENY_IN_TUPLE_2, OTHER_MAC_ADDRESS),
     ]
 
 
@@ -189,6 +190,43 @@ async def test_network_watcher_filter_blob_data_skips_records_without_flow_tuple
     events = [meteorjson.loads(event) for event in connector.filter_blob_data(meteorjson.dumps(data).decode("utf-8"))]
 
     assert events == [expected_event(record_time, "UserRule_AllowSsh", ssh_tuple)]
+
+
+@pytest.mark.asyncio
+async def test_network_watcher_filter_blob_data_mac_address_of_the_flow(
+    connector: AzureNetworkWatcherConnector, record_time: str
+):
+    """
+    Each event carries the MAC address of the network interface of its flow, or the one of the record if the flow
+    has none.
+
+    Args:
+        connector: AzureNetworkWatcherConnector
+        record_time: str
+    """
+    data = {
+        "records": [
+            build_record(
+                record_time,
+                [
+                    {
+                        "rule": DENY_IN_RULE,
+                        "flows": [
+                            {"mac": OTHER_MAC_ADDRESS, "flowTuples": [DENY_IN_TUPLE_1]},
+                            {"flowTuples": [DENY_IN_TUPLE_2]},
+                        ],
+                    }
+                ],
+            )
+        ]
+    }
+
+    events = [meteorjson.loads(event) for event in connector.filter_blob_data(meteorjson.dumps(data).decode("utf-8"))]
+
+    assert events == [
+        expected_event(record_time, DENY_IN_RULE, DENY_IN_TUPLE_1, OTHER_MAC_ADDRESS),
+        expected_event(record_time, DENY_IN_RULE, DENY_IN_TUPLE_2, MAC_ADDRESS),
+    ]
 
 
 @pytest.mark.asyncio
