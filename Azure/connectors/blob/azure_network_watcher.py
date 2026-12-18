@@ -31,6 +31,9 @@ class AzureNetworkWatcherConnector(JsonRecordsBlobMixin, AzureBlobConnector):
         Returns:
             list[str]:
         """
+        # A record with an invalid time is skipped (the event keeps the time as written by Azure)
+        self.record_time(record)
+
         result = {
             "macAddress": record["macAddress"],
             "operationName": record["operationName"],

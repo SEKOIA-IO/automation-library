@@ -427,9 +427,10 @@ async def test_network_watcher_invalid_record_is_skipped(connector: AzureNetwork
     """A record not in the expected format is skipped with a warning, the other records are forwarded."""
     without_resource_id = tuple_record(1)
     del without_resource_id["resourceId"]
-    storage.write(BLOB, document(tuple_record(0), without_resource_id, tuple_record(2)))
+    invalid_time = {**tuple_record(3), "time": "not-a-time"}
+    storage.write(BLOB, document(tuple_record(0), without_resource_id, tuple_record(2), invalid_time))
 
     assert flow_tuples(await collect(connector)) == ["0-0", "2-0"]
     warnings = logs(connector, "warning")
     assert len(warnings) == 1
-    assert BLOB in warnings[0] and "resourceId" in warnings[0]
+    assert BLOB in warnings[0] and "2 records" in warnings[0] and "resourceId" in warnings[0]
