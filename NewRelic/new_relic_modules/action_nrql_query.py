@@ -3,13 +3,13 @@ from functools import cached_property
 from posixpath import join as urljoin
 from typing import Any
 
-import orjson
+import meteorjson
 import requests
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel
 from sekoia_automation.action import Action
 
-from . import NewRelicModule
-from .client import ApiClient
+from new_relic_modules import NewRelicModule
+from new_relic_modules.client import ApiClient
 
 
 class NRQLQueryActionArguments(BaseModel):
@@ -44,7 +44,7 @@ class NRQLQueryAction(Action):
         file_path = self.data_path / filename
 
         with file_path.open("wb") as f:
-            f.write(orjson.dumps(results))
+            f.write(meteorjson.dumps(results))
 
         result_path = file_path.relative_to(self.data_path)
         return str(result_path)
@@ -52,7 +52,7 @@ class NRQLQueryAction(Action):
     def run(self, arguments: NRQLQueryActionArguments) -> Any:
         url = urljoin(self.module.configuration.base_url, "graphql")
 
-        payload = {
+        payload: dict[str, Any] = {
             "query": "query ExecuteQuery($account_ids: [Int!], $query: Nrql!) {"
             "actor { nrql( accounts: $account_ids query: $query) { results } } "
             "}",

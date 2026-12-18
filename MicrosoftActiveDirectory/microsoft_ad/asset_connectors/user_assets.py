@@ -87,6 +87,19 @@ class MicrosoftADUserAssetConnector(AssetConnector, LDAPClient):
                 cache[self.CHECKPOINT_KEY] = self._latest_time
                 cache[self.SEEN_SIDS_KEY] = list(self._seen_sids)
 
+    def reset_checkpoint(self) -> None:
+        """Clear the checkpoint so all users are re-fetched from scratch."""
+        with self.context as cache:
+            cache.pop(self.CHECKPOINT_KEY, None)
+            cache.pop(self.SEEN_SIDS_KEY, None)
+        self._latest_time = None
+        self._seen_sids = set()
+        self.log("Checkpoint reset: all users will be re-fetched", level="info")
+
+    def get_mapped_fields(self) -> dict[str, str]:
+        """Return the declared source-to-OCSF field mapping (empty: schema-change detection disabled)."""
+        return {}
+
     def user_metadata_object(self) -> Metadata:
         """
         Create Metadata object for Microsoft AD product.

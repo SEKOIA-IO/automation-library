@@ -1,5 +1,5 @@
 from functools import cached_property
-from typing import Any, Optional
+from typing import Any
 
 import elasticsearch
 from elastic_transport import ObjectApiResponse
@@ -25,7 +25,7 @@ class ElasticSearchApiError(ElasticSearchError):
         self.message = message
 
     @classmethod
-    def from_response(cls, response: dict[str, Any]) -> Optional["ElasticSearchApiError"]:
+    def from_response(cls, response: dict[str, Any]) -> ElasticSearchApiError | None:
         if "error" in response:
             error = response["error"]
             status_code = response.get("status")
@@ -36,7 +36,7 @@ class ElasticSearchApiError(ElasticSearchError):
         return None
 
 
-class ElasticSearchClient(object):
+class ElasticSearchClient:
     """
     Client for ElasticSearch API.
     """

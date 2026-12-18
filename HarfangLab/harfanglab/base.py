@@ -3,7 +3,7 @@ from functools import cached_property
 from posixpath import join as urljoin
 from typing import Any
 
-import orjson
+import meteorjson
 from sekoia_automation.action import GenericAPIAction
 from sekoia_automation.exceptions import MissingActionArgumentError, MissingActionArgumentFileError
 
@@ -60,7 +60,7 @@ class HarfanglabAction(GenericAPIAction):
                 raise MissingActionArgumentFileError(filepath)
 
             with filepath.open("r") as f:
-                return orjson.loads(f.read().encode("utf-8"))
+                return meteorjson.loads(f.read().encode("utf-8"))
 
         else:
             if required:

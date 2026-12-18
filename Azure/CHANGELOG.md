@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-12-04 - 2.9.7
+## 2026-12-18 - 2.9.8
 
 ### Fixed
 
 - Azure Network Watcher: forward every flow tuple of a record, instead of only the last one
+
+## 2026-12-12 - 2.9.7
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
 
 ## 2026-11-20 - 2.9.6
 

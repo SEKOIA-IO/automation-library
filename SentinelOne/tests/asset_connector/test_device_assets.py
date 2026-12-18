@@ -728,6 +728,23 @@ def test_update_checkpoint_success(test_sentinelone_device_asset_connector):
 
     # Assert
     assert mock_cache["most_recent_date_seen"] == "2018-02-28T04:49:26.257525Z"
+
+
+def test_reset_checkpoint(test_sentinelone_device_asset_connector):
+    """Reset clears the stored and the in-memory checkpoint."""
+    connector = test_sentinelone_device_asset_connector
+    connector.new_most_recent_date = "2018-02-28T04:49:26.257525Z"
+    mock_cache = {"most_recent_date_seen": "2018-02-28T04:49:26.257525Z", "other": "kept"}
+    mock_context = MagicMock()
+    mock_context.__enter__ = MagicMock(return_value=mock_cache)
+    mock_context.__exit__ = MagicMock(return_value=None)
+    connector.context = mock_context
+
+    connector.reset_checkpoint()
+
+    assert mock_cache == {"other": "kept"}
+    assert connector.new_most_recent_date is None
+    assert connector.get_mapped_fields() == {}
     mock_context.__enter__.assert_called_once()
     mock_context.__exit__.assert_called_once()
 

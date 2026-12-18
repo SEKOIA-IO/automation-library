@@ -71,8 +71,8 @@ class DeprecatedSubmitFileToBeAnalysed(DeprecatedGlimpsAction):
             ):
                 with attempt:
                     response: Response = requests.post(url, files=files, headers=headers, timeout=self.timeout)
-        except RetryError:
-            self.log_timeout_error(url, arguments)
+        except RetryError as ex:
+            self.log_retry_error(url, arguments, ex)
             return None
 
         if not response.ok:

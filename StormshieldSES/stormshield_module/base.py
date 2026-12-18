@@ -112,8 +112,8 @@ class StormshieldAction(GenericAPIAction):
                     if execution_state.lower() == "failed":
                         raise RemoteTaskExecutionFailedError(content["errorMessage"])
 
-        except RetryError:
-            self.log_timeout_error(url, arguments)
+        except RetryError as ex:
+            self.log_retry_error(url, arguments, ex)
             return None
 
         if not response.ok:

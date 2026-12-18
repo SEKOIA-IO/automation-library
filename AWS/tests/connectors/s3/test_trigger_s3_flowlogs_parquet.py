@@ -10,7 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 import aiofiles
-import orjson
+import meteorjson
 import pandas
 import pyarrow
 import pyarrow.parquet
@@ -89,7 +89,7 @@ async def test_aws_s3_flowlogs_records_trigger_parse_content(
     """
     current_dir = path.dirname(__file__)
     with open(current_dir + "/test_parquet_result.json", "rb") as f:
-        expected_result = orjson.loads(f.read())
+        expected_result = meteorjson.loads(f.read())
 
     async with aiofiles.open(f"{current_dir}/test_parquet.parquet", "rb") as f:
         assert await async_list(connector._parse_content(f)) == expected_result
@@ -125,7 +125,7 @@ async def test_parse_content_converts_bounded_batches(
     # including pandas' nullable numeric conversion and JSON serialization.
     records = pandas.read_parquet(io.BytesIO(content)).to_dict(orient="records")
     expected = [
-        orjson.dumps(record).decode("utf-8")
+        meteorjson.dumps(record).decode("utf-8")
         for record in records
         if not check_all_ips_are_private((record[name] for name in ("srcaddr", "dstaddr") if name in record))
     ]
@@ -164,7 +164,7 @@ async def test_parse_content_does_not_convert_later_batches_before_yielding(
     async with async_temporary_file(buffer.getvalue()) as stream:
         events = connector._parse_content(stream)
         try:
-            assert orjson.loads(await anext(events)) == {
+            assert meteorjson.loads(await anext(events)) == {
                 "srcaddr": "8.8.8.8",
                 "dstaddr": "10.0.0.1",
             }
@@ -198,7 +198,7 @@ async def test_parse_content_preserves_file_wide_integer_serialization(
     pyarrow.parquet.write_table(table, buffer, row_group_size=1000, write_statistics=write_statistics)
     content = buffer.getvalue()
     expected = [
-        orjson.dumps(record).decode("utf-8")
+        meteorjson.dumps(record).decode("utf-8")
         for record in pandas.read_parquet(io.BytesIO(content)).to_dict(orient="records")
     ]
     async with async_temporary_file(content) as stream:
@@ -222,7 +222,7 @@ async def test_parse_content_preserves_explicit_pandas_integer_dtype(
     frame.to_parquet(buffer, row_group_size=1000, write_statistics=write_statistics)
     content = buffer.getvalue()
     expected = [
-        orjson.dumps(record).decode("utf-8")
+        meteorjson.dumps(record).decode("utf-8")
         for record in pandas.read_parquet(io.BytesIO(content)).to_dict(orient="records")
     ]
     async with async_temporary_file(content) as stream:
@@ -251,7 +251,7 @@ async def test_parse_content_preserves_nullable_integer_index(
     frame.to_parquet(buffer, row_group_size=1000, write_statistics=write_statistics)
     content = buffer.getvalue()
     expected = [
-        orjson.dumps(record).decode("utf-8")
+        meteorjson.dumps(record).decode("utf-8")
         for record in pandas.read_parquet(io.BytesIO(content)).to_dict(orient="records")
     ]
     async with async_temporary_file(content) as stream:

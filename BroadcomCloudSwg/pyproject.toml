@@ -31,8 +31,8 @@ warn_return_any = true
 exclude = ["tests/*", "main-local.py", "main-local-1.py", "main-local-new.py"]
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.12"
-orjson = "^3.7.7"
+python = ">=3.11,<3.12"
+meteorjson = "^3.13.0"
 python-dateutil = "^2.8.2"
 aiohttp = "^3.13.4"
 aiofiles = "^23.2.0"
@@ -71,8 +71,7 @@ filterwarnings = [
 addopts = "  --strict-markers\n  --tb=short\n  --cov=connectors\n  --cov=client\n  --cov-branch\n  --cache-clear\n  --cov-report=html\n  --cov-report=term-missing:skip-covered\n  --cov-fail-under=5\n  --numprocesses=auto\n  --asyncio-mode=auto\n  --capture=sys\n"
 
 [tool.poetry.dependencies.sekoia-automation-sdk]
-version = "^1.16.0"
-extras = ["all"]
+version = "^1.30.0"
 
 [tool.poetry.dev-dependencies.poethepoet]
 version = "^0.16.5"

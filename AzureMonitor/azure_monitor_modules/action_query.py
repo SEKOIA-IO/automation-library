@@ -3,7 +3,7 @@ from typing import Any
 
 from azure.core.exceptions import HttpResponseError
 from azure.monitor.query import LogsQueryStatus
-from pydantic.v1 import BaseModel, Field
+from pydantic import BaseModel, Field
 
 from . import AzureMonitorModule
 from .action_base import AzureMonitorBaseAction

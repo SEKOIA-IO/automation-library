@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from itertools import groupby
 from typing import Any, AsyncGenerator, Tuple
 
-import orjson
+import meteorjson
 import pytz
 from aiohttp import ClientSession, ClientTimeout
 from aiohttp_retry import ExponentialRetry, RetryClient
@@ -152,7 +152,7 @@ class BroadcomCloudSwgClient(object):
             async with session.get(url, headers=headers) as response:
                 result: bytes = await response.content.read()
 
-        decoded: dict[str, Any] = orjson.loads(result.decode("utf-8"))
+        decoded: dict[str, Any] = meteorjson.loads(result.decode("utf-8"))
 
         return decoded
 
