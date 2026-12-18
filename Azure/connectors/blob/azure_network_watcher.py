@@ -1,4 +1,4 @@
-"""Default Azure Key Vault connector."""
+"""Azure Network Watcher (NSG flow logs) connector."""
 
 from datetime import timezone
 
@@ -43,13 +43,18 @@ class AzureNetworkWatcherConnector(AbstractAzureBlobConnector):
                 "time": line["time"],
             }
 
-            for property_flow in line["properties"]["flows"]:
-                result["rule"] = property_flow["rule"]
-
-                for flow in property_flow["flows"]:
-                    for flow_tuple in flow["flowTuples"]:
-                        result["flow.0"] = flow_tuple
-
-            modified_result.append(result)
+            # One event per flow tuple, attributed to the network interface of its flow
+            for property_flow in line.get("properties", {}).get("flows", []):
+                for flow in property_flow.get("flows", []):
+                    mac_address = flow.get("mac") or line["macAddress"]
+                    for flow_tuple in flow.get("flowTuples", []):
+                        modified_result.append(
+                            {
+                                **result,
+                                "macAddress": mac_address,
+                                "rule": property_flow["rule"],
+                                "flow.0": flow_tuple,
+                            }
+                        )
 
         return [meteorjson.dumps(value).decode("utf-8") for value in modified_result]
