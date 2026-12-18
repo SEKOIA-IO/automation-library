@@ -31,6 +31,9 @@ SEEK_REJECTED_STATUS_CODES = frozenset({400, 410, 416, 422})
 
 EMPTY_BODY = "empty body"
 
+# Fields of the Netskope Data Export payloads: a JSON object with none of them is not a Netskope response
+NETSKOPE_PAYLOAD_FIELDS = frozenset({"ok", "result", "wait_time", "timestamp_hwm"})
+
 
 def is_seek_rejected(status_code: int) -> bool:
     """
@@ -116,9 +119,13 @@ class NetskopeEventConsumer(Thread):
         if not isinstance(content, dict):
             return None, f"unexpected JSON {type(content).__name__}"
 
-        # Netskope flags its payloads with "ok": 1. An error object (e.g. "ok": 0) is not a success
+        if NETSKOPE_PAYLOAD_FIELDS.isdisjoint(content):
+            return None, "unexpected JSON object: not a Netskope payload"
+
+        # Netskope flags its payloads with "ok": 1. An error object (e.g. "ok": 0) is not a success.
+        # The response fields are not logged: they may contain events
         if "ok" in content and content["ok"] != 1:
-            return None, f"Netskope error ok={content['ok']!r} message={str(content.get('message'))[:200]!r}"
+            return None, "Netskope error payload: ok is not 1"
 
         result = content.get("result", [])
         if not isinstance(result, list) or not all(isinstance(event, dict) for event in result):

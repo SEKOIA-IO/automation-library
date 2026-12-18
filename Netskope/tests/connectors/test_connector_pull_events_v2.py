@@ -812,6 +812,8 @@ def test_run_integration(integration_trigger):
         '{"ok": 1, "result": {"timestamp": 1760000001}}',
         '{"ok": 1, "result": ["not an event"]}',
         '{"ok": 0, "message": "temporarily unavailable"}',
+        '{"ok": {"user": "john.doe@example.org"}, "message": "john.doe@example.org"}',
+        '{"error": "Bad gateway"}',
     ],
 )
 def test_next_batch_event_poll_with_invalid_payload(trigger, body):
@@ -834,10 +836,14 @@ def test_next_batch_event_poll_with_invalid_payload(trigger, body):
         assert trigger.push_events_to_intakes.call_count == 0
         mock_lag.labels.return_value.set.assert_not_called()
 
-    assert any(call.kwargs.get("level") == "error" for call in trigger.log.call_args_list)
+    errors = [call.kwargs["message"] for call in trigger.log.call_args_list if call.kwargs.get("level") == "error"]
+    assert len(errors) == 1
+    # the response fields may contain events: they must not be copied into the logs
+    assert "john.doe" not in errors[0] and "Bad gateway" not in errors[0] and "unavailable" not in errors[0]
 
 
-def test_next_batch_seek_with_netskope_error_object_is_retried(trigger):
+@pytest.mark.parametrize("body", ['{"ok": 1}', '{"wait_time": 5}', '{"timestamp_hwm": 1760000000, "wait_time": 5}'])
+def test_next_batch_seek_acknowledged_with_netskope_payload_without_result(trigger, body):
     trigger.configuration.consumer_group = "my-group"
     trigger.configuration.start_timestamp = 1760000000
 
@@ -849,7 +855,30 @@ def test_next_batch_seek_with_netskope_error_object_is_retried(trigger):
         mock_requests.get(
             "https://my.fake.sekoia/api/v2/events/dataexport/alerts/dlp",
             status_code=200,
-            json={"ok": 0, "message": "temporarily unavailable"},
+            text=body,
+        )
+        iterator = trigger.create_iterator(NetskopeEventType.ALERT, NetskopeAlertType.DLP)
+        consumer = trigger.create_consumer("alert-dlp", iterator)
+
+        consumer.next_batch()
+
+    assert consumer.start_timestamp is None
+
+
+@pytest.mark.parametrize("body", [{"ok": 0, "message": "temporarily unavailable"}, {"error": "Bad gateway"}])
+def test_next_batch_seek_with_netskope_error_object_is_retried(trigger, body):
+    trigger.configuration.consumer_group = "my-group"
+    trigger.configuration.start_timestamp = 1760000000
+
+    with (
+        patch("netskope_modules.connectors.connector_pull_events_v2.time") as mock_time,
+        requests_mock.Mocker() as mock_requests,
+    ):
+        mock_time.time.return_value = 1760000100.0
+        mock_requests.get(
+            "https://my.fake.sekoia/api/v2/events/dataexport/alerts/dlp",
+            status_code=200,
+            json=body,
         )
         iterator = trigger.create_iterator(NetskopeEventType.ALERT, NetskopeAlertType.DLP)
         consumer = trigger.create_consumer("alert-dlp", iterator)
