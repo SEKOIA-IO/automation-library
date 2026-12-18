@@ -29,6 +29,8 @@ SECURITY_CHECK_DATAEXPORTS: list[tuple[NetskopeEventType, NetskopeAlertType | No
 # the timestamp: the seek is kept pending and retried
 SEEK_REJECTED_STATUS_CODES = frozenset({400, 410, 416, 422})
 
+EMPTY_BODY = "empty body"
+
 
 def is_seek_rejected(status_code: int) -> bool:
     """
@@ -41,7 +43,12 @@ def is_seek_rejected(status_code: int) -> bool:
 class NetskopeEventConnectorConfiguration(DefaultConnectorConfiguration):
     api_token: str = Field(..., description="The API token")
     consumer_group: str | None = Field(
-        None, description="A unique name to track events consumption. Must not be shared with another connector"
+        None,
+        description=(
+            "A unique name to track events consumption. Must not be shared with another connector. "
+            "To resume from the existing indexes when recreating the intake, set the same consumer group "
+            "and leave the starting timestamp empty"
+        ),
     )
     start_timestamp: int | None = Field(
         None,
@@ -86,27 +93,27 @@ class NetskopeEventConsumer(Thread):
             self.connector.mark_index_as_initialized(self.index_name, self.start_timestamp)
         self.start_timestamp = None
 
-    def _parse_content(self, response, is_seek: bool) -> dict | None:
+    @staticmethod
+    def _decode_content(response) -> tuple[dict | None, str | None]:
         """
-        Return the JSON content of a successful response, an empty content for other responses,
-        or None if the body of a successful event poll cannot be decoded.
-        A seek can be acknowledged with an empty body.
+        Return the JSON object of a response and, if the body of a successful response is not a JSON object,
+        None with the reason. The reason never includes the body, which may contain events.
         """
         if response.status_code != 200:
-            return {}
+            return {}, None
+
+        if not response.content.strip():
+            return None, EMPTY_BODY
 
         try:
-            return response.json()
-        except JSONDecodeError:
-            if is_seek:
-                self.connector.log(message=f"Timestamp seek acknowledged for {self.name}", level="info")
-                return {}
+            content = response.json()
+        except JSONDecodeError as error:
+            return None, f"invalid JSON ({error.msg} at position {error.pos})"
 
-            self.connector.log(
-                message=f"Failed to decode the events of {self.name}: {response.text[:200]!r}",
-                level="error",
-            )
-            return None
+        if not isinstance(content, dict):
+            return None, f"unexpected JSON {type(content).__name__}"
+
+        return content, None
 
     def next_batch(self):
         # save the starting time
@@ -190,13 +197,23 @@ class NetskopeEventConsumer(Thread):
                 level="error",
             )
 
-        # The iterator is positioned: the next calls must continue from it
-        is_seek = self.start_timestamp is not None
-        if is_seek and response.status_code in (200, 204):
-            self._mark_start_timestamp_as_applied()
+        decoded_content, decoding_error = self._decode_content(response)
+        if self.start_timestamp is not None and response.status_code in (200, 204):
+            # The seek is acknowledged with events (legacy backend) or an empty body (streaming backend):
+            # the iterator is positioned and the next calls must continue from it.
+            # Any other body (e.g. a gateway error page) keeps the seek pending
+            if response.status_code == 204 or decoded_content is not None or decoding_error == EMPTY_BODY:
+                self._mark_start_timestamp_as_applied()
+            else:
+                self.connector.log(
+                    message=f"Unexpected response to the timestamp seek for {self.name} ({decoding_error}). "
+                    "The seek will be retried",
+                    level="warning",
+                )
+        elif decoding_error is not None:
+            self.connector.log(message=f"Failed to decode the events of {self.name}: {decoding_error}", level="error")
 
-        parsed_content = self._parse_content(response, is_seek)
-        content = parsed_content if parsed_content is not None else {}
+        content = decoded_content or {}
 
         # Serialize events and extract the most recent timestamp
         batch_of_events = []
@@ -230,7 +247,7 @@ class NetskopeEventConsumer(Thread):
             current_lag = int(now - most_recent_timestamp)
 
         # report the lag, unless the events could not be decoded (the lag is unknown)
-        if parsed_content is not None:
+        if decoded_content is not None:
             EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.name).set(current_lag)
 
         # get the sleeping time from the response. Otherwise, compute the remaining sleeping time.

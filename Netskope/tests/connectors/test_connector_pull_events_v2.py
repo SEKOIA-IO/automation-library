@@ -563,10 +563,12 @@ def test_next_batch_seek_acknowledged_with_empty_body(trigger):
     assert trigger.create_consumer("alert-dlp", iterator).start_timestamp is None
 
 
-def test_next_batch_event_poll_with_non_json_body(trigger):
+def test_next_batch_seek_with_unexpected_body_is_retried(trigger):
+    trigger.configuration.consumer_group = "my-group"
+    trigger.configuration.start_timestamp = 1760000000
+
     with (
         patch("netskope_modules.connectors.connector_pull_events_v2.time") as mock_time,
-        patch("netskope_modules.connectors.connector_pull_events_v2.EVENTS_LAG") as mock_lag,
         requests_mock.Mocker() as mock_requests,
     ):
         mock_time.time.return_value = 1760000100.0
@@ -576,13 +578,40 @@ def test_next_batch_event_poll_with_non_json_body(trigger):
             text="<html>Bad gateway</html>",
         )
         iterator = trigger.create_iterator(NetskopeEventType.ALERT, NetskopeAlertType.DLP)
+        consumer = trigger.create_consumer("alert-dlp", iterator)
+
+        consumer.next_batch()
+
+    assert consumer.start_timestamp == 1760000000
+    assert trigger.create_consumer("alert-dlp", iterator).start_timestamp == 1760000000
+    assert any(call.kwargs.get("level") == "warning" for call in trigger.log.call_args_list)
+
+
+@pytest.mark.parametrize("body", ["<html>Bad gateway</html>", '{"result": [{"user": "john.doe@exa', "null", "[]", ""])
+def test_next_batch_event_poll_with_undecodable_body(trigger, body):
+    with (
+        patch("netskope_modules.connectors.connector_pull_events_v2.time") as mock_time,
+        patch("netskope_modules.connectors.connector_pull_events_v2.EVENTS_LAG") as mock_lag,
+        requests_mock.Mocker() as mock_requests,
+    ):
+        mock_time.time.return_value = 1760000100.0
+        mock_requests.get(
+            "https://my.fake.sekoia/api/v2/events/dataexport/alerts/dlp",
+            status_code=200,
+            text=body,
+        )
+        iterator = trigger.create_iterator(NetskopeEventType.ALERT, NetskopeAlertType.DLP)
         consumer = NetskopeEventConsumer(trigger, "alert-dlp", iterator)
 
         consumer.next_batch()
 
         assert trigger.push_events_to_intakes.call_count == 0
-        assert any(call.kwargs.get("level") == "error" for call in trigger.log.call_args_list)
         mock_lag.labels.return_value.set.assert_not_called()
+
+    errors = [call.kwargs["message"] for call in trigger.log.call_args_list if call.kwargs.get("level") == "error"]
+    assert len(errors) == 1
+    # the body may contain events: it must not be copied into the logs
+    assert "john.doe" not in errors[0] and "Bad gateway" not in errors[0]
 
 
 def test_start_timestamp_applies_to_new_consumer_group(trigger):
