@@ -5,10 +5,12 @@ import os
 import time
 from abc import ABCMeta
 from datetime import datetime, timedelta, timezone
-from gzip import decompress
+from gzip import BadGzipFile, decompress
 from typing import Any, AsyncGenerator, Optional
 
 import aiofiles
+import aiohttp
+from azure.core.exceptions import AzureError, ResourceNotFoundError
 from azure.storage.blob import BlobProperties
 from dateutil.parser import isoparse
 from loguru import logger
@@ -25,6 +27,11 @@ from connectors.metrics import EVENTS_LAG, FORWARD_EVENTS_DURATION, OUTCOMING_EV
 
 # How long the reading state of a blob is kept after its last modification
 BLOB_STATE_RETENTION = timedelta(days=7)
+
+# Errors raised while reading a blob that may not happen again: they fail the cycle, retried after a pause,
+# instead of skipping the blob (`BadGzipFile` is an `OSError` but comes from the content of the blob). A
+# MemoryError is not caused by the content of the blob either: skipping the blob would lose its events
+TRANSIENT_ERRORS: tuple[type[Exception], ...] = (AzureError, aiohttp.ClientError, OSError, MemoryError)
 
 
 class AzureBlobConnectorConfig(DefaultConnectorConfiguration):
@@ -184,9 +191,64 @@ class AbstractAzureBlobConnector(AsyncConnector, metaclass=ABCMeta):
                 if name in keep or isoparse(state["last_modified"]) >= oldest
             }
 
+    async def _read_blob_or_skip(
+        self, blob: BlobProperties
+    ) -> AsyncGenerator[tuple[list[str], dict[str, Any] | None], None]:
+        """
+        Read the events of a blob, like `read_blob`. A blob whose content can't be decoded or parsed, or that was
+        deleted, is skipped with a log, instead of failing every cycle and blocking the other blobs: the batches read
+        before the error are kept. A network or service error (TRANSIENT_ERRORS) still fails the cycle.
+
+        Only the errors raised while reading the blob are caught: an error raised by the caller while a batch is
+        being handled (a failed push) is not thrown into this generator and still fails the cycle.
+
+        Args:
+            blob: BlobProperties
+
+        Returns:
+            AsyncGenerator[tuple[list[str], dict[str, Any] | None], None]:
+        """
+        try:
+            async for events, state in self.read_blob(blob):
+                yield events, state
+        except ResourceNotFoundError:
+            # Deleted since it was listed (e.g. by a lifecycle policy)
+            self.log(message=f"The blob {blob.name} no longer exists, it is skipped", level="warning")
+        except Exception as error:
+            # A network, throttling or service error may not happen again, while skipping the blob would lose its
+            # events if it is not modified anymore: the cycle fails and is retried after a pause
+            if isinstance(error, TRANSIENT_ERRORS) and not isinstance(error, BadGzipFile):
+                raise
+
+            # The content can't be decoded or parsed: it would fail every cycle
+            self.log(
+                message=f"Failed to read the blob {blob.name}, it is skipped: {type(error).__name__}: {error}",
+                level="error",
+            )
+
+    def _set_events_lag(self, newest_event_date: datetime | None) -> None:
+        """
+        Report the events lag of a successful cycle: the time elapsed since the newest event forwarded,
+        or 0 when nothing was forwarded.
+
+        The records have no generic timestamp: the date of the newest event is the last modification date of the
+        most recent blob that produced events in the cycle.
+
+        `azure_blob_storage` may report 0 while it waits for a last line without trailing newline to settle: this
+        line is only forwarded once its blob is no longer modified (`SETTLED_DELAY`, 5 minutes).
+
+        Args:
+            newest_event_date: datetime | None
+        """
+        lag = 0
+        if newest_event_date is not None:
+            lag = max(0, int((datetime.now(timezone.utc) - newest_event_date).total_seconds()))
+
+        EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(lag)
+
     async def get_azure_blob_data(self) -> int:
         """
-        Forward Azure Blob Storage data to the intake.
+        Forward Azure Blob Storage data to the intake, and report the events lag once the cycle succeeded.
 
         Returns:
             int: number of events forwarded
@@ -203,6 +265,9 @@ class AbstractAzureBlobConnector(AsyncConnector, metaclass=ABCMeta):
         forwarded = 0
         # Reading states of the blobs whose events are in `records`, saved once the records are forwarded
         states: dict[str, dict[str, Any]] = {}
+        # Last modification date of the most recent blob that produced events, for the events lag.
+        # Not `_last_modified_date`: it also advances for the blobs without events
+        newest_event_date: datetime | None = None
 
         async def forward_records() -> None:
             nonlocal records, states, forwarded
@@ -225,10 +290,13 @@ class AbstractAzureBlobConnector(AsyncConnector, metaclass=ABCMeta):
             if _last_modified_date is None or blob.last_modified > _last_modified_date:
                 _last_modified_date = blob.last_modified
 
-            async for events, state in self.read_blob(blob):
+            async for events, state in self._read_blob_or_skip(blob):
                 records.extend(events)
                 if state is not None:
                     states[blob.name] = state
+
+                if events and (newest_event_date is None or blob.last_modified > newest_event_date):
+                    newest_event_date = blob.last_modified
 
                 # Push the events if exceed the defined threshold
                 if len(records) >= self.limit_of_events_to_push:
@@ -245,23 +313,19 @@ class AbstractAzureBlobConnector(AsyncConnector, metaclass=ABCMeta):
 
             cache["last_event_date"] = _last_modified_date.isoformat()
 
+        # The cycle succeeded (a failed cycle leaves the lag unchanged)
+        self._set_events_lag(newest_event_date if forwarded > 0 else None)
+
         return forwarded
 
-    def run(self) -> None:  # pragma: no cover
+    def run(self) -> None:
         """Runs Azure Blob Storage."""
-        previous_processing_end = None
-
         while self.running:
             try:
                 loop = asyncio.get_event_loop()
 
                 while self.running:
                     processing_start = time.time()
-                    if previous_processing_end is not None:
-                        EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(
-                            processing_start - self.last_event_date.timestamp()
-                        )
-
                     forwarded: int = loop.run_until_complete(self.get_azure_blob_data())
                     processing_end = time.time()
                     OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(forwarded)
@@ -275,13 +339,13 @@ class AbstractAzureBlobConnector(AsyncConnector, metaclass=ABCMeta):
                         processing_end - processing_start
                     )
 
-                    previous_processing_end = processing_end
-
                     if forwarded > 0:
                         self.log(message="Pushed {0} records".format(forwarded), level="info")
                     else:
                         self.log(message="No records to forward", level="info")
                         time.sleep(self.configuration.frequency)
 
-            except Exception as e:
-                logger.error("Error while running connector: {error}", error=e)
+            except Exception as error:
+                # Logged as an error to the API too. The failed cycle is retried after a pause, not in a busy loop
+                self.log_exception(error, message="Failed to collect the Azure blobs")
+                time.sleep(self.configuration.frequency)
