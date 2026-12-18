@@ -1,3 +1,4 @@
+import logging
 import time
 from abc import abstractmethod
 from datetime import UTC, datetime, timedelta
@@ -5,7 +6,7 @@ from functools import cached_property
 from json.decoder import JSONDecodeError
 from threading import Event
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from requests import Response
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -15,6 +16,11 @@ from tenacity import Retrying, stop_after_attempt, wait_exponential
 from office365.metrics import FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
 
 from .timestepper import TimeStepper
+
+logger = logging.getLogger(__name__)
+
+# Maximum number of characters of an HTTP response body to include in the logs
+MAX_LOGGED_BODY_LENGTH = 500
 
 
 class O365BaseConfig(DefaultConnectorConfiguration):
@@ -76,7 +82,7 @@ class Office365MessageTraceBaseTrigger(Connector):
 
     @staticmethod
     def serialize_json(events) -> list[str]:
-        return [orjson.dumps(event).decode("utf-8") for event in events]
+        return [meteorjson.dumps(event).decode("utf-8") for event in events]
 
     def _retry(self):
         return Retrying(
@@ -94,7 +100,7 @@ class Office365MessageTraceBaseTrigger(Connector):
             self.log(
                 message=(
                     f"Request on MessageTrace API to fetch {response.url} "
-                    f"failed with status {response.status_code} - {response.text}"
+                    f"failed with status {response.status_code} - {response.text[:MAX_LOGGED_BODY_LENGTH]}"
                 ),
                 level="error",
             )
@@ -108,8 +114,7 @@ class Office365MessageTraceBaseTrigger(Connector):
             self.log_exception(
                 err,
                 message=(
-                    f"Request on MessageTrace API to fetch {response.url} "
-                    f"failed, invalid JSON payload was returned."
+                    f"Request on MessageTrace API to fetch {response.url} failed, invalid JSON payload was returned."
                 ),
             )
             return []
@@ -124,7 +129,7 @@ class Office365MessageTraceBaseTrigger(Connector):
         json_messages: list[str] = self.serialize_json(messages)
         return json_messages
 
-    def run(self):  # pragma: no cover
+    def run(self) -> None:  # pragma: no cover
         self.log(message="Office365 MessageTrace Trigger has started.", level="info")
 
         for start, end in self.stepper.ranges():
@@ -138,10 +143,11 @@ class Office365MessageTraceBaseTrigger(Connector):
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(messages))
 
                 if len(messages) > 0:
-                    self.log(message=f"Forwarding {len(messages)} records", level="info")
+                    logger.debug(f"Forwarding {len(messages)} records")
                     self.push_events_to_intakes(events=messages)
+                    self.stepper.add_forwarded_events(len(messages))
                 else:
-                    self.log(message="No records to forward", level="info")
+                    logger.debug("No records to forward")
 
                 FORWARD_EVENTS_DURATION.labels(intake_key=self.configuration.intake_key).observe(
                     time.time() - duration_start

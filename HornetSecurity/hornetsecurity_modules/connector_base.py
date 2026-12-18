@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 from cachetools import Cache
-from pydantic.v1 import Field
+from pydantic import Field
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 
@@ -138,7 +138,7 @@ class BaseConnector(Connector):
             # for each fetched event
             for event in events:
                 # add to the batch as json-serialized object
-                batch_of_events.append(orjson.dumps(event).decode("utf-8"))
+                batch_of_events.append(meteorjson.dumps(event).decode("utf-8"))
 
                 # if the batch is full, push it
                 if len(batch_of_events) >= self.configuration.chunk_size:

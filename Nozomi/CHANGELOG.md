@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-14 - 1.3.1
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0, which replaces `orjson` with `meteorjson`, and move the models to pydantic 2
+- Implement the checkpoint reset the new SDK requires in the device asset connector. The field mapping change detection stays off, so deploying this version does not re-fetch every asset
+
+## 2026-12-01 - 1.3.0
+
+### Added
+
+- Add the on-premise execution mode to the Nozomi device asset connector. An interrupted run resumes from the last pushed batch, and transient Sekoia.io errors (408, 429, 5xx) are retried
+- Add the `verify_certificate` option to accept the self-signed certificate of a Guardian or CMC
+
+### Changed
+
+- Make the module configuration descriptions product-neutral (Vantage, Guardian or CMC)
+
 ## 2026-10-30 - 1.2.2
 
 ### Fixed

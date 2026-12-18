@@ -47,7 +47,7 @@ Use `nextPageToken` to paginate until the items list is empty.
 
 #### 4. Publishing
 
-Events are serialized with `orjson` and forwarded via:
+Events are serialized with `meteorjson` and forwarded via:
 
 ```python
 self.push_events_to_intakes(events=...)

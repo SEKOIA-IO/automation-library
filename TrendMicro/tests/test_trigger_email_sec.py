@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, Mock, patch
 
-import orjson
+import meteorjson
 import pytest
 import requests
 import requests_mock
@@ -237,7 +237,7 @@ def build_log(mail_id: str, gen_time: int) -> dict:
 
 def pushed_events(trigger) -> list[dict]:
     return [
-        orjson.loads(event)
+        meteorjson.loads(event)
         for call in trigger.push_events_to_intakes.call_args_list
         for event in call.kwargs["events"]
     ]

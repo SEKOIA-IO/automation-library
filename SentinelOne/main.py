@@ -15,7 +15,8 @@ from sentinelone_module.threats.create_threat_note import CreateThreatNoteAction
 from sentinelone_module.threats.get_malwares import GetMalwaresAction
 from sentinelone_module.threats.update_threat_incident import UpdateThreatIncidentAction
 
-if __name__ == "__main__":
+
+def main() -> None:
     module = SentinelOneModule()
     module.register_account_validator(SentinelOneAccountValidator)
     module.register(IsolateEndpointAction, "sentinelone_agents_endpoint_isolation")
@@ -34,3 +35,12 @@ if __name__ == "__main__":
     module.register(CreateBlocklistItemAction, "sentinelone_blocklist_create_item")
     module.register(DeleteBlocklistItemAction, "sentinelone_blocklist_delete_item")
     module.run()
+
+
+def fission_main() -> str:
+    main()
+    return "ok"
+
+
+if __name__ == "__main__":
+    main()

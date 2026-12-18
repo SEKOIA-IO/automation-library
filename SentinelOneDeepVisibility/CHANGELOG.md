@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 1.2.3
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.0 and the AWS dependency, so that the S3 logs connector keeps forwarding events after an error recreates its event loop (it failed every push with `Event loop is closed`)
+
+## 2026-12-12 - 1.2.2
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
+## 2026-11-12 - 1.2.1
+
+### Changed
+
+- Upgrade AWS dependency
+
+## 2026-11-12 - 1.2.0
+
+### Changed
+
+- Migrated module from Poetry to uv (Python 3.14, ruff, mypy, mise)
+- Upgrade dependencies
+- Migrate configuration to pydantic v2
+
 ## 2026-05-04 - 1.1.9
 
 ### Fixed

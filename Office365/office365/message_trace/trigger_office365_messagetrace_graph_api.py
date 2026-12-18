@@ -1,9 +1,11 @@
+import logging
 import time
-from datetime import datetime, timedelta, timezone
+from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 from functools import cached_property
-from typing import Any, Generator
+from typing import Any
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
@@ -12,9 +14,12 @@ from sekoia_automation.storage import PersistentJSON
 
 from office365.metrics import FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
 
+from .base import MAX_LOGGED_BODY_LENGTH
 from .client import ApiClient
-from .client.auth import AuthenticationError
+from .client.auth import AuthenticationError, format_authentication_error
 from .timestepper import TimeStepper
+
+logger = logging.getLogger(__name__)
 
 
 class O365Config(DefaultConnectorConfiguration):
@@ -92,7 +97,7 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
             # We don't retrieve messages older than 30 days
             # see https://learn.microsoft.com/en-us/previous-versions/office/developer/o365-enterprise-developers/↵
             # jj984335(v=office.15)?redirectedfrom=MSDN#data-granularity-persistence-and-availability
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             one_month_ago = now - timedelta(days=30)
             if most_recent_date_requested < one_month_ago:
                 most_recent_date_requested = one_month_ago
@@ -106,19 +111,25 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
 
     def handle_response_error(self, response: requests.Response) -> None:
         if not response.ok:
-            message = f"Request on Microsoft Graph API failed with status {response.status_code} - {response.text}"
+            message = (
+                f"Request on Microsoft Graph API failed with status {response.status_code} - "
+                f"{response.text[:MAX_LOGGED_BODY_LENGTH]}"
+            )
             self.log(message=message, level="error")
 
             response.raise_for_status()
 
-    def fetch_events(self, start: datetime, end: datetime) -> Generator[list, None, None]:
-        self.log(message=f"Querying timerange {start} to {end}.", level="info")
+    def fetch_events(self, start: datetime, end: datetime) -> Generator[list]:
+        logger.debug(f"Querying timerange {start} to {end}.")
 
         url = "https://graph.microsoft.com/v1.0/admin/exchange/tracing/messageTraces"
         # NOTE: $orderby won't work here, so we will receive events sorted from the most recent to the oldest
         params: dict[str, Any] | None = {
             "$format": "json",
-            "$filter": f"receivedDateTime ge {start.strftime(self.RFC3339_STRICT_FORMAT)} and receivedDateTime le {end.strftime(self.RFC3339_STRICT_FORMAT)}",
+            "$filter": (
+                f"receivedDateTime ge {start.strftime(self.RFC3339_STRICT_FORMAT)} "
+                f"and receivedDateTime le {end.strftime(self.RFC3339_STRICT_FORMAT)}"
+            ),
             "$top": 1_000,
         }
 
@@ -144,7 +155,7 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
             else:
                 break
 
-    def run(self):  # pragma: no cover
+    def run(self) -> None:  # pragma: no cover
         self.log(message="Office365 MessageTrace Trigger has started.", level="info")
 
         for start, end in self.stepper.ranges():
@@ -156,12 +167,15 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
                 duration_start = time.time()
                 for events in self.fetch_events(start, end):
                     batch_of_events = [
-                        orjson.dumps(event).decode("utf-8") for event in events if event["id"] not in self.events_cache
+                        meteorjson.dumps(event).decode("utf-8")
+                        for event in events
+                        if event["id"] not in self.events_cache
                     ]
                     if len(batch_of_events) > 0:
-                        self.log(message=f"Forwarding {len(batch_of_events)} records", level="info")
+                        logger.debug(f"Forwarding {len(batch_of_events)} records")
                         self.push_events_to_intakes(events=batch_of_events)
                         OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(batch_of_events))
+                        self.stepper.add_forwarded_events(len(batch_of_events))
 
                         # mark sent events as processed
                         for event in events:
@@ -170,7 +184,7 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
                         self.save_events_cache()
 
                     else:
-                        self.log(message="No records to forward", level="info")
+                        logger.debug("No records to forward")
 
                 FORWARD_EVENTS_DURATION.labels(intake_key=self.configuration.intake_key).observe(
                     time.time() - duration_start
@@ -178,9 +192,7 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
 
             except AuthenticationError as e:
                 if e.result:
-                    self.log(message="Error: {0}".format(e.result.get("error")), level="error")
-                    self.log(message="Error description: {0}".format(e.result.get("error_description")), level="error")
-                    self.log(message="Correlation ID: {0}".format(e.result.get("correlation_id")), level="error")
+                    self.log(message=format_authentication_error(e.result), level="error")
 
                 self.log(str(e), level="critical")
 

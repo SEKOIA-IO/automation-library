@@ -1,14 +1,14 @@
 import os
 import queue
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from functools import cached_property
 from posixpath import join as urljoin
 from threading import Event, Thread
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from websocket import WebSocketApp, WebSocketTimeoutException
@@ -32,7 +32,7 @@ class PODConfig(DefaultConnectorConfiguration):
 
 
 class PoDEventsConsumer(Thread):
-    def __init__(self, connector: "PoDEventsTrigger", queue: queue.Queue, checkpoint: Checkpoint):
+    def __init__(self, connector: PoDEventsTrigger, queue: queue.Queue, checkpoint: Checkpoint):
         super().__init__()
         self.connector = connector
         self.queue = queue
@@ -92,7 +92,7 @@ class PoDEventsConsumer(Thread):
 
     def on_message(self, _, event) -> None:
         try:
-            message = orjson.loads(event)
+            message = meteorjson.loads(event)
             message["type"] = self.configuration.type.value
             timestamp = message.get("ts")
 
@@ -129,7 +129,7 @@ class PoDEventsConsumer(Thread):
 
 class EventsForwarder(Thread):
     def __init__(
-        self, connector: "PoDEventsTrigger", queue: queue.Queue, checkpoint: Checkpoint, max_batch_size: int = 20000
+        self, connector: PoDEventsTrigger, queue: queue.Queue, checkpoint: Checkpoint, max_batch_size: int = 20000
     ):
         super().__init__()
         self.connector = connector
@@ -156,7 +156,7 @@ class EventsForwarder(Thread):
                 if message.get("type") == "message" and "msgParts" in message and "guid" in message:
                     events.extend(split_message(message))
                 else:
-                    events.append(orjson.dumps(message).decode("utf-8"))
+                    events.append(meteorjson.dumps(message).decode("utf-8"))
 
                 if most_recent_date_seen_str is None or timestamp_str > most_recent_date_seen_str:
                     most_recent_date_seen_str = timestamp_str
@@ -172,7 +172,7 @@ class EventsForwarder(Thread):
             self.checkpoint.offset = most_recent_date_seen
 
             # compute the lag
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             current_lag = now - most_recent_date_seen
             EVENTS_LAG.labels(intake_key=self.configuration.intake_key).set(int(current_lag.total_seconds()))
 

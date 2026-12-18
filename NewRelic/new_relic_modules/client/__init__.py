@@ -2,7 +2,7 @@ import requests
 from requests_ratelimiter import LimiterAdapter
 from urllib3 import Retry
 
-from .auth import ApiKeyAuthentication
+from new_relic_modules.client.auth import ApiKeyAuthentication
 
 
 class ApiClient(requests.Session):

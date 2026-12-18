@@ -40,11 +40,28 @@ Migrate all remaining Poetry-based automation modules to uv + mise using the rep
 
 ### Wave 4 first batch completed in this session
 - CatoNetwork
+- Proofpoint
 - TrendMicro
 
+### Wave 4 second batch completed in this session
+- Trellix
+
+### Wave 4 third batch completed
+- CrowdStrike
+- SentinelOneDeepVisibility
+
+### Wave 5 first batch completed
+- Office365
+
+### Wave 5 second batch completed
+- MicrosoftEntraID
+
+### Wave 6 first batch completed
+- AWS
+
 ### Remaining scope
-- Remaining modules to migrate: 84
-- Remaining planned effort: about 380.5 hours
+- Remaining modules to migrate: 79
+- Remaining planned effort: about 357 hours
 - Criticity scale: 1 (easiest) to 10 (hardest)
 
 ## Incremental Delivery Strategy
@@ -149,27 +166,25 @@ Estimated wave effort: 96h
 - MicrosoftWindowsServer
 - Proofpoint
 - Salesforce
-- SentinelOneDeepVisibility
 - SkyhighSecurity
 - Sophos
 - Tenable
-- Trellix
 - Vectra
 - Wiz
 - Zscaler
 
-Estimated wave effort: 108h total, 103.5h remaining
+Estimated wave effort: 108h total, 99h remaining
 
-### Wave 5: Criticity 8 (estimated 6h each)
+### Wave 5: Criticity 8 (estimated 6h each) - In progress
 - Azure
 - CrowdStrikeFalcon
 - CyberArk
 - ElasticSearch
 - MISP
 - MicrosoftDefender
-- MicrosoftEntraID
+- MicrosoftEntraID (completed)
 - Netskope
-- Office365
+- Office365 (completed)
 - Okta
 - PaloAltoCortexXDR
 - PaloAltoXSIAM
@@ -179,15 +194,15 @@ Estimated wave effort: 108h total, 103.5h remaining
 - TheHiveV5
 - TrendMicroVisionOne
 
-Estimated wave effort: 102h
+Estimated wave effort: 102h total, 90h remaining
 
-### Wave 6: Criticity 9 (estimated 7h each)
-- AWS
+### Wave 6: Criticity 9 (estimated 7h each) - In progress
+- AWS (completed)
 - Github
 - MicrosoftSentinel
 - Sekoia.io
 
-Estimated wave effort: 28h
+Estimated wave effort: 28h total, 21h remaining
 
 ## Suggested Batch Size Per Session
 - Small session: 2 modules from current wave.

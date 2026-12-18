@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-12-08 - 1.7.2
+## 2026-12-18 - 1.7.3
 
 ### Fixed
 
@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trend Micro Email Security: collect up to 5 minutes before now and move the checkpoint to the end of each complete window, so that logs indexed late by the API are not skipped and a quiet tenant no longer polls an ever-growing window
 - Trend Micro Email Security: remember pushed events even when their `genTime` is missing or invalid, keep remembering the events newer than the checkpoint, and always release the context lock on errors
 - Fix the type annotation of `intake_key` in the development runner for Pydantic v2
+
+## 2026-12-12 - 1.7.2
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
 
 ## 2026-11-05 - 1.7.1
 

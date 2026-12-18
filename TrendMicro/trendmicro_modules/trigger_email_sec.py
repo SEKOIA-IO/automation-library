@@ -6,7 +6,7 @@ from functools import cached_property
 from threading import Event, Lock, Thread
 from typing import Any
 
-import orjson
+import meteorjson
 from pydantic import Field
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
@@ -260,7 +260,7 @@ class TrendMicroWorker(Thread):
                 next_pushed_events = [
                     (self.get_event_timestamp(event), self.get_event_metadata(event)) for event in next_events
                 ]
-                batch_of_events = [orjson.dumps(event).decode("utf-8") for event in next_events]
+                batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in next_events]
                 self.log(
                     message=f"{self.log_type}: Forwarded {len(next_events)} events to the intake",
                     level="info",

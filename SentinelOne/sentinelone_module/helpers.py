@@ -1,8 +1,8 @@
 import re
 import secrets
 import string
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
-from typing import Callable, Sequence
 
 import six
 from cachetools import Cache

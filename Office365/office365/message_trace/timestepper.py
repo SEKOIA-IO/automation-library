@@ -1,10 +1,19 @@
 import datetime
+import logging
 import time
 from collections.abc import Generator
 
 from sekoia_automation.trigger import Trigger
 
 from office365.metrics import EVENTS_LAG
+
+logger = logging.getLogger(__name__)
+
+# Minimum interval between two progress logs sent to the platform.
+# The platform keeps a limited number of connector logs per hour: logging every time window
+# (each minute in steady state, every few seconds while catching up a backlog) exhausts this quota
+# and hides the recent activity of the connector.
+PROGRESS_LOG_INTERVAL = datetime.timedelta(minutes=5)
 
 
 class TimeStepper:
@@ -15,16 +24,45 @@ class TimeStepper:
         end: datetime.datetime,
         frequency: datetime.timedelta,
         timedelta: datetime.timedelta,
+        progress_log_interval: datetime.timedelta = PROGRESS_LOG_INTERVAL,
     ):
         self.trigger = trigger
         self.start = start
         self.end = end
         self.frequency = frequency
         self.timedelta = timedelta
+        self.progress_log_interval = progress_log_interval
+
+        self._last_progress_log: datetime.datetime | None = None
+        self._forwarded_events = 0
+
+    def add_forwarded_events(self, count: int) -> None:
+        """
+        Account events forwarded to the intake, reported in the next progress log
+        """
+        self._forwarded_events += count
+
+    def _log_progress(self, now: datetime.datetime, current_lag: datetime.timedelta) -> None:
+        """
+        Summarize the collection progress, at most once per `progress_log_interval`
+        """
+        if self._last_progress_log is not None and now - self._last_progress_log < self.progress_log_interval:
+            return
+
+        self.trigger.log(
+            message=(
+                f"Time ranges queried up to {self.end.isoformat()}. "
+                f"{self._forwarded_events} events forwarded since the last report. "
+                f"Current lag {int(current_lag.total_seconds())} seconds."
+            ),
+            level="info",
+        )
+        self._last_progress_log = now
+        self._forwarded_events = 0
 
     def ranges(
         self,
-    ) -> Generator[tuple[datetime.datetime, datetime.datetime], None, None]:
+    ) -> Generator[tuple[datetime.datetime, datetime.datetime]]:
         while True:
             # return the current time range
             yield (self.start, self.end)
@@ -35,10 +73,7 @@ class TimeStepper:
 
             # Compute current lag
             current_lag = now - next_end
-            self.trigger.log(
-                message=f"Current lag {int(current_lag.total_seconds())} seconds.",
-                level="info",
-            )
+            self._log_progress(now, current_lag)
             EVENTS_LAG.labels(intake_key=self.trigger.configuration.intake_key).set(int(current_lag.total_seconds()))
 
             # If the next end is in the future
@@ -50,10 +85,7 @@ class TimeStepper:
                 )  # limit the end date in the future
                 next_end = now + datetime.timedelta(seconds=max_difference)
 
-                self.trigger.log(
-                    message=f"Timerange in the future. Waiting {max_difference} seconds for next batch.",
-                    level="info",
-                )
+                logger.debug(f"Timerange in the future. Waiting {max_difference} seconds for next batch.")
                 time.sleep(max_difference)
 
             self.start = self.end
@@ -66,7 +98,7 @@ class TimeStepper:
         frequency: int = 60,
         timedelta: int = 1,
         start_time: int = 1,
-    ) -> "TimeStepper":
+    ) -> TimeStepper:
         t_frequency = datetime.timedelta(seconds=frequency)
         t_timedelta = datetime.timedelta(minutes=timedelta)
 
@@ -86,7 +118,7 @@ class TimeStepper:
         start: datetime.datetime,
         frequency: int = 60,
         timedelta: int = 1,
-    ) -> "TimeStepper":
+    ) -> TimeStepper:
         t_frequency = datetime.timedelta(seconds=frequency)
         t_timedelta = datetime.timedelta(minutes=timedelta)
 

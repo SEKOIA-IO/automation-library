@@ -9,12 +9,13 @@ import aiohttp
 from aiohttp import ClientResponse
 from aiolimiter import AsyncLimiter
 from loguru import logger
-from sekoia_automation.aio.helpers.http.http_client import HttpClient
+from sekoia_automation.http.aio.http_client import AsyncHttpClient
+from sekoia_automation.http.rate_limiter import RateLimiterConfig
 
 from .token_refresher import CheckpointServiceType, CheckpointTokenRefresher
 
 
-class CheckpointHttpClient(HttpClient):
+class CheckpointHttpClient(AsyncHttpClient):
     """The Checkpoint http client implementation."""
 
     def __init__(
@@ -39,7 +40,13 @@ class CheckpointHttpClient(HttpClient):
             time_period: float | None
             rate_limiter: AsyncLimiter | None
         """
-        super().__init__(max_rate, time_period, rate_limiter)
+        super().__init__(
+            rate_limiter_config=(
+                RateLimiterConfig(max_rate=max_rate, time_period=time_period) if max_rate and time_period else None
+            )
+        )
+        if rate_limiter:
+            self._rate_limiter = rate_limiter
         self.client_id = client_id
         self.secret_key = secret_key
         self.auth_url = auth_url

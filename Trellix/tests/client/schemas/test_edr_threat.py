@@ -1,6 +1,6 @@
 """Tests to handle EDR threat events."""
 
-import orjson
+import meteorjson
 import pytest
 from faker import Faker
 
@@ -42,8 +42,10 @@ async def test_edr_threat_events(session_faker: Faker):
         },
     }
 
-    response = TrellixResponse[EdrThreatAttributes](**orjson.loads(orjson.dumps(expected_response).decode("utf-8")))
+    response = TrellixResponse[EdrThreatAttributes](
+        **meteorjson.loads(meteorjson.dumps(expected_response).decode("utf-8"))
+    )
 
     assert isinstance(response, TrellixResponse)
     assert isinstance(response.attributes, EdrThreatAttributes)
-    assert response.dict() == expected_response
+    assert response.model_dump() == expected_response

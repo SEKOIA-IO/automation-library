@@ -6,7 +6,7 @@ build-backend = "poetry.core.masonry.api"
 name = "automation-module-akamai"
 version = "1.0.2"
 description = ""
-requires-python = ">=3.10,<3.12"
+requires-python = ">=3.11,<3.12"
 dynamic = ["dependencies"]
 
 [tool.poetry]
@@ -22,13 +22,13 @@ profile = "black"
 line_length = 119
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.12"
-sekoia-automation-sdk = "^1.18.3"
+python = ">=3.11,<3.12"
+sekoia-automation-sdk = "^1.30.0"
 edgegrid-python = "^2.0.0"
-orjson = "^3.10.16"
+meteorjson = "^3.13.0"
 requests-ratelimiter = "^0.7.0"
 requests = "^2.32.3"
-cachetools = "^5.5.2"
+cachetools = "^6.2.3"
 structlog = "^25.2.0"
 pydantic = ">=2.10,<3.0"
 prometheus-client = ">=0.21.0,<0.22.0"

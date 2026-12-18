@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
 from sekoia_automation.checkpoint import CheckpointDatetime
@@ -168,7 +168,7 @@ class TehtrisEventConnector(Connector):
         # Fetch next batch
         for events in self.fetch_events():
             # for each fetched event
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             if len(batch_of_events) > 0:
                 self.log(

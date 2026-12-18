@@ -4,7 +4,7 @@ import time
 from datetime import datetime
 from unittest.mock import MagicMock, Mock, patch
 
-import orjson
+import meteorjson
 import pytest
 import requests_mock
 from requests.exceptions import HTTPError
@@ -194,7 +194,7 @@ def test_read_stream(trigger):
 
     client_mock = MagicMock()
     client_mock.get.return_value.__enter__.return_value.status_code = 200
-    client_mock.get.return_value.__enter__.return_value.iter_lines.return_value = [orjson.dumps(fake_event)]
+    client_mock.get.return_value.__enter__.return_value.iter_lines.return_value = [meteorjson.dumps(fake_event)]
     reader = EventStreamReader(
         trigger, fake_stream["dataFeedURL"].split("?")[0], fake_stream, 0, "sio-00000", client_mock
     )
@@ -208,7 +208,7 @@ def test_read_stream(trigger):
     assert trigger.events_queue.qsize() > 1
     assert trigger.events_queue.get() == (
         "https://firehose.eu-1.crowdstrike.com/sensors/entities/datafeed/v1/0",
-        orjson.dumps(fake_event).decode(),
+        meteorjson.dumps(fake_event).decode(),
     )
 
 
@@ -244,7 +244,7 @@ def test_read_stream_call_verticles_collector(trigger):
 
     client_mock = MagicMock()
     client_mock.get.return_value.__enter__.return_value.status_code = 200
-    client_mock.get.return_value.__enter__.return_value.iter_lines.return_value = [orjson.dumps(fake_event)]
+    client_mock.get.return_value.__enter__.return_value.iter_lines.return_value = [meteorjson.dumps(fake_event)]
     verticles_collector = MagicMock()
     reader = EventStreamReader(
         trigger,
@@ -265,7 +265,7 @@ def test_read_stream_call_verticles_collector(trigger):
     assert trigger.events_queue.qsize() > 1
     assert trigger.events_queue.get() == (
         "https://firehose.eu-1.crowdstrike.com/sensors/entities/datafeed/v1/0",
-        orjson.dumps(fake_event).decode(),
+        meteorjson.dumps(fake_event).decode(),
     )
     verticles_collector.collect_verticles_from_detection.assert_called_with(detection_id)
 
@@ -981,7 +981,7 @@ def test_read_stream_with_verticles(trigger):
         mock.register_uri(
             "GET",
             "https://my.fake.sekoia/sensors/entities/datafeed/v1/stream?q=1",
-            content=orjson.dumps(event) + b"\n",
+            content=meteorjson.dumps(event) + b"\n",
         )
 
         mock.register_uri(
@@ -1125,7 +1125,7 @@ def test_read_stream_with_verticles(trigger):
                 "event": verticle3,
             },
         ]
-        expected_events = {orjson.dumps(msg).decode() for msg in (event, *expected_verticles)}
+        expected_events = {meteorjson.dumps(msg).decode() for msg in (event, *expected_verticles)}
 
         assert trigger.events_queue.qsize() == len(expected_events)
         actual_events = set()
@@ -1282,7 +1282,7 @@ def test_read_stream_with_verticles_with_alert(trigger):
         mock.register_uri(
             "GET",
             "https://my.fake.sekoia/sensors/entities/datafeed/v1/stream?q=1",
-            content=orjson.dumps(event) + b"\n",
+            content=meteorjson.dumps(event) + b"\n",
         )
 
         mock.register_uri(
@@ -1426,7 +1426,7 @@ def test_read_stream_with_verticles_with_alert(trigger):
                 "event": verticle3,
             },
         ]
-        expected_events = {orjson.dumps(msg).decode() for msg in (event, *expected_verticles)}
+        expected_events = {meteorjson.dumps(msg).decode() for msg in (event, *expected_verticles)}
 
         assert trigger.events_queue.qsize() == len(expected_events)
         actual_events = set()
