@@ -1,20 +1,19 @@
 """Tests related to connector."""
 
+import gzip
 from datetime import datetime, timedelta, timezone
-from gzip import GzipFile
-from tempfile import NamedTemporaryFile
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import aiofiles
 import meteorjson
 import pytest
-from azure.storage.blob import BlobProperties
 from sekoia_automation.module import Module
 
-from connectors.blob import AzureBlobConnectorConfig
+from connectors.blob import AzureBlobConnectorConfig, azure_blob
 from connectors.blob.azure_network_watcher import AzureNetworkWatcherConnector
+from connectors.blob.json_records import record_checksum
 from tests.connector.blob import collect
+from tests.connector.blob.test_azure_blob import FakeBlobStorage
 
 MAC_ADDRESS = "000D3AF87856"
 OTHER_MAC_ADDRESS = "000D3AF87857"
@@ -229,44 +228,58 @@ async def test_network_watcher_filter_blob_data_mac_address_of_the_flow(
     ]
 
 
+@pytest.fixture
+def storage(connector) -> FakeBlobStorage:
+    fake_storage = FakeBlobStorage()
+    connector._azure_blob_storage_wrapper = fake_storage
+
+    with connector.context as cache:
+        cache["last_event_date"] = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+
+    return fake_storage
+
+
+BLOB = (
+    "resourceId=/SUBSCRIPTIONS/S/RESOURCEGROUPS/RG/PROVIDERS/MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/NSG"
+    "/y=2026/m=12/d=18/h=10/m=00/macAddress=M/PT1H.json"
+)
+
+
+def tuple_record(index: int, time: datetime | None = None, tuples: int = 1) -> dict[str, Any]:
+    """A record whose flow tuples are named `<index>-<number>`."""
+    return build_record(
+        (time or datetime.now(timezone.utc)).isoformat(),
+        [
+            {
+                "rule": ALLOW_OUT_RULE,
+                "flows": [{"mac": MAC_ADDRESS, "flowTuples": [f"{index}-{n}" for n in range(tuples)]}],
+            }
+        ],
+    )
+
+
+def document(*records: Any) -> bytes:
+    return meteorjson.dumps({"records": list(records)})
+
+
+def flow_tuples(events: list[str]) -> list[str]:
+    return [meteorjson.loads(event)["flow.0"] for event in events]
+
+
+def pushed_events(connector) -> list[str]:
+    return [event for call in connector.push_data_to_intakes.call_args_list for event in call.kwargs["events"]]
+
+
+def logs(connector, level: str) -> list[str]:
+    return [call.kwargs["message"] for call in connector.log.call_args_list if call.kwargs.get("level") == level]
+
+
 @pytest.mark.asyncio
 async def test_network_watcher_get_network_watcher_data_1(
-    connector: AzureNetworkWatcherConnector, session_faker, record_time, network_watcher_blob
+    connector: AzureNetworkWatcherConnector, storage, record_time, network_watcher_blob
 ):
-    """
-    Test AzureNetworkWatcherConnector get events.
-
-    Args:
-        connector: AzureNetworkWatcherConnector
-        session_faker: Faker
-        record_time: str
-        network_watcher_blob: bytes
-    """
-    current_date = datetime.now(timezone.utc).replace(microsecond=0)
-
-    # Try to put last event date higher to be 1 day ahead of the log file date
-    with connector.context as cache:
-        cache["last_event_date"] = (current_date - timedelta(days=1)).isoformat()
-
-    azure_blob_storage_wrapper = MagicMock()
-
-    properties = BlobProperties()
-    properties.last_modified = current_date
-    properties.name = session_faker.word()
-
-    expected_blobs = [properties]
-
-    mock_list_blobs = MagicMock()
-    mock_list_blobs.__aiter__.return_value = expected_blobs
-
-    azure_blob_storage_wrapper.list_blobs.return_value = mock_list_blobs
-
-    download_blob_result = AsyncMock()
-    download_blob_result.return_value = (None, network_watcher_blob)
-
-    azure_blob_storage_wrapper.download_blob = download_blob_result
-
-    connector._azure_blob_storage_wrapper = azure_blob_storage_wrapper
+    """A blob is forwarded, one event per flow tuple."""
+    storage.write(BLOB, network_watcher_blob)
 
     result = await collect(connector)
 
@@ -275,47 +288,25 @@ async def test_network_watcher_get_network_watcher_data_1(
 
 @pytest.mark.asyncio
 async def test_network_watcher_get_network_watcher_data_2(
-    connector: AzureNetworkWatcherConnector, session_faker, symphony_storage, record_time, network_watcher_blob
+    connector: AzureNetworkWatcherConnector, storage, record_time, network_watcher_blob, monkeypatch
 ):
-    """
-    Test AzureNetworkWatcherConnector get events.
+    """A blob larger than a chunk is downloaded by several ranges."""
+    monkeypatch.setattr(azure_blob, "READ_CHUNK_SIZE", 100)
+    storage.write(BLOB, network_watcher_blob)
 
-    Args:
-        connector: AzureNetworkWatcherConnector
-        session_faker: Faker
-        symphony_storage: str
-        record_time: str
-        network_watcher_blob: bytes
-    """
-    current_date = datetime.now(timezone.utc).replace(microsecond=0)
+    result = await collect(connector)
 
-    # Try to put last event date higher to be 1 day ahead of the log file date
-    with connector.context as cache:
-        cache["last_event_date"] = (current_date - timedelta(days=1)).isoformat()
+    assert [meteorjson.loads(event) for event in result] == expected_two_rules_events(record_time)
+    assert len(storage.downloads) > 1
+    assert all(length <= 100 for _, _, length in storage.downloads)
 
-    async with aiofiles.tempfile.NamedTemporaryFile("wb", delete=False, dir="") as file:
-        file_name = str(file.name)
-        await file.write(network_watcher_blob)
 
-    azure_blob_storage_wrapper = MagicMock()
-
-    properties = BlobProperties()
-    properties.last_modified = current_date
-    properties.name = session_faker.word()
-
-    expected_blobs = [properties]
-
-    mock_list_blobs = MagicMock()
-    mock_list_blobs.__aiter__.return_value = expected_blobs
-
-    azure_blob_storage_wrapper.list_blobs.return_value = mock_list_blobs
-
-    download_blob_result = AsyncMock()
-    download_blob_result.return_value = (file_name, None)
-
-    azure_blob_storage_wrapper.download_blob = download_blob_result
-
-    connector._azure_blob_storage_wrapper = azure_blob_storage_wrapper
+@pytest.mark.asyncio
+async def test_network_watcher_get_network_watcher_data_3(
+    connector: AzureNetworkWatcherConnector, storage, record_time, network_watcher_blob
+):
+    """A gzip blob is decompressed."""
+    storage.write(BLOB + ".gz", gzip.compress(network_watcher_blob))
 
     result = await collect(connector)
 
@@ -323,49 +314,122 @@ async def test_network_watcher_get_network_watcher_data_2(
 
 
 @pytest.mark.asyncio
-async def test_network_watcher_get_network_watcher_data_3(
-    connector: AzureNetworkWatcherConnector, session_faker, symphony_storage, record_time, network_watcher_blob
+async def test_network_watcher_records_added_over_cycles_are_forwarded_once(
+    connector: AzureNetworkWatcherConnector, storage
+):
+    """Azure adds records to PT1H.json over the hour: each cycle forwards only the new records."""
+    records = [tuple_record(0), tuple_record(1)]
+    storage.write(BLOB, document(*records))
+    assert flow_tuples(await collect(connector)) == ["0-0", "1-0"]
+
+    records.append(tuple_record(2, tuples=2))
+    storage.write(BLOB, document(*records))
+    assert flow_tuples(await collect(connector)) == ["2-0", "2-1"]
+
+    # Nothing new: nothing downloaded nor forwarded
+    storage.downloads.clear()
+    assert await collect(connector) == []
+    assert storage.downloads == []
+
+    assert flow_tuples(pushed_events(connector)) == ["0-0", "1-0", "2-0", "2-1"]
+    assert connector.get_blob_states()[BLOB] == {
+        "created": storage.blobs[BLOB].creation_time.isoformat(),
+        "compressed": False,
+        "offset": storage.blobs[BLOB].size,
+        "records": 3,
+        "checksum": record_checksum(records[-1]),
+        "last_modified": storage.blobs[BLOB].last_modified.isoformat(),
+    }
+
+
+@pytest.mark.asyncio
+async def test_network_watcher_late_record_in_another_blob_is_forwarded(
+    connector: AzureNetworkWatcherConnector, storage
 ):
     """
-    Test AzureNetworkWatcherConnector get events.
-
-    Args:
-        connector: AzureNetworkWatcherConnector
-        session_faker: Faker
-        symphony_storage: str
-        record_time: str
-        network_watcher_blob: bytes
+    A record added to a blob with a time older than the last modification of another blob (the checkpoint) is
+    forwarded (it was dropped by the previous versions).
     """
-    current_date = datetime.now(timezone.utc).replace(microsecond=0)
+    t0 = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=5)
+    storage.write("A/PT1H.json", document(tuple_record(0, t0)), modified_at=t0 + timedelta(seconds=59))
+    storage.write("B/PT1H.json", document(tuple_record(1, t0)), modified_at=t0 + timedelta(seconds=30))
+    assert sorted(flow_tuples(await collect(connector))) == ["0-0", "1-0"]
 
-    # Try to put last event date higher to be 1 day ahead of the log file date
+    storage.write(
+        "B/PT1H.json",
+        document(tuple_record(1, t0), tuple_record(2, t0 + timedelta(seconds=45))),
+        modified_at=t0 + timedelta(seconds=90),
+    )
+    assert flow_tuples(await collect(connector)) == ["2-0"]
+
+
+@pytest.mark.asyncio
+async def test_network_watcher_migration_from_a_context_without_blob_states(
+    connector: AzureNetworkWatcherConnector, storage
+):
+    """
+    The previous versions saved no blob state: a blob that existed at the checkpoint forwards its records at or
+    after the checkpoint, a blob created after the checkpoint forwards all its records.
+    """
+    checkpoint = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=10)
     with connector.context as cache:
-        cache["last_event_date"] = (current_date - timedelta(days=1)).isoformat()
+        cache["last_event_date"] = checkpoint.isoformat()
+        assert "blobs" not in cache
 
-    with NamedTemporaryFile("wb", delete=False, dir="") as file, GzipFile(fileobj=file, mode="w+") as gfile:
-        file_name = str(file.name)
-        gfile.write(network_watcher_blob)
+    storage.write(
+        "old/PT1H.json",
+        document(
+            tuple_record(0, checkpoint - timedelta(minutes=5)), tuple_record(1, checkpoint + timedelta(seconds=30))
+        ),
+        created_at=checkpoint - timedelta(minutes=20),
+        modified_at=checkpoint + timedelta(minutes=1),
+    )
+    storage.write(
+        "new/PT1H.json",
+        document(tuple_record(2, checkpoint - timedelta(minutes=5))),
+        created_at=checkpoint + timedelta(seconds=1),
+        modified_at=checkpoint + timedelta(minutes=1),
+    )
 
-    azure_blob_storage_wrapper = MagicMock()
+    assert sorted(flow_tuples(await collect(connector))) == ["1-0", "2-0"]
 
-    properties = BlobProperties()
-    properties.last_modified = current_date
-    properties.name = session_faker.word()
 
-    expected_blobs = [properties]
+@pytest.mark.asyncio
+async def test_network_watcher_resume_after_failure_without_duplicates(
+    connector: AzureNetworkWatcherConnector, storage
+):
+    """When a push fails in the middle of a blob, the next cycle resumes after the last forwarded batch."""
+    connector.limit_of_events_to_push = 10
+    storage.write(BLOB, document(*[tuple_record(index) for index in range(25)]))
 
-    mock_list_blobs = MagicMock()
-    mock_list_blobs.__aiter__.return_value = expected_blobs
+    calls = 0
 
-    azure_blob_storage_wrapper.list_blobs.return_value = mock_list_blobs
+    async def push_then_fail(events: list[str]) -> list[str]:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise ConnectionError("intake unavailable")
 
-    download_blob_result = AsyncMock()
-    download_blob_result.return_value = (file_name, None)
+        return events
 
-    azure_blob_storage_wrapper.download_blob = download_blob_result
+    connector.push_data_to_intakes = AsyncMock(side_effect=push_then_fail)
+    with pytest.raises(ConnectionError):
+        await collect(connector)
 
-    connector._azure_blob_storage_wrapper = azure_blob_storage_wrapper
+    assert connector.get_blob_states()[BLOB]["records"] == 10
 
-    result = await collect(connector)
+    connector.push_data_to_intakes = AsyncMock(side_effect=lambda events: events)
+    assert flow_tuples(await collect(connector)) == [f"{index}-0" for index in range(10, 25)]
 
-    assert [meteorjson.loads(event) for event in result] == expected_two_rules_events(record_time)
+
+@pytest.mark.asyncio
+async def test_network_watcher_invalid_record_is_skipped(connector: AzureNetworkWatcherConnector, storage):
+    """A record not in the expected format is skipped with a warning, the other records are forwarded."""
+    without_resource_id = tuple_record(1)
+    del without_resource_id["resourceId"]
+    storage.write(BLOB, document(tuple_record(0), without_resource_id, tuple_record(2)))
+
+    assert flow_tuples(await collect(connector)) == ["0-0", "2-0"]
+    warnings = logs(connector, "warning")
+    assert len(warnings) == 1
+    assert BLOB in warnings[0] and "resourceId" in warnings[0]
