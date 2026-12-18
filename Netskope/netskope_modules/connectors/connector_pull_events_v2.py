@@ -45,17 +45,20 @@ class NetskopeEventConnectorConfiguration(DefaultConnectorConfiguration):
     consumer_group: str | None = Field(
         None,
         description=(
-            "A unique name to track events consumption. Must not be shared with another connector. "
-            "To resume from the existing indexes when recreating the intake, set the same consumer group "
-            "and leave the starting timestamp empty"
+            "A unique name to track event consumption. It must not be shared with another connector. A "
+            "dedicated index is derived from it for each event type (default empty for auto-generated one). "
+            "Netskope may limit the number of indexes per event type: to resume from the existing indexes "
+            "when recreating the intake, set the same consumer group explicitly and leave the starting "
+            "timestamp empty"
         ),
     )
     start_timestamp: int | None = Field(
         None,
         description=(
-            "Epoch timestamp (in seconds) from which to start the collection, applied once per value. "
-            "Netskope only retains the last 72 hours of events: if Netskope rejects the timestamp, "
-            "the collection continues from the current position of the index"
+            "Epoch timestamp (in seconds) from which to start the collection. It must be within the last 72 "
+            "hours, the Netskope retention window; if Netskope rejects it, the collection continues from the "
+            "current position of the index. It is applied once; changing it restarts the collection from the "
+            "new timestamp. Without it, Netskope starts a new consumer group from the oldest available events"
         ),
     )
     security_check_only: bool = Field(False, description="Collect only security-check alerts (malware, malsite, DLP)")
@@ -96,8 +99,8 @@ class NetskopeEventConsumer(Thread):
     @staticmethod
     def _decode_content(response) -> tuple[dict | None, str | None]:
         """
-        Return the JSON object of a response and, if the body of a successful response is not a JSON object,
-        None with the reason. The reason never includes the body, which may contain events.
+        Return the JSON object of a response and, if the body of a successful response is not a valid
+        Netskope payload, None with the reason. The reason never includes the events.
         """
         if response.status_code != 200:
             return {}, None
@@ -112,6 +115,14 @@ class NetskopeEventConsumer(Thread):
 
         if not isinstance(content, dict):
             return None, f"unexpected JSON {type(content).__name__}"
+
+        # Netskope flags its payloads with "ok": 1. An error object (e.g. "ok": 0) is not a success
+        if "ok" in content and content["ok"] != 1:
+            return None, f"Netskope error ok={content['ok']!r} message={str(content.get('message'))[:200]!r}"
+
+        result = content.get("result", [])
+        if not isinstance(result, list) or not all(isinstance(event, dict) for event in result):
+            return None, "unexpected result: a list of events is expected"
 
         return content, None
 
@@ -201,7 +212,7 @@ class NetskopeEventConsumer(Thread):
         if self.start_timestamp is not None and response.status_code in (200, 204):
             # The seek is acknowledged with events (legacy backend) or an empty body (streaming backend):
             # the iterator is positioned and the next calls must continue from it.
-            # Any other body (e.g. a gateway error page) keeps the seek pending
+            # Any other body (e.g. a gateway error page or a Netskope error object) keeps the seek pending
             if response.status_code == 204 or decoded_content is not None or decoding_error == EMPTY_BODY:
                 self._mark_start_timestamp_as_applied()
             else:
