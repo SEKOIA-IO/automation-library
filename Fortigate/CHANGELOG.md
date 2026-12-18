@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 1.33.0
+
+### Added
+
+- Return the outcome on each firewall in the results of the actions `Post Fortigate IP Address`, `Post Fortigate FQDN Address` and `Disable Fortigate local user account`
+
+### Fixed
+
+- Fail these actions when they fail on all the firewalls, instead of reporting a success
+- Log the failures of these actions with their category (e.g. `not_found`, `authentication`, `timeout`) and HTTP status, without the API keys
+- Fail these actions when no firewall is configured in the module
+- Count a firewall as failed when it reports an error in the body of a response with a successful HTTP status
+- Encode the name of the local user account in the request URL, and reject the names that would target no account (empty, `.` and `..`)
+
 ## 2026-12-15 - 1.32.2
 
 ### Changed
