@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-15 - 1.8.7
+
+### Fixed
+
+- Stream every log file from disk and forward its events by batches, so memory usage no longer depends on the file size
+- Persist each processed log file and the progress inside each interrupted log file, so a restart does not forward the same events again, whatever the order of the log files returned by Salesforce
+- Persist the start of the first time window, so a restart before its end does not skip log files
+- Keep the log files of the current time window deduplicated even when the window holds more files than the cache
+- Wait with an exponential backoff, capped to 5 minutes, after an error instead of retrying immediately
+- Add explicit timeouts to the Salesforce HTTP session and always delete the downloaded log file
+
+### Changed
+
+- Events are forwarded by batches of `PUSH_BATCH_SIZE` rows (default 10000). The `SIZE_TO_PROCESS` variable is no longer used
+
+## 2026-12-12 - 1.8.6
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
 ## 2026-09-23 - 1.8.5
 
 ### Fixed

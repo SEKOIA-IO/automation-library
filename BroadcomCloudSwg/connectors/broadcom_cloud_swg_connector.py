@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from functools import cached_property, reduce
 from typing import Any, AsyncGenerator, Optional
 
-import orjson
+import meteorjson
 import pytz
 from aiohttp import ClientSession
 from aiolimiter import AsyncLimiter
@@ -261,7 +261,7 @@ class BroadcomCloudSwgConnector(AsyncConnector):
             if len(data_to_push) >= self.configuration.chunk_size:  # pragma: no cover
                 result += len(
                     await self.push_data_to_intakes(
-                        [orjson.dumps(event).decode("utf-8") for event in data_to_push if event != {}]
+                        [meteorjson.dumps(event).decode("utf-8") for event in data_to_push if event != {}]
                     )
                 )
 
@@ -275,7 +275,7 @@ class BroadcomCloudSwgConnector(AsyncConnector):
 
         result += len(
             await self.push_data_to_intakes(
-                [orjson.dumps(event).decode("utf-8") for event in data_to_push if event != {}]
+                [meteorjson.dumps(event).decode("utf-8") for event in data_to_push if event != {}]
             )
         )
 
@@ -419,17 +419,13 @@ class BroadcomCloudSwgConnector(AsyncConnector):
                 local_file_name, _ = await self.broadcom_cloud_swg_client.get_near_realtime_report(_date_to_process)
 
         except Exception as e:
-            logger.error(
-                """
+            logger.error("""
                     Error while getting file:
                      Date: {0}
                      File id: {1}
                      Offsets: {2}
                      Exception: {3}
-                """.format(
-                    date_to_process, file_id, _date_range, e
-                )
-            )
+                """.format(date_to_process, file_id, _date_range, e))
 
         if local_file_name is not None:
             logger.info("File {0}: Start to decompress and process zip file".format(local_file_name))

@@ -654,12 +654,12 @@ def agent_endpoint_response(asset_first_object):
 
 @pytest.fixture
 def agent_first_object(asset_first_object):
-    return HarfanglabAgent.parse_obj(asset_first_object)
+    return HarfanglabAgent.model_validate(asset_first_object)
 
 
 @pytest.fixture
 def agent_second_object(asset_second_object):
-    return HarfanglabAgent.parse_obj(asset_second_object)
+    return HarfanglabAgent.model_validate(asset_second_object)
 
 
 def test_base_url(test_harfanglab_asset_connector):
@@ -1095,7 +1095,7 @@ def test_fetch_devices_skips_invalid_item(test_harfanglab_asset_connector):
             json=response,
         )
         with patch(
-            "harfanglab.asset_connector.device_assets.HarfanglabAgent.parse_obj", side_effect=Exception("invalid")
+            "harfanglab.asset_connector.device_assets.HarfanglabAgent.model_validate", side_effect=Exception("invalid")
         ):
             # Should not raise; the item is skipped via ValidationError handler
             pass
@@ -1168,6 +1168,17 @@ def test_update_checkpoint_no_latest_time(test_harfanglab_asset_connector):
     test_harfanglab_asset_connector.update_checkpoint()
 
     assert test_harfanglab_asset_connector.most_recent_date_seen is None
+
+
+def test_reset_checkpoint(test_harfanglab_asset_connector):
+    test_harfanglab_asset_connector._latest_time = "2025-06-12T00:15:06.454735+00:00"
+    test_harfanglab_asset_connector.update_checkpoint()
+
+    test_harfanglab_asset_connector.reset_checkpoint()
+
+    assert test_harfanglab_asset_connector.most_recent_date_seen is None
+    assert test_harfanglab_asset_connector._latest_time is None
+    assert test_harfanglab_asset_connector.get_mapped_fields() == {}
 
 
 def test_get_assets(test_harfanglab_asset_connector, agent_endpoint_response):

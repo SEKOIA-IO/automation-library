@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, call, patch
 
-import orjson
+import meteorjson
 import pytest
 import requests_mock
 from freezegun import freeze_time
@@ -229,7 +229,7 @@ def test_getting_data_2(trigger, alert_response_2, alert_query_2):
 
         trigger.get_all_alerts(2)
         calls = [call.kwargs["events"] for call in trigger.push_events_to_intakes.call_args_list]
-        alerts_list = [orjson.loads(data) for data in calls[0]]
+        alerts_list = [meteorjson.loads(data) for data in calls[0]]
         assert len(alerts_list) == 2
 
         count_alerts = 0
@@ -266,8 +266,8 @@ def test_getting_data_3(trigger, alert_response_3_2, alert_response_3_1, alert_q
 
         trigger.get_all_alerts(2)
         calls = [call.kwargs["events"] for call in trigger.push_events_to_intakes.call_args_list]
-        first_alerts_batch = [orjson.loads(data) for data in calls[0]]
-        second_alerts_batch = [orjson.loads(data) for data in calls[1]]
+        first_alerts_batch = [meteorjson.loads(data) for data in calls[0]]
+        second_alerts_batch = [meteorjson.loads(data) for data in calls[1]]
         assert len(first_alerts_batch) == 2
         assert len(second_alerts_batch) == 1
 

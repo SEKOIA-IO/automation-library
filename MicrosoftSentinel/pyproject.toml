@@ -33,9 +33,9 @@ exclude = ["tests/*"]
 [tool.poetry.dependencies]
 python = "^3.11"
 azure-mgmt-securityinsight = "^1.0.0"
-orjson = "^3.10.15"
+meteorjson = "^3.13.0"
 azure-identity = "^1.19.0"
-sekoia-automation-sdk = "^1.18.2"
+sekoia-automation-sdk = "^1.30.0"
 
 [tool.poetry.dev-dependencies]
 pytest = "*"

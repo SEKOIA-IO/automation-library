@@ -5,7 +5,7 @@ from functools import cached_property
 from threading import Event, Thread
 from typing import Generator, cast
 
-import orjson
+import meteorjson
 import requests
 from dateutil.parser import isoparse
 from sekoia_automation.checkpoint import CheckpointCursor
@@ -146,7 +146,7 @@ class MobileEndpointSecurityThread(Thread):
 
                     if len(mra_events) > 0:
                         most_recent_date_seen = max(isoparse(item["created_time"]) for item in mra_events)
-                        batch_of_events = [orjson.dumps(event).decode("utf-8") for event in mra_events]
+                        batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in mra_events]
 
                         self.log(
                             message=f"Forwarded {len(batch_of_events)} events to the intake",

@@ -1,9 +1,12 @@
+import logging
 from datetime import datetime
 
 import requests
 from requests import Response
 
 from office365.message_trace.base import O365BaseConfig, Office365MessageTraceBaseTrigger
+
+logger = logging.getLogger(__name__)
 
 
 class O365Config(O365BaseConfig):
@@ -19,7 +22,7 @@ class Office365MessageTraceTrigger(Office365MessageTraceBaseTrigger):
     configuration: O365Config
 
     def query_api(self, start: datetime, end: datetime) -> list[str]:
-        self.log(message=f"Querying timerange {start} to {end}.", level="info")
+        logger.debug(f"Querying timerange {start} to {end}.")
         params = {
             "$format": "json",
             "$filter": f"StartDate eq datetime'{start.isoformat()}' and EndDate eq datetime'{end.isoformat()}'",
