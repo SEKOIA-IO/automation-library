@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-18 - 2.9.8
+
+### Fixed
+
+- Azure Network Watcher: forward every flow tuple of a record, instead of only the last one
+- Azure Network Watcher: each flow tuple carries the MAC address of the network interface of its flow, instead of the one of the record
+
 ## 2026-12-12 - 2.9.7
 
 ### Changed
