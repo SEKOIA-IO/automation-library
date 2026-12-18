@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import aiofiles
-import orjson
+import meteorjson
 import pytest
 from azure.storage.blob import BlobProperties
 from sekoia_automation.module import Module
@@ -87,7 +87,7 @@ def record_time() -> str:
 @pytest.fixture
 def network_watcher_blob(record_time: str) -> bytes:
     """Blob content with one record holding 2 rules x 2 flow tuples."""
-    return orjson.dumps({"records": [build_record(record_time, TWO_RULES_FLOWS)]})
+    return meteorjson.dumps({"records": [build_record(record_time, TWO_RULES_FLOWS)]})
 
 
 @pytest.fixture
@@ -156,7 +156,7 @@ async def test_network_watcher_filter_blob_data_one_event_per_flow_tuple(
         record_time: str
         network_watcher_blob: bytes
     """
-    events = [orjson.loads(event) for event in connector.filter_blob_data(network_watcher_blob.decode("utf-8"))]
+    events = [meteorjson.loads(event) for event in connector.filter_blob_data(network_watcher_blob.decode("utf-8"))]
 
     assert len(events) == 4
     assert events == expected_two_rules_events(record_time)
@@ -186,7 +186,7 @@ async def test_network_watcher_filter_blob_data_skips_records_without_flow_tuple
         ]
     }
 
-    events = [orjson.loads(event) for event in connector.filter_blob_data(orjson.dumps(data).decode("utf-8"))]
+    events = [meteorjson.loads(event) for event in connector.filter_blob_data(meteorjson.dumps(data).decode("utf-8"))]
 
     assert events == [expected_event(record_time, "UserRule_AllowSsh", ssh_tuple)]
 
@@ -232,7 +232,7 @@ async def test_network_watcher_get_network_watcher_data_1(
 
     result = await collect(connector)
 
-    assert [orjson.loads(event) for event in result] == expected_two_rules_events(record_time)
+    assert [meteorjson.loads(event) for event in result] == expected_two_rules_events(record_time)
 
 
 @pytest.mark.asyncio
@@ -281,7 +281,7 @@ async def test_network_watcher_get_network_watcher_data_2(
 
     result = await collect(connector)
 
-    assert [orjson.loads(event) for event in result] == expected_two_rules_events(record_time)
+    assert [meteorjson.loads(event) for event in result] == expected_two_rules_events(record_time)
 
 
 @pytest.mark.asyncio
@@ -330,4 +330,4 @@ async def test_network_watcher_get_network_watcher_data_3(
 
     result = await collect(connector)
 
-    assert [orjson.loads(event) for event in result] == expected_two_rules_events(record_time)
+    assert [meteorjson.loads(event) for event in result] == expected_two_rules_events(record_time)
