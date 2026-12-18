@@ -3,7 +3,7 @@
 from codecs import BOM_UTF8
 from typing import Any
 
-import orjson
+import meteorjson
 from azure.storage.blob import BlobProperties
 
 from connectors.blob.azure_blob import AzureBlobConnector
@@ -36,7 +36,7 @@ class AzureKeyVaultConnector(AzureBlobConnector):
 
     @classmethod
     def _serialize(cls, document: Any) -> list[str]:
-        return [orjson.dumps(event).decode("utf-8") for event in cls._events_of(document)]
+        return [meteorjson.dumps(event).decode("utf-8") for event in cls._events_of(document)]
 
     def _parse_line(self, line: bytes, origin: str) -> list[str]:
         """
@@ -47,8 +47,8 @@ class AzureKeyVaultConnector(AzureBlobConnector):
             return []
 
         try:
-            document = orjson.loads(line)
-        except orjson.JSONDecodeError as error:  # also raised on invalid UTF-8
+            document = meteorjson.loads(line)
+        except meteorjson.JSONDecodeError as error:  # also raised on invalid UTF-8
             self.log(
                 message=f"{origin}: a line of {len(line)} bytes is not valid JSON ({error}), it is skipped",
                 level="warning",
@@ -88,6 +88,6 @@ class AzureKeyVaultConnector(AzureBlobConnector):
         """
         content = data.encode("utf-8", errors="replace").removeprefix(BOM_UTF8)
         try:
-            return self._serialize(orjson.loads(content))
-        except orjson.JSONDecodeError:
+            return self._serialize(meteorjson.loads(content))
+        except meteorjson.JSONDecodeError:
             return [event for line in content.split(b"\n") for event in self._parse_line(line, "Blob data")]

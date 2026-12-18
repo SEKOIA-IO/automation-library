@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import orjson
+import meteorjson
 import pytest
 from azure.storage.blob import BlobProperties
 from sekoia_automation.module import Module
@@ -31,11 +31,11 @@ def audit_events(count: int, start: int = 0) -> list[dict[str, Any]]:
 
 
 def json_lines(*documents: Any, newline: bytes = b"\n") -> bytes:
-    return b"".join(orjson.dumps(document) + newline for document in documents)
+    return b"".join(meteorjson.dumps(document) + newline for document in documents)
 
 
 def serialized(*events: Any) -> list[str]:
-    return [orjson.dumps(event).decode("utf-8") for event in events]
+    return [meteorjson.dumps(event).decode("utf-8") for event in events]
 
 
 def pushed_events(connector: AzureKeyVaultConnector) -> list[str]:
@@ -154,7 +154,7 @@ async def test_azure_key_vault_bom_event_without_newline_is_forwarded_at_once(
 ):
     """A blob being written holding a single BOM-prefixed event without trailing newline is forwarded at once."""
     (event,) = audit_events(1)
-    storage.write("PT1H.json", BOM_UTF8 + orjson.dumps(event), modified_at=datetime.now(timezone.utc))
+    storage.write("PT1H.json", BOM_UTF8 + meteorjson.dumps(event), modified_at=datetime.now(timezone.utc))
 
     assert await collect(connector) == serialized(event)
 
@@ -167,7 +167,7 @@ async def test_azure_key_vault_blob_with_a_records_document(
     """A blob holding a single `{"records": [...]}` document (old format) gives one event per record."""
     storage.write("PT1H.json", encode(blob_content))
 
-    assert await collect(connector) == serialized(*orjson.loads(blob_content)["records"])
+    assert await collect(connector) == serialized(*meteorjson.loads(blob_content)["records"])
     assert await collect(connector) == []
 
 
@@ -179,7 +179,7 @@ async def test_azure_key_vault_json_lines_blob(
     """A blob in JSON lines gives one event per line."""
     storage.write("PT1H.json", encode(blob_content_simple_format))
 
-    assert await collect(connector) == serialized(*map(orjson.loads, blob_content_simple_format.split(b"\n")))
+    assert await collect(connector) == serialized(*map(meteorjson.loads, blob_content_simple_format.split(b"\n")))
 
 
 @pytest.mark.asyncio
@@ -211,7 +211,7 @@ async def test_azure_key_vault_growing_blob_is_forwarded_once(
     assert [offset for _, offset, _ in storage.downloads] == [len(first_content) - azure_blob.FINGERPRINT_SIZE]
 
     # A last event without newline is complete: forwarded at once, and not again once the newline is appended
-    storage.append("PT1H.json", orjson.dumps(events[5]))
+    storage.append("PT1H.json", meteorjson.dumps(events[5]))
     assert await collect(connector) == serialized(events[5])
 
     storage.append("PT1H.json", newline + json_lines(events[6], newline=newline))
@@ -233,7 +233,7 @@ async def test_azure_key_vault_single_line_blob(
 ):
     """A blob holding a single event is forwarded (issue: it was ignored)."""
     event = audit_event(1)
-    storage.write("PT1H.json", orjson.dumps(event) + newline)
+    storage.write("PT1H.json", meteorjson.dumps(event) + newline)
 
     assert await collect(connector) == serialized(event)
     assert await collect(connector) == []
@@ -263,10 +263,10 @@ async def test_azure_key_vault_truncated_last_line(connector: AzureKeyVaultConne
     """
     now = datetime.now(timezone.utc)
     a, b = audit_events(2)
-    storage.write("PT1H.json", json_lines(a) + orjson.dumps(b)[:20], modified_at=now)
+    storage.write("PT1H.json", json_lines(a) + meteorjson.dumps(b)[:20], modified_at=now)
     assert await collect(connector) == serialized(a)
 
-    storage.append("PT1H.json", orjson.dumps(b)[20:] + b'\n{"id":', modified_at=now)
+    storage.append("PT1H.json", meteorjson.dumps(b)[20:] + b'\n{"id":', modified_at=now)
     assert await collect(connector) == serialized(b)
     connector.log.assert_not_called()
 
@@ -305,7 +305,7 @@ async def test_azure_key_vault_pretty_printed_document_does_not_block(
     without blocking the other blobs.
     """
     a, b, c = audit_events(3)
-    storage.write("0-pretty.json", orjson.dumps({"records": [a, b]}, option=orjson.OPT_INDENT_2) + b"\n")
+    storage.write("0-pretty.json", meteorjson.dumps({"records": [a, b]}, option=meteorjson.OPT_INDENT_2) + b"\n")
     storage.write("1-other.json", json_lines(c))
 
     assert await collect(connector) == serialized(c)
