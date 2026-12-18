@@ -79,3 +79,15 @@ def test_update_asset_with_tags_as_list(requests_mock):
     results: dict = action.run(arguments)
     assert results == response
     assert requests_mock.last_request.json()["tags"] == tags_list
+
+
+def test_update_asset_does_not_send_the_entity(requests_mock):
+    action = UpdateAsset()
+    action.module.configuration = {"base_url": module_base_url, "api_key": apikey}
+    asset_uuid = uuid.uuid4()
+    arguments = {"uuid": str(asset_uuid), "entity_uuid": str(uuid.uuid4()), "name": "renamed"}
+    mock = requests_mock.put(base_url + str(asset_uuid), json={"uuid": str(asset_uuid)})
+
+    action.run(arguments)
+
+    assert mock.last_request.json() == {"name": "renamed"}
