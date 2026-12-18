@@ -3,10 +3,10 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Generator
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
-from pydantic.v1 import Field
+from pydantic import Field
 from sekoia_automation.checkpoint import CheckpointCursor, CheckpointTimestamp, TimeUnit
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 
@@ -21,7 +21,7 @@ logger = get_logger()
 
 class CyberArkAuditLogsConnectorConfiguration(DefaultConnectorConfiguration):
     api_base_url: str = Field(..., description="API base url")
-    api_key: str = Field(..., description="API key", secret=True)
+    api_key: str = Field(..., description="API key", json_schema_extra={"secret": True})
     frequency: int = Field(60, description="Batch frequency in seconds")
 
 
@@ -249,7 +249,7 @@ class CyberArkAuditLogsConnector(Connector):
 
         # Fetch next batch
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             # if the batch is full, push it
             if len(batch_of_events) > 0:

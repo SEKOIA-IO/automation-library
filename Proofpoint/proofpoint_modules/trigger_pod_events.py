@@ -8,7 +8,7 @@ from posixpath import join as urljoin
 from threading import Event, Thread
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from websocket import WebSocketApp, WebSocketTimeoutException
@@ -92,7 +92,7 @@ class PoDEventsConsumer(Thread):
 
     def on_message(self, _, event) -> None:
         try:
-            message = orjson.loads(event)
+            message = meteorjson.loads(event)
             message["type"] = self.configuration.type.value
             timestamp = message.get("ts")
 
@@ -156,7 +156,7 @@ class EventsForwarder(Thread):
                 if message.get("type") == "message" and "msgParts" in message and "guid" in message:
                     events.extend(split_message(message))
                 else:
-                    events.append(orjson.dumps(message).decode("utf-8"))
+                    events.append(meteorjson.dumps(message).decode("utf-8"))
 
                 if most_recent_date_seen_str is None or timestamp_str > most_recent_date_seen_str:
                     most_recent_date_seen_str = timestamp_str

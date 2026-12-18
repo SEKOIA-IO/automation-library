@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.21.5] - 2026-12-16
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.0
+- Management API: the intake session is now closed with the SDK's `close_session()` instead of resetting its private attributes
+
+## [2.21.4] - 2026-12-16
+
+### Fixed
+
+- Management API:
+  - close and forget the HTTP clients (Office 365 client, intake session and rate limiter) when the connector stops or restarts: after a restart, the events were no longer forwarded and the connector logged `Failed to forward events: Event loop is closed` in a loop
+  - retry a request rejected by Microsoft with HTTP 401 once with a new access token, instead of restarting the connector
+  - give the HTTP 401 errors their own message, as they are not necessarily caused by a missing permission
+
+## [2.21.3] - 2026-12-15
+
+### Fixed
+
+- Message Trace: summarize the collection progress (time ranges queried, forwarded events and lag) every 5 minutes instead of logging each time window and page, so that the connector logs keep reflecting the backlog recovery within the platform log quota
+
+## [2.21.2] - 2026-12-12
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
+## [2.21.1] - 2026-12-01
+
+### Fixed
+
+- Retry the calls that read from the Management API (listing of the subscriptions, each page of contents and the download of an audit content) on transient errors (HTTP 429, 500, 502, 503, 504, lost connections, truncated responses and timeouts), honouring the `Retry-After` header, instead of replaying the whole time range or restarting the connector
+
 ## [2.21.0] - 2026-11-25
 
 ### Changed

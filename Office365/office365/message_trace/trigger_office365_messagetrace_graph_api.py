@@ -1,10 +1,11 @@
+import logging
 import time
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
@@ -17,6 +18,8 @@ from .base import MAX_LOGGED_BODY_LENGTH
 from .client import ApiClient
 from .client.auth import AuthenticationError, format_authentication_error
 from .timestepper import TimeStepper
+
+logger = logging.getLogger(__name__)
 
 
 class O365Config(DefaultConnectorConfiguration):
@@ -117,7 +120,7 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
             response.raise_for_status()
 
     def fetch_events(self, start: datetime, end: datetime) -> Generator[list]:
-        self.log(message=f"Querying timerange {start} to {end}.", level="info")
+        logger.debug(f"Querying timerange {start} to {end}.")
 
         url = "https://graph.microsoft.com/v1.0/admin/exchange/tracing/messageTraces"
         # NOTE: $orderby won't work here, so we will receive events sorted from the most recent to the oldest
@@ -164,12 +167,15 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
                 duration_start = time.time()
                 for events in self.fetch_events(start, end):
                     batch_of_events = [
-                        orjson.dumps(event).decode("utf-8") for event in events if event["id"] not in self.events_cache
+                        meteorjson.dumps(event).decode("utf-8")
+                        for event in events
+                        if event["id"] not in self.events_cache
                     ]
                     if len(batch_of_events) > 0:
-                        self.log(message=f"Forwarding {len(batch_of_events)} records", level="info")
+                        logger.debug(f"Forwarding {len(batch_of_events)} records")
                         self.push_events_to_intakes(events=batch_of_events)
                         OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(batch_of_events))
+                        self.stepper.add_forwarded_events(len(batch_of_events))
 
                         # mark sent events as processed
                         for event in events:
@@ -178,7 +184,7 @@ class Office365MessageTraceTriggerGraphAPI(Connector):
                         self.save_events_cache()
 
                     else:
-                        self.log(message="No records to forward", level="info")
+                        logger.debug("No records to forward")
 
                 FORWARD_EVENTS_DURATION.labels(intake_key=self.configuration.intake_key).observe(
                     time.time() - duration_start

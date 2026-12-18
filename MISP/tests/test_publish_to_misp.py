@@ -2,7 +2,7 @@ import tempfile
 import uuid
 from pathlib import Path
 
-import orjson
+import meteorjson
 import pytest
 from misp.publish_to_misp import PublishToMISPAction
 
@@ -38,7 +38,7 @@ def test_misp_to_stix_through_files(misp_event, misp_api, misp_base_url: str):
 
         filename = f"{uuid.uuid4()}.json"
         with data_path.joinpath(filename).open("w") as f:
-            f.write(orjson.dumps(misp_event).decode("utf-8"))
+            f.write(meteorjson.dumps(misp_event).decode("utf-8"))
 
         result = action.run({"event_path": filename})
         assert isinstance(result, dict)

@@ -1,8 +1,9 @@
 import copy
 import json
 import os
+from unittest.mock import patch
 
-import orjson
+import meteorjson
 import pytest
 import requests_mock
 from shodan import GetShodanHost, GetShodanHostSearch
@@ -115,7 +116,7 @@ def mock_shodan_get_host_api_response():
 def mock_shodan_api(shodan_response):
     with requests_mock.Mocker() as mock:
         mock.get(
-            "https://api.shodan.io/shodan/host/search?query=Server:%20Burp%20Collaborator",
+            "https://api.shodan.io/shodan/host/search?query=Server:+Burp+Collaborator",
             json=shodan_response,
         )
         yield mock
@@ -138,8 +139,8 @@ def test_query_shodan(mock_shodan_api):
         "base_url": "https://api.shodan.io",
         "api_key": "foo",
     }
-    results: dict = shodan.run({"query": "Server:%20Burp%20Collaborator"})
-    assert isinstance(orjson.dumps(results), bytes)
+    results: dict = shodan.run({"query": "Server: Burp Collaborator"})
+    assert isinstance(meteorjson.dumps(results), bytes)
     assert len(results["matches"]) == 100
     assert results["matches"][0]["hostnames"] == ["c2ce4d12.fsp.oleane.fr"]
     assert results["matches"][0]["_shodan"]["crawler"] == "cdd92e2d835a37d2798fa6c7105171f4d214012f"
@@ -155,7 +156,7 @@ def test_get_shodan_host(mock_shodan_get_host_api):
     }
     results: dict = shodan.run({"ip": query_ip})
     assert results != []
-    assert isinstance(orjson.dumps(results), bytes)
+    assert isinstance(meteorjson.dumps(results), bytes)
     assert results["ip_str"] == query_ip
 
 
@@ -168,7 +169,7 @@ def test_get_shodan_host_search_with_credentials():
     }
     results: dict = shodan.run({"query": "8.8.8.8"})
     assert results != []
-    assert isinstance(orjson.dumps(results), bytes)
+    assert isinstance(meteorjson.dumps(results), bytes)
     assert len(results["matches"]) == 100
 
 
@@ -182,5 +183,18 @@ def test_get_shodan_host_with_credentials():
     }
     results: dict = shodan.run({"ip": query_ip})
     assert results != []
-    assert isinstance(orjson.dumps(results), bytes)
+    assert isinstance(meteorjson.dumps(results), bytes)
     assert results["ip_str"] == query_ip
+
+
+def test_query_shodan_keeps_the_query_on_every_page(shodan_response):
+    shodan = GetShodanHostSearch()
+    shodan.module.configuration = {"base_url": "https://api.shodan.io", "api_key": "foo"}
+    page = {"matches": shodan_response["matches"][:1], "total": 150}
+    with requests_mock.Mocker() as mock, patch("shodan.time.sleep"):
+        mock.get("https://api.shodan.io/shodan/host/search", json=page)
+        results = shodan.run({"query": "Server: Burp Collaborator", "max_pages": 2})
+
+    assert [request.qs["query"] for request in mock.request_history] == [["server: burp collaborator"]] * 2
+    assert [request.qs["page"] for request in mock.request_history] == [["1"], ["2"]]
+    assert len(results["matches"]) == 2

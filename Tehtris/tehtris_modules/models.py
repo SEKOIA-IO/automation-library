@@ -1,10 +1,10 @@
-from pydantic.v1 import BaseModel, Field
+from pydantic import BaseModel, Field
 
 from tehtris_modules.constants import API_BASE_URL_FORMAT
 
 
 class TehtrisModuleConfiguration(BaseModel):
-    apikey: str = Field(secret=True, description="The APIkey to authenticate call to the API")
+    apikey: str = Field(description="The APIkey to authenticate call to the API", json_schema_extra={"secret": True})
     tenant_id: str = Field(..., description="The identifier of the tenant")
     alternative_url: str | None = Field(None, description="The alternative url for the TEHTRIS instance")
 

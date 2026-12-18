@@ -2,7 +2,7 @@
 
 from typing import Any
 
-import orjson
+import meteorjson
 
 from connectors.blob.azure_blob import AzureBlobConnector
 from connectors.blob.json_records import JsonRecordsBlobMixin
@@ -40,7 +40,7 @@ class AzureFlowLogsConnector(JsonRecordsBlobMixin, AzureBlobConnector):
         }
 
         return [
-            orjson.dumps({**result, "aclID": flow["aclID"], "rule": group["rule"], "flow.0": entry}).decode("utf-8")
+            meteorjson.dumps({**result, "aclID": flow["aclID"], "rule": group["rule"], "flow.0": entry}).decode("utf-8")
             for flow in record.get("flowRecords", {}).get("flows", [])
             for group in flow.get("flowGroups", [])
             for entry in group.get("flowTuples", [])

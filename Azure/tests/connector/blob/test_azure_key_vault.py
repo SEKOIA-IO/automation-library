@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import aiofiles
 import pytest
 from azure.storage.blob import BlobProperties
-from orjson import orjson
+from meteorjson import meteorjson
 from sekoia_automation.module import Module
 
 from connectors.blob import AzureBlobConnectorConfig
@@ -130,7 +130,8 @@ async def test_azure_key_vault_get_azure_blob_data_1(connector: AzureKeyVaultCon
     result = await collect(connector)
 
     assert result == [
-        orjson.dumps(event).decode("utf-8") for event in orjson.loads(blob_content.decode("utf-8")).get("records")
+        meteorjson.dumps(event).decode("utf-8")
+        for event in meteorjson.loads(blob_content.decode("utf-8")).get("records")
     ]
 
 
@@ -180,7 +181,8 @@ async def test_azure_key_vault_get_azure_blob_data_2(
     result = await collect(connector)
 
     assert result == [
-        orjson.dumps(event).decode("utf-8") for event in orjson.loads(blob_content.decode("utf-8")).get("records")
+        meteorjson.dumps(event).decode("utf-8")
+        for event in meteorjson.loads(blob_content.decode("utf-8")).get("records")
     ]
 
 
@@ -230,7 +232,8 @@ async def test_azure_key_vault_get_azure_blob_data_3(
     result = await collect(connector)
 
     assert result == [
-        orjson.dumps(event).decode("utf-8") for event in orjson.loads(blob_content.decode("utf-8")).get("records")
+        meteorjson.dumps(event).decode("utf-8")
+        for event in meteorjson.loads(blob_content.decode("utf-8")).get("records")
     ]
 
 

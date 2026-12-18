@@ -2,7 +2,7 @@
 
 from datetime import timezone
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 
 from connectors.blob import AbstractAzureBlobConnector
@@ -29,7 +29,7 @@ class AzureNetworkWatcherConnector(AbstractAzureBlobConnector):
         """
         modified_result = []
         time_filter = self.last_event_date
-        for line in orjson.loads(data).get("records", []):
+        for line in meteorjson.loads(data).get("records", []):
             line_time = isoparse(line["time"]).astimezone(timezone.utc)
 
             # If the record is too old, ignore it.
@@ -52,4 +52,4 @@ class AzureNetworkWatcherConnector(AbstractAzureBlobConnector):
 
             modified_result.append(result)
 
-        return [orjson.dumps(value).decode("utf-8") for value in modified_result]
+        return [meteorjson.dumps(value).decode("utf-8") for value in modified_result]

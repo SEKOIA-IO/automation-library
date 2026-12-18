@@ -5,7 +5,7 @@ and forward them to the playbook run.
 
 from typing import Any
 
-import orjson
+import meteorjson
 
 from .base import AwsS3FetcherTrigger, AwsS3Worker
 
@@ -23,7 +23,7 @@ class CloudTrailLogsWorker(AwsS3Worker):
         Returns:
             list[dict[str, Any]]:
         """
-        result: list[dict[str, Any]] = orjson.loads(content).get("Records", [])
+        result: list[dict[str, Any]] = meteorjson.loads(content).get("Records", [])
 
         return result
 

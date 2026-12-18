@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import uuid4
 
-import orjson
+import meteorjson
 from jsonpath_ng.ext import parse
 from sekoia_automation.action import Action
 
@@ -42,7 +42,7 @@ class FileUtilsReadJSONFile(Action):
                 f.write(result)
             else:
                 try:
-                    f.write(orjson.dumps(result).decode("utf-8"))
+                    f.write(meteorjson.dumps(result).decode("utf-8"))
                 except TypeError, ValueError:
                     f.write(result)
         return {"output_path": filename}

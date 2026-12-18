@@ -1,4 +1,4 @@
-import orjson
+import meteorjson
 import pytest
 import requests_mock
 
@@ -65,4 +65,6 @@ def test_query_results_saved_in_file(data_storage, new_relic_module, arguments_f
     assert path.exists() is True
 
     with path.open("rb") as fp:
-        assert orjson.loads(fp.read()) == response.get("data", {}).get("actor", {}).get("nrql", {}).get("results", [])
+        assert meteorjson.loads(fp.read()) == response.get("data", {}).get("actor", {}).get("nrql", {}).get(
+            "results", []
+        )
