@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any, Optional
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from loguru import logger
 from sekoia_automation.aio.connector import AsyncConnector
@@ -90,7 +90,7 @@ class CheckpointHarmonyMobileConnector(AsyncConnector):
     async def fetch_checkpoint_harmony_events(self, start: datetime, end: datetime, limit: int) -> list[str]:
         list_of_events = self.checkpoint_client.get_harmony_mobile_alerts(start_from=start, end_at=end, limit=limit)
         events = [event async for events in list_of_events for event in events]
-        batch_events = [orjson.dumps(event).decode("utf-8") for event in events]
+        batch_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
         if len(batch_events) > 0:
             self.log("Forwarded %d events" % len(batch_events), level="info")

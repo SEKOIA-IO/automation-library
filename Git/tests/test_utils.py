@@ -17,10 +17,8 @@ def test_copytree(dummy_repo, symphony_storage):
     assert (symphony_storage / ".git").is_dir()
 
 
-@pytest.mark.skipif(
-    "{'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_BUCKET_NAME', 'AWS_DEFAULT_REGION'} \
-    .issubset(os.environ.keys()) == False"
-)
+@pytest.mark.skipif("{'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_BUCKET_NAME', 'AWS_DEFAULT_REGION'} \
+    .issubset(os.environ.keys()) == False")
 def test_copytree_with_remote_storage(light_repo, remote_storage):
     copytree(light_repo, remote_storage)
 

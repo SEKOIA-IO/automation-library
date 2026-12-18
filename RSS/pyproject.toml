@@ -5,10 +5,10 @@ description = ""
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-	"sekoia-automation-sdk>=1.23.1,<2",
+	"sekoia-automation-sdk>=1.30.0,<2",
 	"feedparser>=6.0,<7",
 	"APScheduler>=3.6,<4",
-	"orjson",
+	"meteorjson>=3.13,<4",
 	"pydantic-settings>=2,<3",
 ]
 

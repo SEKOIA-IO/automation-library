@@ -1,5 +1,5 @@
 from typing import Any
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel
 from sekoia_automation.action import Action
 import re
 
@@ -60,8 +60,8 @@ DEFAULT_CLASS_OVERRIDE = "{id}"  # Default class override for XSIAM objects
 
 
 class ActionArguments(BaseModel):
-    stix_objects: list[dict] | None  # List of Stix objects to convert
-    stix_objects_path: str | None  # Path to the STIX objects file
+    stix_objects: list[dict] | None = None  # List of Stix objects to convert
+    stix_objects_path: str | None = None  # Path to the STIX objects file
     reliability_mapping: list[dict[str, str]] | None = (
         DEFAULT_RELIABILITY_MAPPING  # Mapping of STIX reputation to XSIAM reputation
     )
@@ -77,7 +77,7 @@ class STIXToXSIAMAction(Action):
         """
         Convert STIX objects to XSIAM format.
         """
-        args = arguments.dict()
+        args = arguments.model_dump()
         self.reliability_mapping = args.get("reliability_mapping", DEFAULT_RELIABILITY_MAPPING)
         self.severity_mapping = args.get("severity_mapping", DEFAULT_SEVERITY_MAPPING)
         self.comment = args.get("comment", DEFAULT_COMMENT)

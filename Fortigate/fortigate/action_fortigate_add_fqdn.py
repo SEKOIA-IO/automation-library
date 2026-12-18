@@ -1,13 +1,9 @@
-import json
-
-import requests
-from requests import Response
-from sekoia_automation.action import Action
+from fortigate.firewalls import FortigateFirewallsAction
 
 
-class FortigateAddFQDNAction(Action):
+class FortigateAddFQDNAction(FortigateFirewallsAction):
     """
-    Action to Add an IP Address on a remote fortigate
+    Action to Add an FQDN Address on a remote fortigate
     """
 
     def run(self, arguments: dict) -> dict:
@@ -21,7 +17,8 @@ class FortigateAddFQDNAction(Action):
 
         Returns
         -------
-        Http status code: 200 if ok, 4xx if an error occurs
+        The address object sent to the firewalls (`json`) and the outcome on each firewall (`firewalls`).
+        The action fails if the address could not be added on any firewall.
         """
         name = arguments["name"]
         fqdn = arguments["fqdn"]
@@ -38,36 +35,7 @@ class FortigateAddFQDNAction(Action):
             }
         }
 
-        for firewall in self.module.configuration["firewalls"]:
-            base_ip: str = firewall.get("base_ip")
-            base_port: str = firewall.get("base_port")
-            api_key: str = firewall.get("api_key")
-            vdom: str = firewall.get("vdom", "root")
+        outcomes = self.request_firewalls("POST", "firewall/address/", payload)
+        firewalls = self.report(f"add the FQDN {fqdn}", outcomes)
 
-            try:
-                response: Response = requests.post(
-                    "https://" + base_ip + ":" + base_port + "/api/v2/cmdb/firewall/address/",
-                    headers={
-                        "Content-Type": "application/json",
-                        "Authorization": f"Bearer {api_key}",
-                    },
-                    params={"vdom": vdom},
-                    data=json.dumps(payload),
-                    verify=self.module.configuration.get("verify_certificate", False),
-                    timeout=10,
-                )
-                response.raise_for_status()
-
-            except requests.exceptions.Timeout:
-                self.log("Timeout session on a firewall", fw_ip=base_ip, level="error")
-
-            except Exception:
-                self.log(
-                    "Impossible to add IP to the firewall",
-                    level="error",
-                    fw_ip=base_ip,
-                    fw_port=base_port,
-                    data=payload,
-                )
-
-        return payload
+        return {**payload, "firewalls": firewalls}

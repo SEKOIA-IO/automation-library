@@ -23,7 +23,7 @@ python = ">=3.11,<3.12"
 azure-mgmt-monitor = "^7.0.0"
 azure-monitor-query = "^2.0.0"
 azure-identity = "^1.25.3"
-orjson = "^3.10.15"
+meteorjson = "^3.13.0"
 cachetools = "^6.2.2"
 
 [tool.poetry.dev-dependencies]
@@ -41,5 +41,4 @@ testpaths = ["tests"]
 addopts = "  --strict-markers\n  --tb=short\n  --cov=azure_monitor_modules\n  --cov-branch\n  --cache-clear\n  --cov-report=html\n  --cov-report=term-missing:skip-covered\n  --cov-fail-under=5\n  --capture=sys\n"
 
 [tool.poetry.dependencies.sekoia-automation-sdk]
-extras = ["all"]
-version = "^1.21.1"
+version = "^1.30.0"

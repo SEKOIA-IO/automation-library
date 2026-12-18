@@ -7,7 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-11-27 - 1.23.1
+## 2026-12-15 - 1.24.0
+
+### Added
+
+- Add the Google Workspace device asset connector
+
+### Changed
+
+- Require `sekoia-automation-models` 1.8.0
+
+### Fixed
+
+- Wait for the frequency between two cycles of the Google Workspace user asset connector
+
+## 2026-12-14 - 1.23.3
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
+## 2026-11-27 - 1.23.2
 
 ### Changed
 

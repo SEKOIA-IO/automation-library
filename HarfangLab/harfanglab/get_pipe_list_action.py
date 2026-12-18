@@ -23,4 +23,4 @@ class GetPipeListAction(JobExecutor):
             job=JobAction(value="getPipeList", params={}),
         )
 
-        return job_trigger_result.dict()
+        return job_trigger_result.model_dump()

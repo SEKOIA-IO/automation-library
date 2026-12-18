@@ -1,7 +1,7 @@
 import os
 import uuid
 
-import orjson
+import meteorjson
 from apscheduler.schedulers.blocking import BlockingScheduler
 from sekoia_automation.trigger import Trigger
 
@@ -45,7 +45,7 @@ class SnortRulesTrigger(Trigger):
 
         rule_path = work_dir.joinpath("rules.json")
         with rule_path.open("w") as fp:
-            fp.write(orjson.dumps(bundle).decode("utf-8"))
+            fp.write(meteorjson.dumps(bundle).decode("utf-8"))
 
         # Send event
         directory = str(work_dir.relative_to(self._data_path))
