@@ -7,7 +7,7 @@ from abc import ABCMeta, abstractmethod
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, AsyncGenerator
 
-import orjson
+import meteorjson
 from azure.storage.blob import BlobProperties
 from dateutil.parser import isoparse
 
@@ -28,7 +28,7 @@ INVALID_RECORD_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeE
 
 def record_checksum(record: Any) -> str:
     """Return the checksum of a record, independent of the order of its keys."""
-    return hashlib.sha256(orjson.dumps(record, option=orjson.OPT_SORT_KEYS)).hexdigest()
+    return hashlib.sha256(meteorjson.dumps(record, option=meteorjson.OPT_SORT_KEYS)).hexdigest()
 
 
 def load_records(content: bytes | bytearray) -> list[Any] | None:
@@ -40,16 +40,16 @@ def load_records(content: bytes | bytearray) -> list[Any] | None:
     """
     try:
         if is_gzip_compressed(bytes(content[:2])):
-            document = orjson.loads(gzip.decompress(content))
+            document = meteorjson.loads(gzip.decompress(content))
         else:
             try:
-                document = orjson.loads(content)
-            except orjson.JSONDecodeError:
+                document = meteorjson.loads(content)
+            except meteorjson.JSONDecodeError:
                 # Azure adds each record just before the final `]}`: the bytes before it never change. When a record
                 # was added since the blob was listed, its last 2 bytes (up to the listed size) are the start of the
                 # new record: closing the document again gives the records the blob held when it was listed
-                document = orjson.loads(bytes(content[:-2]) + b"]}")
-    except (orjson.JSONDecodeError, OSError, EOFError, zlib.error):
+                document = meteorjson.loads(bytes(content[:-2]) + b"]}")
+    except (meteorjson.JSONDecodeError, OSError, EOFError, zlib.error):
         return None
 
     records = document.get("records", []) if isinstance(document, dict) else None
@@ -123,7 +123,9 @@ class JsonRecordsBlobMixin(_Base, metaclass=ABCMeta):
         """
         skipped = SkippedRecords()
         events = [
-            event for record in orjson.loads(data).get("records", []) for event in self._format(record, None, skipped)
+            event
+            for record in meteorjson.loads(data).get("records", [])
+            for event in self._format(record, None, skipped)
         ]
         if skipped.count:
             self.log(message=str(skipped), level="warning")

@@ -40,7 +40,9 @@ class AzureFlowLogsConnector(JsonRecordsBlobMixin, AzureBlobConnector):
         }
 
         return [
-            meteorjson.dumps({**result, "aclID": flow["aclID"], "rule": group["rule"], "flow.0": entry}).decode("utf-8")
+            meteorjson.dumps({**result, "aclID": flow["aclID"], "rule": group["rule"], "flow.0": entry}).decode(
+                "utf-8"
+            )
             for flow in record.get("flowRecords", {}).get("flows", [])
             for group in flow.get("flowGroups", [])
             for entry in group.get("flowTuples", [])

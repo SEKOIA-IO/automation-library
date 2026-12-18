@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import orjson
+import meteorjson
 import pytest
 from sekoia_automation.module import Module
 
@@ -77,11 +77,11 @@ def flow_record(index: int, time: datetime | None = None, tuples: int = 1) -> di
 
 
 def document(*records: Any) -> bytes:
-    return orjson.dumps({"records": list(records)})
+    return meteorjson.dumps({"records": list(records)})
 
 
 def flow_tuples(events: list[str]) -> list[str]:
-    return [orjson.loads(event)["flow.0"] for event in events]
+    return [meteorjson.loads(event)["flow.0"] for event in events]
 
 
 def pushed_events(connector) -> list[str]:
@@ -125,7 +125,7 @@ async def test_flow_logs_last_event_date(connector):
 
 def test_flow_logs_format_record(connector):
     """A record gives one event per flow tuple, in the format of the previous versions."""
-    data = orjson.dumps(
+    data = meteorjson.dumps(
         {
             "records": [
                 {
