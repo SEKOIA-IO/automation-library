@@ -24,8 +24,10 @@ SECURITY_CHECK_DATAEXPORTS: list[tuple[NetskopeEventType, NetskopeAlertType | No
     (NetskopeEventType.ALERT, NetskopeAlertType.DLP),
 ]
 
-# Client errors that are not related to the requested timestamp: authentication, concurrency conflict, rate limiting
-SEEK_UNRELATED_CLIENT_ERRORS = frozenset({401, 403, 409, 429})
+# Client errors with which Netskope rejects the requested timestamp (out of the 72-hour retention window or in the
+# future). Other client errors (authentication, missing endpoint, timeout, conflict, rate limiting) are not related to
+# the timestamp: the seek is kept pending and retried
+SEEK_REJECTED_STATUS_CODES = frozenset({400, 410, 416, 422})
 
 
 def is_seek_rejected(status_code: int) -> bool:
@@ -33,7 +35,7 @@ def is_seek_rejected(status_code: int) -> bool:
     Return True if the status code means that Netskope rejected the requested timestamp
     (out of the 72-hour retention window or in the future)
     """
-    return 400 <= status_code < 500 and status_code not in SEEK_UNRELATED_CLIENT_ERRORS
+    return status_code in SEEK_REJECTED_STATUS_CODES
 
 
 class NetskopeEventConnectorConfiguration(DefaultConnectorConfiguration):
@@ -45,7 +47,8 @@ class NetskopeEventConnectorConfiguration(DefaultConnectorConfiguration):
         None,
         description=(
             "Epoch timestamp (in seconds) from which to start the collection, applied once per value. "
-            "Netskope only retains the last 72 hours of events"
+            "Netskope only retains the last 72 hours of events: if Netskope rejects the timestamp, "
+            "the collection continues from the current position of the index"
         ),
     )
     security_check_only: bool = Field(False, description="Collect only security-check alerts (malware, malsite, DLP)")
@@ -83,9 +86,10 @@ class NetskopeEventConsumer(Thread):
             self.connector.mark_index_as_initialized(self.index_name, self.start_timestamp)
         self.start_timestamp = None
 
-    def _parse_content(self, response) -> dict:
+    def _parse_content(self, response, is_seek: bool) -> dict | None:
         """
-        Return the JSON content of a successful response, or an empty content otherwise.
+        Return the JSON content of a successful response, an empty content for other responses,
+        or None if the body of a successful event poll cannot be decoded.
         A seek can be acknowledged with an empty body.
         """
         if response.status_code != 200:
@@ -94,8 +98,15 @@ class NetskopeEventConsumer(Thread):
         try:
             return response.json()
         except JSONDecodeError:
-            self.connector.log(message=f"Empty or non-JSON response for {self.name}", level="info")
-            return {}
+            if is_seek:
+                self.connector.log(message=f"Timestamp seek acknowledged for {self.name}", level="info")
+                return {}
+
+            self.connector.log(
+                message=f"Failed to decode the events of {self.name}: {response.text[:200]!r}",
+                level="error",
+            )
+            return None
 
     def next_batch(self):
         # save the starting time
@@ -180,10 +191,12 @@ class NetskopeEventConsumer(Thread):
             )
 
         # The iterator is positioned: the next calls must continue from it
-        if self.start_timestamp is not None and response.status_code in (200, 204):
+        is_seek = self.start_timestamp is not None
+        if is_seek and response.status_code in (200, 204):
             self._mark_start_timestamp_as_applied()
 
-        content = self._parse_content(response)
+        parsed_content = self._parse_content(response, is_seek)
+        content = parsed_content if parsed_content is not None else {}
 
         # Serialize events and extract the most recent timestamp
         batch_of_events = []
@@ -216,8 +229,9 @@ class NetskopeEventConsumer(Thread):
             now = time.time()
             current_lag = int(now - most_recent_timestamp)
 
-        # report the lag
-        EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.name).set(current_lag)
+        # report the lag, unless the events could not be decoded (the lag is unknown)
+        if parsed_content is not None:
+            EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.name).set(current_lag)
 
         # get the sleeping time from the response. Otherwise, compute the remaining sleeping time.
         delta_sleep = content.get("wait_time", 30 - batch_duration)

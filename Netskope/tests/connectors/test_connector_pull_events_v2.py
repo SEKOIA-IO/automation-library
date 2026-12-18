@@ -479,7 +479,7 @@ def test_next_batch_keeps_start_timestamp_when_seek_fails(trigger):
     assert trigger.create_consumer("alert-dlp", iterator).start_timestamp == 1760000000
 
 
-@pytest.mark.parametrize("status_code", [400, 404, 422])
+@pytest.mark.parametrize("status_code", [400, 410, 422])
 def test_next_batch_continues_when_seek_is_rejected(trigger, status_code):
     trigger.configuration.consumer_group = "my-group"
     trigger.configuration.start_timestamp = 1760000000
@@ -515,7 +515,7 @@ def test_next_batch_continues_when_seek_is_rejected(trigger, status_code):
     assert trigger.create_consumer("alert-dlp", iterator).start_timestamp is None
 
 
-@pytest.mark.parametrize("status_code", [401, 409, 429])
+@pytest.mark.parametrize("status_code", [401, 404, 408, 409, 429])
 def test_next_batch_keeps_start_timestamp_on_unrelated_client_error(trigger, status_code):
     trigger.configuration.consumer_group = "my-group"
     trigger.configuration.start_timestamp = 1760000000
@@ -561,6 +561,28 @@ def test_next_batch_seek_acknowledged_with_empty_body(trigger):
     assert consumer.start_timestamp is None
     assert trigger.push_events_to_intakes.call_count == 0
     assert trigger.create_consumer("alert-dlp", iterator).start_timestamp is None
+
+
+def test_next_batch_event_poll_with_non_json_body(trigger):
+    with (
+        patch("netskope_modules.connectors.connector_pull_events_v2.time") as mock_time,
+        patch("netskope_modules.connectors.connector_pull_events_v2.EVENTS_LAG") as mock_lag,
+        requests_mock.Mocker() as mock_requests,
+    ):
+        mock_time.time.return_value = 1760000100.0
+        mock_requests.get(
+            "https://my.fake.sekoia/api/v2/events/dataexport/alerts/dlp",
+            status_code=200,
+            text="<html>Bad gateway</html>",
+        )
+        iterator = trigger.create_iterator(NetskopeEventType.ALERT, NetskopeAlertType.DLP)
+        consumer = NetskopeEventConsumer(trigger, "alert-dlp", iterator)
+
+        consumer.next_batch()
+
+        assert trigger.push_events_to_intakes.call_count == 0
+        assert any(call.kwargs.get("level") == "error" for call in trigger.log.call_args_list)
+        mock_lag.labels.return_value.set.assert_not_called()
 
 
 def test_start_timestamp_applies_to_new_consumer_group(trigger):
