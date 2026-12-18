@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlparse
 
-import orjson
+import meteorjson
 import pytest
 import requests_mock
 from azure.core.credentials import AccessToken
@@ -104,7 +104,7 @@ def iso(dt: datetime) -> str:
 
 
 def pushed(connector) -> list[dict]:
-    return [orjson.loads(e) for c in connector.push_events_to_intakes.call_args_list for e in c.kwargs["events"]]
+    return [meteorjson.loads(e) for c in connector.push_events_to_intakes.call_args_list for e in c.kwargs["events"]]
 
 
 def query(request) -> dict[str, list[str]]:

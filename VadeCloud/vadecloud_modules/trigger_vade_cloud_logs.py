@@ -4,7 +4,7 @@ from functools import cached_property
 from threading import Event, Lock, Thread
 from typing import Any, Generator, Optional
 
-import orjson
+import meteorjson
 import requests
 from requests import Response
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -177,7 +177,7 @@ class VadeCloudConsumer(Thread):
 
         # Fetch next batch
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             # if the batch is full, push it
             if len(batch_of_events) > 0:

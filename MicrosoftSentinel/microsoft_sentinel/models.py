@@ -20,17 +20,17 @@ class MicrosoftSentinelConnectorConfiguration(DefaultConnectorConfiguration):
 
 class OwnerModel(BaseModel):
     additional_properties: dict[str, Any]
-    assigned_to: str | None
-    email: str | None
-    user_principal_name: str | None
-    object_id: str | None
+    assigned_to: str | None = None
+    email: str | None = None
+    user_principal_name: str | None = None
+    object_id: str | None = None
 
 
 class AdditionalDataModel(BaseModel):
     additional_properties: dict[str, Any]
-    alerts_count: int | None
-    bookmarks_count: int | None
-    comments_count: int | None
+    alerts_count: int | None = None
+    bookmarks_count: int | None = None
+    comments_count: int | None = None
     alert_product_names: list[str]
     tactics: list[str]
 
@@ -40,23 +40,23 @@ class MicrosoftSentinelResponseModel(BaseModel):
     id: str
     name: str
     type: str
-    system_data: str | None
+    system_data: str | None = None
     etag: str
     additional_data: AdditionalDataModel
-    classification: str | None
-    classification_comment: str | None
-    classification_reason: str | None
-    created_time_utc: str | None
-    description: str | None
-    first_activity_time_utc: str | None
-    incident_url: str | None
-    incident_number: int | None
-    labels: list[str] | None
-    last_activity_time_utc: str | None
-    last_modified_time_utc: str | None
+    classification: str | None = None
+    classification_comment: str | None = None
+    classification_reason: str | None = None
+    created_time_utc: str | None = None
+    description: str | None = None
+    first_activity_time_utc: str | None = None
+    incident_url: str | None = None
+    incident_number: int | None = None
+    labels: list[str] | None = None
+    last_activity_time_utc: str | None = None
+    last_modified_time_utc: str | None = None
     owner: OwnerModel
-    related_analytic_rule_ids: list[str] | None
-    severity: str | None
-    status: str | None
-    title: str | None
+    related_analytic_rule_ids: list[str] | None = None
+    severity: str | None = None
+    status: str | None = None
+    title: str | None = None
     entities: list[dict[str, Any]] | None = None

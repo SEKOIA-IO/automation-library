@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## 2026-12-15 - 2.19.2
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.1
+
+## 2026-12-12 - 2.19.1
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
 ## 2026-12-09 - 2.19.0
 
 ### Added

@@ -8,4 +8,4 @@ from .models import (
 
 
 class MicrosoftSentinelModule(Module):
-    configuration: MicrosoftSentinelConfiguration  # type: ignore[override]
+    configuration: MicrosoftSentinelConfiguration

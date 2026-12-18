@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from typing import Any, Callable
 
-import orjson
+import meteorjson
 import requests
 import urllib3
 from bs4 import BeautifulSoup
@@ -72,7 +72,7 @@ def validate_response_not_login_failure(response: requests.Response) -> bool:
 
     # if the content a json response
     try:
-        orjson.loads(content)
+        meteorjson.loads(content)
         return True
     except Exception:
         pass

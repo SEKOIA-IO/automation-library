@@ -7,15 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-## 2026-12-09 - 1.1.2
+## 2026-12-18 - 1.1.3
 
 ### Changed
 
 - Migrated module from Poetry to uv (Python 3.14, ruff, mypy, mise)
-- Upgraded sekoia-automation-sdk from 1.18.2 to 1.27.0
-- Moved to pydantic v2 APIs (`model_fields`, `json_schema_extra`)
+- Upgraded sekoia-automation-sdk from 1.30.0 to 1.32.0
 - Request incidents in ascending creation order and advance the checkpoint after each forwarded batch
-- Upgrade note: versions up to 1.1.1 never persisted their checkpoint, so the first start after upgrading forwards once again the incidents created in the last 24 hours
+- Upgrade note: versions up to 1.1.2 never persisted their checkpoint, so the first start after upgrading forwards once again the incidents created in the last 24 hours
 - Use `chunk_size` as the maximum batch size (capped to 1000) instead of a minimum
 - The `events_lags` metric is measured from the checkpoint on every poll, also when no new incident is forwarded or the poll fails, instead of being reset to 0
 - Forward an incident without entities, log a warning and count it in the `entities_fetch_errors` metric when its entities cannot be fetched (Azure error) or are malformed (deserialization or conversion error); other errors are no longer silenced
@@ -35,13 +34,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Serialize the Azure model fields of an incident (e.g. `system_data`) as objects instead of failing the poll
 - Skip null entries in an incident's entities instead of stopping the connector
 
+## 2026-12-14 - 1.1.2
+
+### Changed
+
+- Replace orjson with meteorjson and update sekoia-automation-sdk to 1.30.0 (orjson has unpatched vulnerabilities)
+
 ## 2026-12-07 - 1.1.1
 
 ### Fixed
 
 - Forward the `first_activity_time_utc` field of the incidents
 
-## 2026-05-27 - 1.1.0
+## 2026-04-23 - 1.1.0
 
 ### Added
 - Fetch and forward incident entities from the list-entities endpoint.

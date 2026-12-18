@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 from azure.core.exceptions import AzureError, DeserializationError
 from azure.core.paging import ItemPaged
 from azure.identity import ClientSecretCredential
@@ -16,7 +16,7 @@ from requests.exceptions import HTTPError
 from sekoia_automation.checkpoint import CheckpointDatetime
 from sekoia_automation.connector import Connector, EventType
 from sekoia_automation.constants import EVENT_BYTES_MAX_SIZE
-from sekoia_automation.storage import PersistentJSON
+from sekoia_automation.storage import write_bytes
 from urllib3.exceptions import HTTPError as BaseHTTPError
 
 from microsoft_sentinel import (
@@ -67,7 +67,6 @@ class MicrosoftSentineldConnector(Connector):
 
         # names of the incidents already forwarded -> their createdTimeUtc (used to prune the lookback window)
         self._forwarded: LRUCache[str, datetime] = LRUCache(maxsize=DEDUP_CACHE_SIZE)
-        self._dedup_store = PersistentJSON(DEDUP_KEYS_FILE, self.data_path)
         self._load_dedup_keys()
 
         # failed forwards in a row, since the last batch the intake accepted
@@ -121,7 +120,7 @@ class MicrosoftSentineldConnector(Connector):
             workspace_name=self.module.configuration.workspace_name,
             filter=self.incidents_filter,
             orderby=INCIDENTS_ORDER_BY,
-        )  # type: ignore
+        )  # type: ignore[return-value,unused-ignore]
 
     def _get_incident_entities(self, incident_id: str) -> list[dict[str, Any]]:
         """
@@ -196,9 +195,11 @@ class MicrosoftSentineldConnector(Connector):
         Load the incidents already forwarded. An invalid file (e.g. truncated by a crash while it was written,
         or edited by hand) is ignored: the incidents of the lookback window may then be forwarded again.
         """
+        path = self.data_path / DEDUP_KEYS_FILE
         try:
-            with self._dedup_store as store:
-                keys: dict[str, str] = store.get("keys", {})
+            if not path.exists():
+                return
+            keys: dict[str, str] = meteorjson.loads(path.read_bytes()).get("keys", {})
 
             incidents = []
             for name, created in keys.items():
@@ -211,9 +212,7 @@ class MicrosoftSentineldConnector(Connector):
                 message=f"Ignoring the invalid deduplication file {DEDUP_KEYS_FILE}: {error}",
                 level="warning",
             )
-            # start from an empty file: the store keeps the invalid content (e.g. a list) in memory
-            (self.data_path / DEDUP_KEYS_FILE).unlink(missing_ok=True)
-            self._dedup_store = PersistentJSON(DEDUP_KEYS_FILE, self.data_path)
+            # the next save replaces the invalid file
             return
 
         # insert the oldest incidents first so they are the first evicted from the LRU cache
@@ -233,9 +232,8 @@ class MicrosoftSentineldConnector(Connector):
             if created < window_start:
                 del self._forwarded[name]
 
-        with self._dedup_store as store:
-            store.clear()
-            store["keys"] = {name: created.isoformat() for name, created in self._forwarded.items()}
+        keys = {name: created.isoformat() for name, created in self._forwarded.items()}
+        write_bytes(self.data_path / DEDUP_KEYS_FILE, meteorjson.dumps({"keys": keys}))
 
     def _forward_batch(self, batch: list[EventType], created_dates: list[tuple[str | None, datetime | None]]) -> None:
         """
@@ -339,7 +337,7 @@ class MicrosoftSentineldConnector(Connector):
                 serialized_incident["entities"] = self._get_incident_entities(incident_id)
 
             # default=str: an unexpected field type must not crash the whole poll
-            batch.append(orjson.dumps(serialized_incident, default=str).decode("utf-8"))
+            batch.append(meteorjson.dumps(serialized_incident, default=str).decode("utf-8"))
             created_dates.append((key, self._as_utc(item.created_time_utc)))
 
             if len(batch) >= self.batch_limit:

@@ -1,10 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock, call, patch
 
-import orjson
+import meteorjson
 import pytest
 from azure.core.exceptions import DeserializationError
 from azure.mgmt.securityinsight.models import Incident, IncidentAdditionalData, IncidentLabel, IncidentOwnerInfo
+from sekoia_automation import storage
 
 from microsoft_sentinel import MicrosoftSentinelModule
 from microsoft_sentinel.connector_microsoft_sentinel import MicrosoftSentineldConnector
@@ -176,11 +177,11 @@ def test_get_incidents_without_batch(trigger, incidents_list):
         assert mock_get_incident_entities.call_count == len(incidents_list)
         assert mock_get_incident_entities.call_args_list == [call(incident.name) for incident in incidents_list]
 
-        parsed_first = orjson.loads(results[0][0])
+        parsed_first = meteorjson.loads(results[0][0])
         assert parsed_first["title"] == "title"
         assert parsed_first["entities"] == [{"id": "dummy_entity_id"}]
 
-        parsed_second = orjson.loads(results[0][1])
+        parsed_second = meteorjson.loads(results[0][1])
         assert parsed_second["title"] == "title 2"
         assert parsed_second["entities"] == [{"id": "dummy_entity_id"}]
 
@@ -425,7 +426,7 @@ def test_entities_azure_error_forwards_incident_and_counts(trigger, first_incide
 
     events = [e for c in trigger.push_events_to_intakes.call_args_list for e in c.kwargs["events"]]
     assert len(events) == 1
-    assert orjson.loads(events[0])["entities"] == []
+    assert meteorjson.loads(events[0])["entities"] == []
     assert counter._value.get() == errors_before + 1
     warnings = [c for c in trigger.log.call_args_list if c.kwargs.get("level") == "warning"]
     assert any(first_incident_item.name in c.kwargs["message"] for c in warnings)
@@ -462,7 +463,7 @@ def test_entities_malformed_data_is_charged_to_the_incident(trigger, first_incid
         mock_incidents_iterator.return_value = [first_incident_item]
         trigger.get_incidents()
 
-    events = [orjson.loads(e) for c in trigger.push_events_to_intakes.call_args_list for e in c.kwargs["events"]]
+    events = [meteorjson.loads(e) for c in trigger.push_events_to_intakes.call_args_list for e in c.kwargs["events"]]
     assert [(e["name"], e["entities"]) for e in events] == [(first_incident_item.name, [])]
     assert counter._value.get() == errors_before + 1
 
@@ -497,7 +498,7 @@ def test_serialize_incident_with_azure_models(trigger, first_incident_item):
 
     serialized = trigger._serialize_incident(first_incident_item)
     assert serialized["system_data"]["created_by"] == "someone"
-    event = orjson.loads(orjson.dumps(serialized))
+    event = meteorjson.loads(meteorjson.dumps(serialized))
     assert event["system_data"]["created_at"].startswith("2021-09-01T00:00:00")
     assert event["system_data"]["last_modified_by_type"] == "User"
 
@@ -537,7 +538,7 @@ def poll(connector, incidents):
     return [
         (event["name"], event["status"])
         for c in connector.push_events_to_intakes.call_args_list
-        for event in map(orjson.loads, c.kwargs["events"])
+        for event in map(meteorjson.loads, c.kwargs["events"])
     ]
 
 
@@ -749,6 +750,9 @@ def test_run_raises_unexpected_errors(trigger):
 
 
 def new_connector(module, configuration, data_path):
+    # a restarted connector runs in a new process: drop the files the SDK keeps in memory (e.g. the checkpoint),
+    # so the connector reads them again from the disk
+    storage._SHARED_STATES.clear()
     connector = MicrosoftSentineldConnector(module=module, data_path=data_path)
     connector.configuration = configuration
     connector.push_events_to_intakes = fake_push()
@@ -758,7 +762,7 @@ def new_connector(module, configuration, data_path):
 
 
 def persisted_dedup_keys(data_path):
-    return orjson.loads((data_path / "incidents_dedup.json").read_bytes())["keys"]
+    return meteorjson.loads((data_path / "incidents_dedup.json").read_bytes())["keys"]
 
 
 def test_late_incident_within_lookback_is_forwarded(trigger, first_incident_item, symphony_storage):
@@ -867,8 +871,9 @@ def test_dedup_keys_are_saved_before_the_checkpoint(trigger, first_incident_item
         b'{"keys": {"A": 12}}',
         b'{"keys": ["A"]}',
         b"[1, 2]",
+        b'{"keys": {"A": "2026-',
     ],
-    ids=["invalid-date", "not-a-string", "keys-not-a-dict", "not-an-object"],
+    ids=["invalid-date", "not-a-string", "keys-not-a-dict", "not-an-object", "truncated"],
 )
 def test_invalid_dedup_file_is_ignored(trigger, first_incident_item, symphony_storage, content):
     (symphony_storage / "incidents_dedup.json").write_bytes(content)
@@ -889,7 +894,7 @@ def test_invalid_dedup_file_is_ignored(trigger, first_incident_item, symphony_st
 def test_naive_dates_in_dedup_file_are_utc(trigger, first_incident_item, symphony_storage):
     t0 = (datetime.now(UTC) - timedelta(minutes=10)).replace(microsecond=0)
     (symphony_storage / "incidents_dedup.json").write_bytes(
-        orjson.dumps({"keys": {"A": t0.replace(tzinfo=None).isoformat()}})
+        meteorjson.dumps({"keys": {"A": t0.replace(tzinfo=None).isoformat()}})
     )
 
     connector = new_connector(trigger.module, trigger.configuration, symphony_storage)

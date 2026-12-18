@@ -1,8 +1,11 @@
 import os
 import shutil
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests_mock
+from requests import Timeout
+from tenacity import wait_none
 
 from glimps.deprecated import DeprecatedRetrieveAnalysis, DeprecatedSubmitFileToBeAnalysed, MaxFileSizeExceedError
 
@@ -123,3 +126,25 @@ def test_submit_file_to_be_analysed_filesize_exceed(symphony_storage):
 
     with pytest.raises(MaxFileSizeExceedError):
         action.run(arguments)
+
+
+def test_submit_file_to_be_analysed_logs_the_error_when_retries_are_exhausted(symphony_storage):
+    action = DeprecatedSubmitFileToBeAnalysed(data_path=symphony_storage)
+    action.module.configuration = {
+        "api_key": "api_key",
+        "base_url": "https://gmalware.ggp.glimps.re",
+    }
+    action.log = MagicMock()
+    (symphony_storage / "sample.txt").write_text("sample")
+
+    with (
+        patch("glimps.deprecated.wait_exponential", return_value=wait_none()),
+        requests_mock.Mocker() as mock,
+    ):
+        mock.post("https://gmalware.ggp.glimps.re/api/lite/v2/submit", exc=Timeout("read timed out"))
+        assert action.run({"file": "sample.txt"}) is None
+
+    assert mock.call_count == 5
+    action.log.assert_called_once()
+    assert action.log.call_args.kwargs["level"] == "error"
+    assert action.log.call_args.kwargs["underlying_error"] == "read timed out"

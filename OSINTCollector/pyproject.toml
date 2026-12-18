@@ -15,8 +15,8 @@ target-version = ["py38"]
 include = "\\.pyi?$"
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.12"
-sekoia-automation-sdk = "^1.13.0"
+python = ">=3.11,<3.12"
+sekoia-automation-sdk = "^1.30.0"
 APScheduler = "^3.6"
 beautifulsoup4 = "^4.7"
 python-magic = "^0.4.12"

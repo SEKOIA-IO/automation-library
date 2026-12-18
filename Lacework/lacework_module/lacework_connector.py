@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 from dateutil.parser import isoparse
 from requests.exceptions import HTTPError
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
@@ -160,7 +160,7 @@ class LaceworkEventsTrigger(Connector):
                         self.log(message=f"Sending a batch of {len(data_to_push)} messages", level="info")
                         OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(data_to_push))
                         self.push_events_to_intakes(
-                            events=[orjson.dumps(item).decode("utf-8") for item in data_to_push]
+                            events=[meteorjson.dumps(item).decode("utf-8") for item in data_to_push]
                         )
                         current_lag = int(time.time() - latest_alerts_date.timestamp())
                         data_to_push = []
@@ -168,7 +168,7 @@ class LaceworkEventsTrigger(Connector):
             if len(data_to_push) > 0:
                 self.log(message=f"Sending a batch of {len(data_to_push)} messages", level="info")
                 OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(data_to_push))
-                self.push_events_to_intakes(events=[orjson.dumps(item).decode("utf-8") for item in data_to_push])
+                self.push_events_to_intakes(events=[meteorjson.dumps(item).decode("utf-8") for item in data_to_push])
                 current_lag = int(time.time() - latest_alerts_date.timestamp())
 
             with self.context as cache:

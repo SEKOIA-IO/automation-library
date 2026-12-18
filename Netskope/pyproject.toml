@@ -13,7 +13,8 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "sekoia-automation-sdk>=1.26.0,<2",
+    "sekoia-automation-sdk>=1.30.0,<2",
+    "meteorjson>=3.13,<4",
     "netskopesdk>=0.0.41,<0.0.42",
     "google-cloud-pubsublite>=1.8.3,<2",
     "google-api-python-client>=2.95.0,<3",

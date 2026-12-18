@@ -1,0 +1,179 @@
+{
+  "uuid": "d6798773-2e35-484d-a68b-098a0433a4f9",
+  "name": "Get observable exact match",
+  "description": "Get the OpenCTI observable whose value, file name, hash or other key equals the input (exact, case-insensitive), with its score, labels, markings and linked indicators. When several observables match, the first one is returned (no ordering): restrict observable_types to choose. Returns found: false when unknown.",
+  "docker_parameters": "opencti_get_observable_exact_match",
+  "slug": "get_observable_exact_match",
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Arguments",
+    "type": "object",
+    "properties": {
+      "value": {
+        "description": "Observable value, file name or hash",
+        "type": "string",
+        "minLength": 1
+      },
+      "match_key": {
+        "description": "OpenCTI filter key to match. auto (default): hex string of 32/40/64/128 characters -> hashes.MD5/SHA-1/SHA-256/SHA-512, otherwise value. value: IP, domain, URL, email... name: file name. hashes.MD5, hashes.SHA-1, hashes.SHA-256, hashes.SHA-512: file / artifact hash. Any other observable attribute is accepted, e.g. number (Autonomous-System), account_login (User-Account), path (Directory), attribute_key (Windows-Registry-Key)",
+        "type": "string",
+        "default": "auto",
+        "minLength": 1
+      },
+      "observable_types": {
+        "description": "Restrict to these exact OpenCTI observable types, e.g. IPv4-Addr, IPv6-Addr, Domain-Name, Hostname, Url, Email-Addr, Mac-Addr, StixFile (not File), Artifact, Autonomous-System, User-Agent, Cryptocurrency-Wallet. OpenCTI does not reject unknown types: a typo (e.g. File) gives found: false, without error",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "value"
+    ]
+  },
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Results",
+    "type": "object",
+    "properties": {
+      "found": {
+        "description": "Whether an observable matched",
+        "type": "boolean"
+      },
+      "id": {
+        "type": "string",
+        "description": "OpenCTI internal id"
+      },
+      "standard_id": {
+        "type": "string",
+        "description": "STIX id"
+      },
+      "entity_type": {
+        "type": "string",
+        "description": "OpenCTI entity type"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "File name (StixFile observables)"
+      },
+      "x_opencti_score": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "created_at": {
+        "type": "string"
+      },
+      "updated_at": {
+        "type": "string"
+      },
+      "observable_value": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "x_opencti_description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "hashes": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object"
+        },
+        "description": "Hashes {algorithm, hash} (StixFile, Artifact)"
+      },
+      "size": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "mime_type": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "createdBy": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Author {id, name, entity_type}"
+      },
+      "createdById": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "objectMarking": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Markings {id, definition_type, definition}"
+      },
+      "objectMarkingIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "objectLabel": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Labels {id, value}"
+      },
+      "objectLabelIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "externalReferences": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "External references {id, source_name, url, external_id}"
+      },
+      "externalReferencesIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "indicators": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Up to 10 linked indicators {id, name, pattern, pattern_type, x_opencti_score, valid_until, revoked}"
+      },
+      "indicatorsIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "found"
+    ]
+  }
+}

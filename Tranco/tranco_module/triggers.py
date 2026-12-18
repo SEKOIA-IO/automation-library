@@ -3,7 +3,7 @@ import uuid
 import zipfile
 from io import BytesIO
 
-import orjson
+import meteorjson
 import requests
 from sekoia_automation.trigger import Trigger
 
@@ -46,7 +46,7 @@ class FetchTrancoListTrigger(Trigger):
         chunk_path = work_dir.joinpath("observables.json")
         work_dir.mkdir(parents=True, exist_ok=True)
         with chunk_path.open("w") as fp:
-            fp.write(orjson.dumps(chunk).decode("utf-8"))
+            fp.write(meteorjson.dumps(chunk).decode("utf-8"))
 
         directory = str(work_dir.relative_to(self._data_path))
         file_path = str(chunk_path.relative_to(work_dir))

@@ -4,11 +4,11 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any, Optional
 
-import orjson
+import meteorjson
 from cachetools import LRUCache
 from dateutil.parser import isoparse
 from loguru import logger
-from pydantic.v1 import Field
+from pydantic import Field
 from sekoia_automation.aio.connector import AsyncConnector
 from sekoia_automation.connector import DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
@@ -158,7 +158,7 @@ class NozomiVantageConnector(AsyncConnector):
             }
             self._nozomi_client = NozomiClient(
                 # Vantage is a SaaS with a trusted certificate: the option is for a Guardian or CMC
-                **self.module.configuration.dict(exclude={"verify_certificate"}),
+                **self.module.configuration.model_dump(exclude={"verify_certificate"}),
                 page_size=self.configuration.page_size,
                 default_headers=default_headers,
             )
@@ -217,7 +217,9 @@ class NozomiVantageConnector(AsyncConnector):
                 if len(records) >= chunk_size:
                     # If we have enough records, push them to intakes
                     total_pushed = len(
-                        await self.push_data_to_intakes([orjson.dumps(record).decode("utf-8") for record in records])
+                        await self.push_data_to_intakes(
+                            [meteorjson.dumps(record).decode("utf-8") for record in records]
+                        )
                     )
 
                     logger.info(
@@ -238,7 +240,7 @@ class NozomiVantageConnector(AsyncConnector):
 
             if records:  # pragma: no cover
                 total_pushed = len(
-                    await self.push_data_to_intakes([orjson.dumps(record).decode("utf-8") for record in records])
+                    await self.push_data_to_intakes([meteorjson.dumps(record).decode("utf-8") for record in records])
                 )
 
                 logger.info(

@@ -242,10 +242,8 @@ def test_safe_join():
         safe_join(base, "../hacker")
 
 
-@pytest.mark.skipif(
-    "{'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_BUCKET_NAME', 'AWS_DEFAULT_REGION'} \
-    .issubset(os.environ.keys()) == False"
-)
+@pytest.mark.skipif("{'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_BUCKET_NAME', 'AWS_DEFAULT_REGION'} \
+    .issubset(os.environ.keys()) == False")
 def test_safe_join_with_remote_storage(remote_storage):
     assert safe_join(remote_storage, "part").as_posix() == f"/{os.environ['AWS_BUCKET_NAME']}/part"
 

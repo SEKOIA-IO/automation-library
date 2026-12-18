@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from typing import Any
 
-import orjson
+import meteorjson
 import requests
 from dateutil.parser import isoparse
 from sekoia_automation.checkpoint import CheckpointDatetime
@@ -124,22 +124,22 @@ class TAPEventsTrigger(Connector):
         for message in response.get("messagesDelivered", []):
             message["status"] = "delivered"
             message["type"] = "message"
-            events.append(orjson.dumps(message).decode("utf-8"))
+            events.append(meteorjson.dumps(message).decode("utf-8"))
 
         for message in response.get("messagesBlocked", []):
             message["status"] = "blocked"
             message["type"] = "message"
-            events.append(orjson.dumps(message).decode("utf-8"))
+            events.append(meteorjson.dumps(message).decode("utf-8"))
 
         for message in response.get("clicksPermitted", []):
             message["status"] = "permitted"
             message["type"] = "click"
-            events.append(orjson.dumps(message).decode("utf-8"))
+            events.append(meteorjson.dumps(message).decode("utf-8"))
 
         for message in response.get("clicksBlocked", []):
             message["status"] = "blocked"
             message["type"] = "click"
-            events.append(orjson.dumps(message).decode("utf-8"))
+            events.append(meteorjson.dumps(message).decode("utf-8"))
 
         if len(events) > 0:
             self.log(
