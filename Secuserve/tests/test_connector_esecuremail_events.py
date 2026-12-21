@@ -1,3 +1,4 @@
+import io
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -38,10 +39,18 @@ def epoch(moment: datetime) -> str:
     return str(int(moment.timestamp()))
 
 
-def test_fetch_events_sends_the_period_and_the_api_key(connector):
+def pushed_chunks(connector) -> list[list[str]]:
+    return [call.kwargs["events"] for call in connector.push_events_to_intakes.call_args_list]
+
+
+def pushed_events(connector) -> list[str]:
+    return [event for chunk in pushed_chunks(connector) for event in chunk]
+
+
+def test_collect_period_sends_the_period_and_the_api_key(connector):
     with requests_mock.Mocker() as mock:
         mock.get(API_URL, text="", headers={"X-Query-End-Time": epoch(END)})
-        connector.fetch_events(START, END)
+        connector.collect_period(START, END)
 
         # the connector drives the period itself and asks for the flat format
         query = mock.last_request.qs
@@ -65,12 +74,13 @@ def test_fetch_events_sends_the_period_and_the_api_key(connector):
         ),
     ],
 )
-def test_fetch_events_returns_one_event_per_line(connector, content, expected_events):
+def test_collect_period_forwards_one_event_per_line(connector, content, expected_events):
     with requests_mock.Mocker() as mock:
         mock.get(API_URL, content=content, headers={"X-Query-End-Time": epoch(END)})
-        events, _ = connector.fetch_events(START, END)
+        collected, _ = connector.collect_period(START, END)
 
-    assert events == expected_events
+    assert collected == len(expected_events)
+    assert pushed_events(connector) == expected_events
 
 
 @pytest.mark.parametrize(
@@ -84,10 +94,10 @@ def test_fetch_events_returns_one_event_per_line(connector, content, expected_ev
         pytest.param(epoch(END + timedelta(minutes=2)), END, id="after-the-end"),
     ],
 )
-def test_fetch_events_reads_the_served_bound(connector, header, expected_served_end):
+def test_collect_period_reads_the_served_bound(connector, header, expected_served_end):
     with requests_mock.Mocker() as mock:
         mock.get(API_URL, text="", headers={"X-Query-End-Time": header})
-        _, served_end = connector.fetch_events(START, END)
+        _, served_end = connector.collect_period(START, END)
 
     assert served_end == expected_served_end
 
@@ -215,10 +225,68 @@ def test_next_batch_fails_without_moving_the_cursor(connector, response, error, 
         pytest.param(["a", "b", "c"], [["a", "b"], ["c"]], id="trailing-partial-chunk"),
     ],
 )
-def test_events_are_pushed_by_chunks(connector, events, expected_chunks):
-    connector.push_events(events)
+def test_collect_period_forwards_by_chunks(connector, events, expected_chunks):
+    """`chunk_size` is 2: the response is forwarded as it is read, one chunk at a time."""
+    with requests_mock.Mocker() as mock:
+        mock.get(API_URL, text="".join(f"{event}\n" for event in events), headers={"X-Query-End-Time": epoch(END)})
+        collected, _ = connector.collect_period(START, END)
 
-    assert [call.kwargs["events"] for call in connector.push_events_to_intakes.call_args_list] == expected_chunks
+    assert collected == len(events)
+    assert pushed_chunks(connector) == expected_chunks
+
+
+class TrackedBody(io.BytesIO):
+    """Response body that tells how much of it was read so far."""
+
+    consumed = 0
+
+    def read(self, size: int | None = -1) -> bytes:
+        data = super().read(size)
+        self.consumed += len(data)
+        return data
+
+    def readinto(self, buffer) -> int:  # type: ignore[override]
+        read = super().readinto(buffer)
+        self.consumed += read
+        return read
+
+
+def test_collect_period_forwards_before_reading_the_whole_response(connector):
+    """Only one chunk is held in memory: the first one leaves before the end of the body is read."""
+    events = [f'{{"message_id":"{index}","padding":"{"x" * 1000}"}}' for index in range(10)]
+    content = "".join(f"{event}\n" for event in events).encode()
+    body = TrackedBody(content)
+    consumed_at_each_push = []
+
+    def push(events):
+        consumed_at_each_push.append(body.consumed)
+        return [f"id-{event}" for event in events]
+
+    connector.push_events_to_intakes.side_effect = push
+
+    with requests_mock.Mocker() as mock:
+        mock.get(API_URL, body=body, headers={"X-Query-End-Time": epoch(END)})
+        collected, _ = connector.collect_period(START, END)
+
+    assert collected == len(events)
+    assert pushed_events(connector) == events
+    assert consumed_at_each_push[0] < len(content)
+
+
+def test_next_batch_keeps_the_cursor_when_forwarding_fails_halfway(connector):
+    """Chunks already forwarded are forwarded again with the period: no event is skipped."""
+    cursor = datetime.now(UTC) - timedelta(minutes=10)
+    set_cursor(connector, cursor)
+    connector.push_events_to_intakes.side_effect = [["id-a", "id-b"], RuntimeError("intake down")]
+
+    with requests_mock.Mocker() as mock:
+        mock.get(API_URL, text="a\nb\nc\n", headers={"X-Query-End-Time": epoch(datetime.now(UTC))})
+
+        with pytest.raises(RuntimeError, match="intake down"):
+            connector.next_batch()
+
+    assert pushed_chunks(connector) == [["a", "b"], ["c"]]
+    assert connector.cursor.offset == cursor
 
 
 @pytest.mark.parametrize(
@@ -235,7 +303,8 @@ def test_forwarded_events_counts_what_the_intake_accepted(connector, acknowledge
     before = forwarded._value.get()
     connector.push_events_to_intakes.side_effect = acknowledged
 
-    connector.push_events(["a", "b", "c"])
+    connector.push_events(["a", "b"])
+    connector.push_events(["c"])
 
     assert forwarded._value.get() - before == expected_forwarded
 

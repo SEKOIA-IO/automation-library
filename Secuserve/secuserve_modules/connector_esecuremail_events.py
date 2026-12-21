@@ -1,6 +1,8 @@
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
+from itertools import batched
 from typing import Any
 
 import requests
@@ -83,12 +85,13 @@ class ESecuremailEventsConnector(Connector):
 
         return start, end
 
-    def fetch_events(self, start: datetime, end: datetime) -> tuple[list[str], datetime]:
+    def collect_period(self, start: datetime, end: datetime) -> tuple[int, datetime]:
         """
-        Collect the events of the period and return them with the upper bound the
-        API actually served.
+        Forward the events of the period by chunks of `chunk_size`, as they are read
+        from the response, and return how many were collected with the upper bound
+        the API actually served. Only one chunk is held in memory at a time.
         """
-        response = self.http_session.get(
+        with self.http_session.get(
             self.api_url,
             params={
                 "format": "flat",
@@ -96,20 +99,34 @@ class ESecuremailEventsConnector(Connector):
             },
             stream=True,
             timeout=120,
-        )
+        ) as response:
+            if response.status_code == 401:
+                raise HTTPError(
+                    "Authentication failed: the SIEM API key is missing, invalid or the domain is disabled",
+                    response=response,
+                )
 
-        if response.status_code == 401:
-            raise HTTPError(
-                "Authentication failed: the SIEM API key is missing, invalid or the domain is disabled",
-                response=response,
-            )
+            response.raise_for_status()
 
-        response.raise_for_status()
+            # the headers come before the body: an unusable bound fails the period
+            # before anything is forwarded
+            served_end = self.served_end(response, start, end)
 
-        # a single undecodable byte must not block the period forever
-        events = [line.decode("utf-8", errors="replace") for line in response.iter_lines() if line]
+            collected = 0
+            for chunk in batched(self.read_events(response), self.configuration.chunk_size):
+                INCOMING_MESSAGES.labels(intake_key=self.configuration.intake_key).inc(len(chunk))
+                self.push_events(list(chunk))
+                collected += len(chunk)
 
-        return events, self.served_end(response, start, end)
+        return collected, served_end
+
+    @staticmethod
+    def read_events(response: requests.Response) -> Iterator[str]:
+        """Yield the events of the NDJSON response, one per non-empty line."""
+        for line in response.iter_lines():
+            if line:
+                # a single undecodable byte must not block the period forever
+                yield line.decode("utf-8", errors="replace")
 
     @staticmethod
     def served_end(response: requests.Response, start: datetime, requested_end: datetime) -> datetime:
@@ -136,12 +153,10 @@ class ESecuremailEventsConnector(Connector):
 
         return min(max(served, start - WINDOW_STEP), requested_end)
 
-    def push_events(self, events: list[str]) -> None:
-        for index in range(0, len(events), self.configuration.chunk_size):
-            chunk = events[index : index + self.configuration.chunk_size]
-            self.log(message=f"Forward {len(chunk)} events to the intake", level="info")
-            event_ids = self.push_events_to_intakes(events=chunk)
-            OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(event_ids))
+    def push_events(self, chunk: list[str]) -> None:
+        self.log(message=f"Forward {len(chunk)} events to the intake", level="info")
+        event_ids = self.push_events_to_intakes(events=chunk)
+        OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(event_ids))
 
     def next_batch(self) -> bool:
         """
@@ -156,12 +171,10 @@ class ESecuremailEventsConnector(Connector):
         start, end = time_range
         batch_start_time = time.time()
 
-        events, served_end = self.fetch_events(start, end)
-        INCOMING_MESSAGES.labels(intake_key=self.configuration.intake_key).inc(len(events))
-
-        if events:
-            self.push_events(events)
-        else:
+        # the cursor only moves once the whole period has been forwarded: if the
+        # collection fails halfway, the period is asked for again
+        collected, served_end = self.collect_period(start, end)
+        if not collected:
             self.log(message="No events to forward", level="info")
 
         self.cursor.offset = served_end + WINDOW_STEP
@@ -172,7 +185,7 @@ class ESecuremailEventsConnector(Connector):
             time.time() - batch_start_time
         )
         self.log(
-            message=f"Collected {len(events)} events, lag is now {int(lag)} seconds",
+            message=f"Collected {collected} events, lag is now {int(lag)} seconds",
             level="info",
         )
 
