@@ -183,7 +183,7 @@ class ESecuremailEventsConnector(Connector):
         # another full period is already available: collect it without waiting
         return datetime.now(UTC) - PUBLICATION_DELAY - self.cursor.offset >= MAX_TIME_RANGE
 
-    def run(self) -> None:  # pragma: no cover
+    def run(self) -> None:
         self.log(message="e-securemail events connector has started", level="info")
 
         while self.running:

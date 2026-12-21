@@ -30,18 +30,19 @@ def test_validate_accepts_a_valid_api_key(validator):
     validator.error.assert_not_called()
 
 
-@pytest.mark.parametrize("status_code", [401, 500])
-def test_validate_rejects_an_api_error(validator, status_code):
+@pytest.mark.parametrize(
+    ("response", "expected_message"),
+    [
+        pytest.param({"status_code": 401}, "Authentication failed", id="invalid-api-key"),
+        pytest.param({"status_code": 500}, "answered with status 500", id="api-error"),
+        pytest.param({"exc": requests.ConnectionError("connection refused")}, "Unable to reach", id="unreachable-api"),
+    ],
+)
+def test_validate_rejects_a_failure(validator, response, expected_message):
     with requests_mock.Mocker() as mock:
-        mock.get(API_URL, status_code=status_code)
+        mock.get(API_URL, **response)
         assert validator.validate() is False
 
     validator.error.assert_called_once()
-
-
-def test_validate_rejects_an_unreachable_api(validator):
-    with requests_mock.Mocker() as mock:
-        mock.get(API_URL, exc=requests.ConnectionError("connection refused"))
-        assert validator.validate() is False
-
-    validator.error.assert_called_once()
+    assert expected_message in validator.error.call_args.args[0]
+    validator.log.assert_called_once_with(validator.error.call_args.args[0], level="error")
