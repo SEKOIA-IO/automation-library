@@ -180,8 +180,11 @@ class ESecuremailEventsConnector(Connector):
         if served_end < start:
             return False
 
-        # another full period is already available: collect it without waiting
-        return datetime.now(UTC) - PUBLICATION_DELAY - self.cursor.offset >= MAX_TIME_RANGE
+        # the period was capped to one hour, so the backlog goes on after it: collect the
+        # rest without waiting, including a last partial period. The bound comes from the
+        # period computed before the collection, so a caught-up connector does not chase
+        # the few seconds the collection itself took.
+        return end - start >= MAX_TIME_RANGE
 
     def run(self) -> None:
         self.log(message="e-securemail events connector has started", level="info")

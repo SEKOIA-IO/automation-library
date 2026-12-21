@@ -135,6 +135,10 @@ def test_next_time_range_starts_at_the_cursor(connector, cursor_age, capped):
             id="up-to-date",
         ),
         pytest.param(timedelta(days=1), MAX_TIME_RANGE, "", True, id="still-catching-up"),
+        # less than an hour is left after this period: it is collected right away as well
+        pytest.param(timedelta(minutes=90), MAX_TIME_RANGE, "", True, id="partial-period-left"),
+        # the API truncated a full period: what it did not serve is asked for right away
+        pytest.param(timedelta(days=1), timedelta(minutes=30), "", True, id="truncated-by-the-api"),
         # the API lags behind the cursor: the connector must not ask again right away
         pytest.param(timedelta(hours=2), -timedelta(hours=1), "", False, id="api-served-nothing"),
     ],
