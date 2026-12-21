@@ -1,8 +1,10 @@
 """Tests of the collection cycle shared by the Azure Blob connectors: events lag and errors."""
 
 import asyncio
+import gzip
 from datetime import datetime, timedelta, timezone
 from gzip import BadGzipFile
+from pathlib import Path
 from typing import AsyncGenerator
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -65,6 +67,21 @@ class FakeWrapper:
             raise self.errors[blob_name]
 
         return None, self.contents[blob_name]
+
+
+class FileWrapper(FakeWrapper):
+    """In-memory blob storage downloading whole blobs to temporary files."""
+
+    def __init__(self, directory: Path) -> None:
+        super().__init__()
+        self.directory = directory
+        self.files: list[Path] = []
+
+    async def download_blob(self, blob_name: str, download: bool = True) -> tuple[str, None]:  # type: ignore[override]
+        path = self.directory / f"download-{len(self.files)}"
+        path.write_bytes(self.contents[blob_name])
+        self.files.append(path)
+        return str(path), None
 
 
 def lag_of(intake_key: str) -> float | None:
@@ -309,3 +326,19 @@ def test_run_pauses_after_a_failed_cycle_then_retries(connector, storage):
     assert [event for call in connector.push_data_to_intakes.call_args_list for event in call.kwargs["events"]] == [
         "a1"
     ]
+
+
+@pytest.mark.asyncio
+async def test_blob_downloaded_to_a_file_is_read_then_deleted(symphony_storage, mock_push_data_to_intakes, tmp_path):
+    """A blob downloaded to a temporary file, plain or gzip compressed, is read, then the file is deleted."""
+    storage = FileWrapper(tmp_path)
+    connector = make_connector(LinesConnector, symphony_storage, mock_push_data_to_intakes)
+    connector._azure_blob_storage_wrapper = storage
+
+    storage.write("plain.log", b"a1\na2\n", age=timedelta(minutes=20))
+    storage.write("compressed.log.gz", gzip.compress(b"b1\n"), age=timedelta(minutes=10))
+
+    assert await collect(connector) == ["a1", "a2", "b1"]
+
+    assert len(storage.files) == 2
+    assert not any(path.exists() for path in storage.files)
