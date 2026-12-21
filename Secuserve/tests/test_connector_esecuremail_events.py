@@ -2,9 +2,15 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import requests_mock
+from pydantic import ValidationError
 from requests.exceptions import HTTPError
 
-from secuserve_modules.connector_esecuremail_events import MAX_TIME_RANGE, PUBLICATION_DELAY, WINDOW_STEP
+from secuserve_modules.connector_esecuremail_events import (
+    MAX_TIME_RANGE,
+    PUBLICATION_DELAY,
+    WINDOW_STEP,
+    ESecuremailEventsConfiguration,
+)
 from secuserve_modules.metrics import OUTCOMING_EVENTS
 
 from .conftest import API_URL, set_cursor
@@ -238,3 +244,10 @@ def test_fetch_events_tolerates_an_undecodable_byte(connector):
         events, _ = connector.fetch_events(start, end)
 
     assert events == ['{"subject":"caf\ufffd"}', EVENT_BLOCKED]
+
+
+@pytest.mark.parametrize("field", ["frequency", "chunk_size"])
+@pytest.mark.parametrize("value", [0, -1])
+def test_configuration_rejects_a_non_positive_value(field, value):
+    with pytest.raises(ValidationError):
+        ESecuremailEventsConfiguration(intake_key="an-intake-key", **{field: value})

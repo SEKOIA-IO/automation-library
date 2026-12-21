@@ -33,8 +33,8 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 class ESecuremailEventsConfiguration(DefaultConnectorConfiguration):
-    frequency: int = Field(60, description="Batch frequency in seconds")
-    chunk_size: int = Field(1000, description="Max size of chunks for batch processing")
+    frequency: int = Field(60, ge=1, description="Batch frequency in seconds")
+    chunk_size: int = Field(1000, ge=1, description="Max size of chunks for batch processing")
 
 
 class ESecuremailEventsConnector(Connector):
