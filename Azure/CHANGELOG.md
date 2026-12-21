@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-18 - 2.9.12
+
+### Fixed
+
+- Azure Network Watcher: read blobs incrementally: records are forwarded once instead of on every blob update, records written late are no longer dropped, and blobs are downloaded by chunks
+
+## 2026-12-18 - 2.9.11
+
+### Fixed
+
+- Azure Blob connectors: the events lag is measured from the last blob that produced events and is 0 when there is nothing to collect (it was capped at one hour)
+- Azure Blob connectors: a blob that can't be read no longer blocks the collection, and errors are retried after a pause
+
+## 2026-12-18 - 2.9.10
+
+### Fixed
+
+- Azure Key Vault: read blobs incrementally: events are forwarded once instead of on every blob update, blobs are downloaded by chunks, and blobs holding a single event are no longer ignored
+
+## 2026-12-18 - 2.9.9
+
+### Fixed
+
+- Azure Flow Logs: read blobs incrementally: records are forwarded once, records written late are no longer dropped, and blobs are downloaded by chunks
+
+## 2026-12-18 - 2.9.8
+
+### Fixed
+
+- Azure Network Watcher: forward every flow tuple of a record, instead of only the last one
+- Azure Network Watcher: each flow tuple carries the MAC address of the network interface of its flow, instead of the one of the record
+
 ## 2026-12-12 - 2.9.7
 
 ### Changed
