@@ -486,6 +486,18 @@ def test_get_mapped_fields_mirrors_mapping_doc(connector):
     assert set(fields) == {source for source, _ in documented}
 
 
+def test_upgrade_from_the_previous_mapping_resets_the_checkpoint(connector, mocker):
+    connector._save_schema({**connector.get_mapped_fields(), "ipAddresses": "device.ip"})
+    with connector.context as cache:
+        cache["most_recent_date_seen"] = "2023-05-21T10:00:00+00:00"
+    jitter = mocker.patch.object(connector, "_schedule_reset_jitter")
+
+    connector._check_schema_and_reset_if_needed()
+
+    assert connector.most_recent_date_seen is None
+    jitter.assert_called_once()
+
+
 def test_get_assets_skips_unmappable_device(connector, api, mocker):
     with pytest.raises(ValidationError) as error:
         WithSecureDevice.model_validate({})
