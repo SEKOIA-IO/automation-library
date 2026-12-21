@@ -197,7 +197,7 @@ mapping:
     - source: "ipAddresses, ipv6Addresses"
       target: "device.ip"
       type: "string"
-      logic: "First IPv4 address of the comma-separated list without its prefix length; first IPv6 address otherwise"
+      logic: "First IPv4 address of the list (comma- or space-separated) without its prefix length; first IPv6 address otherwise"
       description: "Primary IP address"
 
     - source: "ipAddresses"
