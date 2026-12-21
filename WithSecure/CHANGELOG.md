@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## 2026-12-21 - 2.19.3
+
+### Fixed
+
+- Device asset connector: read the IP and MAC address lists separated by spaces, as the WithSecure API returns them, and not only by commas; a device with several IP addresses in a list lost all of them
+
 ## 2026-12-15 - 2.19.2
 
 ### Changed
