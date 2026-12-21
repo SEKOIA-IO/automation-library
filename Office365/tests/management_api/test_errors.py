@@ -5,6 +5,7 @@ from office365.management_api.errors import (
     GENERIC_HINT,
     PERMISSION_HINT,
     TENANT_NOT_PROVISIONED_HINT,
+    UNAUTHORIZED_HINT,
     ApplicationAuthenticationFailed,
     FailedToActivateO365Subscription,
     FailedToActivateSomeO365Subscriptions,
@@ -88,7 +89,8 @@ TENANT_NOT_FOUND_MESSAGE = "Exception: DataServiceException: Tenant 2c126aec doe
             f"{AUTHENTICATION_HINT} Details: AADSTS7000215: Invalid client secret",
             id="authentication_failed_with_details",
         ),
-        pytest.param(FailedToListO365Subscriptions(status_code=401), True, PERMISSION_HINT, id="listing_401"),
+        pytest.param(FailedToListO365Subscriptions(status_code=401), True, UNAUTHORIZED_HINT, id="listing_401"),
+        pytest.param(FailedToListO365Subscriptions(status_code=403), True, PERMISSION_HINT, id="listing_403"),
         pytest.param(FailedToGetO365AuditContent(status_code=403), True, PERMISSION_HINT, id="content_403"),
         pytest.param(FailedToGetO365SubscriptionContents(status_code=500), False, GENERIC_HINT, id="server_error"),
         pytest.param(

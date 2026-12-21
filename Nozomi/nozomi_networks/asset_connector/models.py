@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic.v1 import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class NozomiCaptureDevice(BaseModel):
@@ -10,8 +10,8 @@ class NozomiCaptureDevice(BaseModel):
     first_activity_time: Optional[str] = None
     last_activity_time: Optional[str] = None
 
-    class Config:
-        extra = "allow"
+    # Numbers sent for string fields are kept as strings, as with pydantic 1
+    model_config = ConfigDict(extra="allow", coerce_numbers_to_str=True)
 
 
 class NozomiAsset(BaseModel):
@@ -44,8 +44,8 @@ class NozomiAsset(BaseModel):
     last_activity_time: Optional[str] = None
     deleted_at: Optional[str] = None
 
-    class Config:
-        extra = "allow"
+    # Numbers sent for string fields are kept as strings, as with pydantic 1
+    model_config = ConfigDict(extra="allow", coerce_numbers_to_str=True)
 
 
 class NozomiAssetPage(BaseModel):
@@ -54,5 +54,5 @@ class NozomiAssetPage(BaseModel):
     result: list[NozomiAsset] = Field(default_factory=list)
     total: Optional[int] = None
 
-    class Config:
-        extra = "allow"
+    # Numbers sent for string fields are kept as strings, as with pydantic 1
+    model_config = ConfigDict(extra="allow", coerce_numbers_to_str=True)

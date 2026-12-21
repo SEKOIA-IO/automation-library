@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson
 import pytest
 from aiolimiter import AsyncLimiter
 from aioresponses import aioresponses
@@ -87,7 +87,7 @@ async def test_trellix_http_client_get_epo_events(
             http_client.epo_events_url(results_start_date, limit=results_limit),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_result).decode("utf-8")),
             },
         )
 
@@ -142,7 +142,7 @@ async def test_trellix_http_client_get_edr_threat_events(
             ),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_result).decode("utf-8")),
             },
         )
 
@@ -198,7 +198,7 @@ async def test_trellix_http_client_get_edr_detection_events(
             ),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_result).decode("utf-8")),
             },
         )
 
@@ -258,7 +258,7 @@ async def test_trellix_http_client_get_edr_affectedhost_events(
             ),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_result).decode("utf-8")),
             },
         )
 
@@ -312,7 +312,7 @@ async def test_trellix_http_client_get_edr_alert_events(
             http_client.edr_alerts_url(results_start_date, limit=results_limit),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_result).decode("utf-8")),
             },
         )
 
@@ -369,7 +369,7 @@ async def test_trellix_http_client_retry(
             http_client.edr_alerts_url(results_start_date, limit=results_limit),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_result).decode("utf-8")),
             },
         )
         result = await http_client.get_edr_alerts(results_start_date, results_limit)
@@ -422,7 +422,7 @@ async def test_trellix_http_client_api_limit_exhausted(
             http_client.edr_alerts_url(results_start_date, limit=results_limit),
             status=200,
             payload={
-                "data": orjson.loads(orjson.dumps(expected_result).decode("utf-8")),
+                "data": meteorjson.loads(meteorjson.dumps(expected_result).decode("utf-8")),
             },
         )
         with patch("asyncio.sleep") as mock_sleep:

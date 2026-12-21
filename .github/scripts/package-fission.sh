@@ -94,8 +94,12 @@ tar -C "$module_dir" \
 
 # Run from the sources: uv writes the local path dependencies (e.g. a vendored
 # sdist) relative to the current directory, and they must be relative to the
-# pylock.toml for the copies made for each Python version
-(cd "$sources" && uv export --frozen --no-dev --no-emit-project --format pylock.toml > pylock.toml)
+# pylock.toml for the copies made for each Python version.
+#
+# Only the runtime dependencies are packaged. `--no-dev` would only leave out the
+# `dev` group: the other groups listed in `[tool.uv] default-groups` of the
+# module (e.g. `lint`, with mypy and ruff) would be installed in the archive.
+(cd "$sources" && uv export --frozen --no-default-groups --no-emit-project --format pylock.toml > pylock.toml)
 
 for python_version in $python_versions; do
   echo "Packaging $module_dir for Python $python_version"

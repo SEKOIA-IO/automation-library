@@ -110,12 +110,12 @@ def test_parse_epoch_ms(test_connector):
 
 
 def test_build_operating_system_empty_returns_none(test_connector, sample_assets):
-    asset = NozomiAsset.parse_obj(sample_assets[0])
+    asset = NozomiAsset.model_validate(sample_assets[0])
     assert test_connector.build_operating_system(asset) is None
 
 
 def test_build_operating_system_other(test_connector, sample_assets):
-    asset = NozomiAsset.parse_obj(sample_assets[1])
+    asset = NozomiAsset.model_validate(sample_assets[1])
     os = test_connector.build_operating_system(asset)
     assert os is not None
     assert os.name == "tvOS"
@@ -123,7 +123,7 @@ def test_build_operating_system_other(test_connector, sample_assets):
 
 
 def test_build_network_interfaces(test_connector, sample_assets):
-    asset = NozomiAsset.parse_obj(sample_assets[1])
+    asset = NozomiAsset.model_validate(sample_assets[1])
     interfaces = test_connector.build_network_interfaces(asset, "plc-01")
     assert interfaces is not None
     assert len(interfaces) == 2
@@ -132,7 +132,7 @@ def test_build_network_interfaces(test_connector, sample_assets):
 
 
 def test_build_device(test_connector, sample_assets):
-    asset = NozomiAsset.parse_obj({**sample_assets[0], "name": "PLC-01"})
+    asset = NozomiAsset.model_validate({**sample_assets[0], "name": "PLC-01"})
     device = test_connector.build_device(asset)
     assert device.uid == asset.id
     assert device.hostname == "plc-01"
@@ -160,7 +160,7 @@ def test_build_device_splits_fqdn_name(test_connector):
 
 
 def test_build_enrichments(test_connector, sample_assets):
-    asset = NozomiAsset.parse_obj(sample_assets[0])
+    asset = NozomiAsset.model_validate(sample_assets[0])
     enrichments = test_connector.build_enrichments(asset)
     names = {e.name for e in enrichments}
     assert "firmware_version" in names
@@ -169,7 +169,7 @@ def test_build_enrichments(test_connector, sample_assets):
 
 
 def test_map_fields_produces_ocsf(test_connector, sample_assets):
-    asset = NozomiAsset.parse_obj(sample_assets[1])
+    asset = NozomiAsset.model_validate(sample_assets[1])
     result = test_connector.map_fields(asset)
     assert isinstance(result, DeviceOCSFModel)
     assert result.class_uid == 5001
@@ -180,7 +180,7 @@ def test_map_fields_produces_ocsf(test_connector, sample_assets):
 
 
 def test_map_fields_json_serializable(test_connector, sample_assets):
-    asset = NozomiAsset.parse_obj(sample_assets[1])
+    asset = NozomiAsset.model_validate(sample_assets[1])
     result = test_connector.map_fields(asset)
     data = result.model_dump(exclude_none=True)
     assert json.dumps(data)
@@ -447,6 +447,19 @@ def test_get_assets_resumes_from_checkpoint_without_losing_same_timestamp(test_c
     with test_connector.context as cache:
         assert cache.get("most_recent_created_at_ms") == 2000
         assert cache.get("most_recent_ids") == ["b", "late"]
+
+
+def test_reset_checkpoint(test_connector):
+    with test_connector.context as cache:
+        cache["most_recent_created_at_ms"] = 2000
+        cache["most_recent_ids"] = ["b"]
+    test_connector._latest_checkpoint = (2000, {"b"})
+
+    test_connector.reset_checkpoint()
+
+    assert test_connector.checkpoint == (None, set())
+    assert test_connector._latest_checkpoint is None
+    assert test_connector.get_mapped_fields() == {}
 
 
 # --- checkpoint lifecycle during a fetch cycle ---

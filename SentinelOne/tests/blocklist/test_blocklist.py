@@ -64,7 +64,7 @@ def test_create_blocklist(symphony_storage, create_blocklist_response):
             json={"data": {"health": "ok"}},
         )
 
-        mock.post(f"https://example.sentinelone.net/web/api/v2.1/restrictions", json=create_blocklist_response)
+        mock.post("https://example.sentinelone.net/web/api/v2.1/restrictions", json=create_blocklist_response)
 
         args = CreateBlocklistItemActionArguments(
             os_type="linux", sha_1=_sha1("test"), filter_group_ids=["3333333333333333333"]
@@ -133,7 +133,7 @@ def test_delete_blocklist(symphony_storage, delete_blocklist_response):
             json={"data": {"health": "ok"}},
         )
 
-        mock.delete(f"https://example.sentinelone.net/web/api/v2.1/restrictions", json=delete_blocklist_response)
+        mock.delete("https://example.sentinelone.net/web/api/v2.1/restrictions", json=delete_blocklist_response)
 
         args = DeleteBlocklistItemActionArguments(ids=["3333333333333333333"])
         action = DeleteBlocklistItemAction(module, symphony_storage)

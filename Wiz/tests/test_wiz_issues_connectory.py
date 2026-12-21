@@ -35,7 +35,7 @@ async def test_wiz_issues_connector(
     http_token,
 ):
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": alerts_response_with_next_page})
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": alerts_response})
 
@@ -58,7 +58,7 @@ async def test_wiz_issues_connector_with_duplicates(
     http_token,
 ):
     with aioresponses() as mocked_responses:
-        mocked_responses.post(auth_url, status=200, payload=http_token.dict())
+        mocked_responses.post(auth_url, status=200, payload=http_token.model_dump())
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": alerts_response_with_next_page})
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": alerts_response_with_next_page})
         mocked_responses.post(tenant_url + "graphql", status=200, payload={"data": alerts_response})

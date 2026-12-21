@@ -21,7 +21,7 @@ def test_push_hash_block(symphony_storage):
         arguments = BlockListModel(
             type="hash",
             rules=[RuleModel(details=HashModel(algorithm="sha256", hash="abcd1234"))],
-        ).dict(exclude_none=True, by_alias=True)
+        ).model_dump(exclude_none=True, by_alias=True)
 
         response = action.run(arguments)
         assert response is not None
@@ -46,7 +46,7 @@ def test_push_path_block(symphony_storage):
         arguments = BlockListModel(
             type="path",
             rules=[RuleModel(details=PathModel(path="/path/to/file"))],
-        ).dict(exclude_none=True, by_alias=True)
+        ).model_dump(exclude_none=True, by_alias=True)
 
         response = action.run(arguments)
         assert response is not None
@@ -82,7 +82,7 @@ def test_push_connection_block(symphony_storage):
                     )
                 )
             ],
-        ).dict(exclude_none=True, by_alias=True)
+        ).model_dump(exclude_none=True, by_alias=True)
 
         response = action.run(arguments)
         assert response is not None
@@ -107,7 +107,7 @@ def test_push_block_error(symphony_storage):
         arguments = BlockListModel(
             type="hash",
             rules=[RuleModel(details=HashModel(algorithm="sha256", hash="abcd1234"))],
-        ).dict(exclude_none=True, by_alias=True)
+        ).model_dump(exclude_none=True, by_alias=True)
         try:
             action.run(arguments)
         except BaseException as e:

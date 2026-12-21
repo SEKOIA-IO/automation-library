@@ -1,10 +1,10 @@
 import csv
 import os
 import queue
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
-from itertools import batched
+from itertools import islice
 from threading import Lock, Thread
 from time import sleep
 
@@ -19,6 +19,13 @@ from gateway_cloud_services.logging import get_logger
 from gateway_cloud_services.metrics import COLLECT_EVENTS_DURATION, EVENTS_LAG, INCOMING_EVENTS, OUTCOMING_EVENTS
 
 logger = get_logger()
+
+
+def batched(iterable: Iterable[str], size: int) -> Generator[tuple[str, ...], None, None]:
+    """itertools.batched, which needs Python 3.12 (the CI tests the module with Python 3.11)."""
+    iterator = iter(iterable)
+    while batch := tuple(islice(iterator, size)):
+        yield batch
 
 
 class SkyhighSWGConfig(DefaultConnectorConfiguration):

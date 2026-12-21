@@ -3,7 +3,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson
 import pytest
 import requests
 import requests_mock
@@ -484,7 +484,7 @@ def acknowledged(incident: dict, updated_id: int) -> dict:
 
 def pushed_incident_ids(trigger) -> list[set[str]]:
     return [
-        {orjson.loads(event)["incident_id"] for event in call.kwargs["events"]}
+        {meteorjson.loads(event)["incident_id"] for event in call.kwargs["events"]}
         for call in trigger.push_events_to_intakes.call_args_list
     ]
 
@@ -587,7 +587,7 @@ def test_next_batch_should_forward_again_an_incident_with_new_events(trigger, me
         trigger.next_batch()
 
     assert pushed_incident_ids(trigger) == [{ssh_incident["id"]}, {ssh_incident["id"]}]
-    second_batch = [orjson.loads(event) for event in trigger.push_events_to_intakes.call_args.kwargs["events"]]
+    second_batch = [meteorjson.loads(event) for event in trigger.push_events_to_intakes.call_args.kwargs["events"]]
     assert any(event.get("USERNAME") == "root" and event.get("timestamp") == 1720684090 for event in second_batch)
 
 

@@ -1,17 +1,18 @@
-from azure_ad.account_validator import AzureADAccountValidator
-from azure_ad.asset_connector.user_assets import EntraIDAssetConnector
-from azure_ad.base import AzureADModule
-from azure_ad.connector_entraid_graph_api import MicrosoftEntraIdGraphApiConnector
-from azure_ad.delete_app import DeleteApplicationAction
-from azure_ad.get_sign_ins import GetSignInsAction, RevokeSignInsSessionsAction
-from azure_ad.get_user_authentication_methods import GetUserAuthenticationMethodsAction
-from azure_ad.user import (
-    DisableUserAction,
-    EnableUserAction,
-    GetUserAction,
-    ResetUserPasswordAction,
-    ResetUserPasswordActionV2,
+from microsoft_entra_id_modules.azure_ad.account_validator import AzureADAccountValidator
+from microsoft_entra_id_modules.azure_ad.actions.action_delete_app import DeleteApplicationAction
+from microsoft_entra_id_modules.azure_ad.actions.action_disable_user import DisableUserAction
+from microsoft_entra_id_modules.azure_ad.actions.action_enable_user import EnableUserAction
+from microsoft_entra_id_modules.azure_ad.actions.action_get_signins import GetSignInsAction
+from microsoft_entra_id_modules.azure_ad.actions.action_get_user import GetUserAction
+from microsoft_entra_id_modules.azure_ad.actions.action_get_user_authentication_methods import (
+    GetUserAuthenticationMethodsAction,
 )
+from microsoft_entra_id_modules.azure_ad.actions.action_reset_user_password import ResetUserPasswordAction
+from microsoft_entra_id_modules.azure_ad.actions.action_reset_user_password_v2 import ResetUserPasswordActionV2
+from microsoft_entra_id_modules.azure_ad.actions.action_revoke_signin import RevokeSignInsSessionsAction
+from microsoft_entra_id_modules.azure_ad.asset_connector.user_assets import EntraIDAssetConnector
+from microsoft_entra_id_modules.azure_ad.connector_entraid_graph_api import MicrosoftEntraIdGraphApiConnector
+from microsoft_entra_id_modules.azure_ad.module import AzureADModule
 
 if __name__ == "__main__":
     module = AzureADModule()
