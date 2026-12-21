@@ -97,6 +97,9 @@ class WithSecureDeviceAssetConnector(AssetConnector):
     # the checkpoint are re-sent
     CHECKPOINT_MARGIN: ClassVar[timedelta] = timedelta(hours=1)
 
+    # renamed in 2.19.3 so that every device is pushed once more with the fixed address parsing
+    CHECKPOINT_KEY: ClassVar[str] = "most_recent_date_seen_v2"
+
     # wait after a failed cycle, doubled per previous failure and capped to the frequency
     ERROR_BACKOFF: ClassVar[int] = 60
 
@@ -119,7 +122,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
     @property
     def most_recent_date_seen(self) -> str | None:
         with self.context as cache:
-            return cache.get("most_recent_date_seen")
+            return cache.get(self.CHECKPOINT_KEY)
 
     @cached_property
     def client(self) -> ApiClient:
@@ -380,7 +383,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
 
     def reset_checkpoint(self) -> None:
         with self.context as cache:
-            cache.pop("most_recent_date_seen", None)
+            cache.pop(self.CHECKPOINT_KEY, None)
         self._latest_time = None
         self.log("Checkpoint reset - all devices will be collected on the next cycle", level="info")
 
@@ -430,7 +433,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
             self.log("Checkpoint not updated: a batch of devices failed to be pushed this cycle", level="warning")
             return
         with self.context as cache:
-            cache["most_recent_date_seen"] = self._latest_time
+            cache[self.CHECKPOINT_KEY] = self._latest_time
         self.log(f"Checkpoint updated to {self._latest_time}", level="debug")
 
     def get_assets(self) -> Generator[DeviceOCSFModel]:

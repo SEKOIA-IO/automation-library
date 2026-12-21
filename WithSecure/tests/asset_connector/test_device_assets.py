@@ -408,7 +408,7 @@ def test_checkpoint_not_moved_when_stopped(connector, api, mocker):
 
 def test_checkpoint_skips_devices_not_updated(connector, api):
     with connector.context as cache:
-        cache["most_recent_date_seen"] = "2023-05-20T13:15:16.550000+00:00"
+        cache[connector.CHECKPOINT_KEY] = "2023-05-20T13:15:16.550000+00:00"
     api.get(API_LIST_DEVICES_URL, json={"items": [SERVER_DEVICE, DESKTOP_DEVICE, MOBILE_DEVICE, RELAY_DEVICE]})
 
     assets = list(connector.get_assets())
@@ -423,7 +423,7 @@ def test_checkpoint_skips_devices_not_updated(connector, api):
 def test_checkpoint_resends_device_updated_during_listing(connector, api):
     # the device was read before its 09:30 update, while a later page moved the checkpoint to 10:00
     with connector.context as cache:
-        cache["most_recent_date_seen"] = "2023-05-21T10:00:00+00:00"
+        cache[connector.CHECKPOINT_KEY] = "2023-05-21T10:00:00+00:00"
     updated = {**MOBILE_DEVICE, "statusUpdateTimestamp": "2023-05-21T09:30:00Z"}
     api.get(API_LIST_DEVICES_URL, json={"items": [SERVER_DEVICE, updated]})
 
@@ -432,7 +432,7 @@ def test_checkpoint_resends_device_updated_during_listing(connector, api):
 
 def test_checkpoint_unchanged_without_newer_device(connector, api):
     with connector.context as cache:
-        cache["most_recent_date_seen"] = "2023-05-21T10:00:00+00:00"
+        cache[connector.CHECKPOINT_KEY] = "2023-05-21T10:00:00+00:00"
     api.get(API_LIST_DEVICES_URL, json={"items": [SERVER_DEVICE, DESKTOP_DEVICE]})
 
     # DESKTOP is at the checkpoint and re-sent
@@ -460,9 +460,28 @@ def test_checkpoint_not_moved_by_partial_listing(connector, api):
     )
 
 
-def test_reset_checkpoint(connector):
+def test_checkpoint_of_the_previous_version_is_ignored(connector, api):
+    assert connector.CHECKPOINT_KEY == "most_recent_date_seen_v2"
     with connector.context as cache:
         cache["most_recent_date_seen"] = "2023-05-21T10:00:00+00:00"
+    api.get(API_LIST_DEVICES_URL, json={"items": [SERVER_DEVICE, DESKTOP_DEVICE, MOBILE_DEVICE]})
+
+    assert [asset.device.uid for asset in connector.get_assets()] == [
+        SERVER_DEVICE["id"],
+        DESKTOP_DEVICE["id"],
+        MOBILE_DEVICE["id"],
+    ]
+
+    connector.update_checkpoint()
+    with connector.context as cache:
+        assert cache["most_recent_date_seen_v2"] == "2023-05-21T10:00:00+00:00"
+        # the key of the previous version is kept: a rollback to it resumes from its own checkpoint
+        assert cache["most_recent_date_seen"] == "2023-05-21T10:00:00+00:00"
+
+
+def test_reset_checkpoint(connector):
+    with connector.context as cache:
+        cache[connector.CHECKPOINT_KEY] = "2023-05-21T10:00:00+00:00"
     connector._latest_time = "2023-05-21T10:00:00+00:00"
 
     connector.reset_checkpoint()
