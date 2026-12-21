@@ -6,10 +6,10 @@ from typing import Any
 from urllib.parse import urljoin
 
 import httpx
-import orjson
+import meteorjson
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
-from pydantic.v1 import Field
+from pydantic import Field
 from sekoia_automation.connector import Connector, DefaultConnectorConfiguration
 from sekoia_automation.storage import PersistentJSON
 
@@ -30,7 +30,7 @@ class UbikaCloudProtectorNextGenBaseConnectorConfiguration(DefaultConnectorConfi
     """
 
     namespace: str = Field(..., description="Namespace")
-    refresh_token: str = Field(..., description="Refresh API token", secret=True)
+    refresh_token: str = Field(..., description="Refresh API token", json_schema_extra={"secret": True})
 
     base_url: str = Field("https://api.ubika.io/", description="API base URL")
     frequency: int = Field(60, description="Batch frequency in seconds", ge=1)
@@ -127,12 +127,12 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
             # Parse the most recent requested date
             most_recent_date = isoparse(most_recent_date_str)
 
-            # Ensure we do not go back more than one month
+            # Ensure we do not go back more than one week
             now = datetime.now(UTC)
-            one_month_ago = now - timedelta(days=30)
-            # If the most recent date is older than one month, set it to one month ago
-            if most_recent_date < one_month_ago:
-                most_recent_date = one_month_ago
+            one_week_ago = now - timedelta(days=7)
+            # If the most recent date is older than one week, set it to one week ago
+            if most_recent_date < one_week_ago:
+                most_recent_date = one_week_ago
 
             # Create a time stepper from the most recent date seen
             return TimeStepper.create_from_time(
@@ -252,6 +252,54 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
         """
         raise NotImplementedError("Subclasses must implement get_event_id()")
 
+    @staticmethod
+    def get_event_timestamp(event: dict) -> int | None:
+        """
+        Extract the event timestamp, in milliseconds, from an event dict.
+
+        Returns:
+            the timestamp, or None if it is missing or malformed
+        """
+        try:
+            return int(event["timestamp"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return None
+
+    def split_events_at_window_end(self, events: list[dict], end_timestamp: int) -> tuple[list[dict], bool]:
+        """
+        Keep the events of the time window and detect when a page goes beyond it.
+
+        Only the first request of a batch carries `filters.toDate`: the next pages are
+        requested with the page token alone, so the API returns them past the end of the window.
+
+        Args:
+            events: one page of events
+            end_timestamp: end of the time window, in milliseconds
+
+        Returns:
+            the events up to the end of the window (events without a valid timestamp are kept),
+            and whether the page contained events after the end of the window
+        """
+        events_in_window = []
+        events_without_timestamp = 0
+        for event in events:
+            timestamp = self.get_event_timestamp(event)
+            if timestamp is None:
+                events_without_timestamp += 1
+                events_in_window.append(event)
+            elif timestamp <= end_timestamp:
+                events_in_window.append(event)
+
+        # Without timestamps, the end of the window cannot be detected and the batch paginates up to now
+        if events_without_timestamp > 0:
+            self.log(
+                message=f"{events_without_timestamp} events without a valid timestamp: "
+                "they cannot be checked against the end of the time window",
+                level="warning",
+            )
+
+        return events_in_window, len(events_in_window) < len(events)
+
     def filter_processed_events(self, events: list[dict]) -> list[dict]:
         """
         Filter out events that have already been processed using the events cache.
@@ -307,8 +355,12 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
                 "pagination.realtime": True,
             },
         ):
-            filtered_events = self.filter_processed_events(events)
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in filtered_events]
+            # Drop the events after the window before deduplication: they must not enter the cache,
+            # the next windows will collect them
+            events_in_window, reached_window_end = self.split_events_at_window_end(events, end_timestamp)
+
+            filtered_events = self.filter_processed_events(events_in_window)
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in filtered_events]
 
             # If the batch is not empty, push it
             if len(batch_of_events) > 0:
@@ -323,6 +375,13 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
                     message="No events to forward",
                     level="info",
                 )
+
+            # With `pagination.realtime=true`, the API returns the events from oldest to newest (UBIKA REST API
+            # reference), so the next pages are all after the end of the window. In this mode, the page token
+            # pulls the events continuously, regardless of `filters.toDate`.
+            if reached_window_end:
+                self.log(message="Reached the end of the time window", level="debug")
+                break
 
         # Just in case
         self.save_events_cache()
