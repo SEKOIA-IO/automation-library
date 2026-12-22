@@ -3,7 +3,7 @@ from abc import abstractmethod
 from functools import cached_property
 from typing import Generator
 
-import orjson
+import meteorjson
 import requests
 from sekoia_automation.connector import Connector
 
@@ -14,6 +14,9 @@ from .metrics import FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
 
 class BeyondTrustBaseConnector(Connector):
     module: BeyondTrustModule
+
+    # Time to wait before the next batch when a batch failed
+    ERROR_BACKOFF_SECONDS = 60
 
     @cached_property
     def client(self) -> ApiClient:
@@ -59,7 +62,7 @@ class BeyondTrustBaseConnector(Connector):
         batch_start_time = time.time()
 
         for events in self.fetch_events():
-            batch_of_events = [orjson.dumps(event).decode("utf-8") for event in events]
+            batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in events]
 
             if len(batch_of_events) > 0:
                 self.log(
@@ -92,3 +95,5 @@ class BeyondTrustBaseConnector(Connector):
                 self.next_batch()
             except Exception as error:
                 self.log_exception(error, message="Failed to forward events")
+                # Avoid hammering the API when the same error occurs at every batch
+                time.sleep(self.ERROR_BACKOFF_SECONDS)
