@@ -298,7 +298,7 @@ mapping:
     - source: "serialNumber"
       target: "device.hw_info.serial_number"
       type: "string"
-      logic: "Serial number without surrounding spaces; null when empty or a placeholder (To Be Filled By O.E.M., Default string, 0...)"
+      logic: "Serial number without surrounding spaces; null when empty or a placeholder (To Be Filled By O.E.M., Default string, one repeated character such as 00000000...)"
       description: "Device serial number"
 
     # DEVICE TIMESTAMPS

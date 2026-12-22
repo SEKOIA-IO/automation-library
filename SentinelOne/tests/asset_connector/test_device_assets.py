@@ -1141,7 +1141,9 @@ def test_map_fields_sends_the_serial_number(test_sentinelone_device_asset_connec
     assert result.device.hw_info.serial_number == "ABC123DEF456GHI"
 
 
-@pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+@pytest.mark.parametrize(
+    "value", [None, "", "  ", "0", "00000000", "XXXXXXXX", "To Be Filled By O.E.M.", "Default string", "NONE"]
+)
 def test_map_fields_leaves_out_a_placeholder_serial_number(
     test_sentinelone_device_asset_connector, sample_agent, value
 ):

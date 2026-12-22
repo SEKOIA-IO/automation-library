@@ -80,7 +80,6 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
     # Values firmware and products put in place of a serial number they do not know
     PLACEHOLDER_IDENTIFIERS = frozenset(
         {
-            "0",
             "default string",
             "n/a",
             "none",
@@ -170,7 +169,7 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
     def get_hardware_info(cls, agent: SentinelOneAgent) -> DeviceHardwareInfo | None:
         """Return the hardware information of the agent: its serial number, None when empty or a placeholder."""
         serial_number = (agent.serialNumber or "").strip()
-        if not serial_number or serial_number.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+        if len(set(serial_number)) <= 1 or serial_number.lower() in cls.PLACEHOLDER_IDENTIFIERS:
             return None
         return DeviceHardwareInfo(serial_number=serial_number)
 
