@@ -474,6 +474,7 @@ class SophosDeviceAssetConnector(AssetConnector):
         """
         self._batches_posted = self._batches_accepted = 0
         self._undelivered_ids = set()
+        self._latest_time = None
         self._cycle_running = True
         try:
             super().asset_fetch_cycle()

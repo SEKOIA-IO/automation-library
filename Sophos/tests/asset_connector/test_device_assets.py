@@ -1374,3 +1374,12 @@ class TestAssetFetchCycle:
 
         connector._stop_event.wait.assert_called_once_with(60)
         assert connector.last_seen_cursor is None
+
+    def test_an_empty_cycle_does_not_save_the_date_of_a_refused_batch(self, connector, monkeypatch):
+        self._run_cycle(connector, monkeypatch, [200, 500])
+        monkeypatch.setattr("time.sleep", MagicMock())
+        monkeypatch.setattr(self.__class__, "ENDPOINTS", ())
+
+        self._run_cycle(connector, monkeypatch, [])
+
+        assert connector.last_seen_cursor is None
