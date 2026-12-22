@@ -23,6 +23,7 @@ from sekoia_automation.asset_connector.models.ocsf.device import (
 )
 from sekoia_automation.asset_connector.models.ocsf.group import Group
 from sekoia_automation.asset_connector.models.ocsf.organization import Organization
+from sekoia_automation.exceptions import AssetConnectorRateLimitError
 from sekoia_automation.storage import PersistentJSON
 
 from sophos_module.asset_connector.model import (
@@ -47,6 +48,7 @@ class SophosDeviceAssetConnector(AssetConnector):
     PRODUCT_VERSION: str = "N/A"
     OCSF_VERSION: str = "1.6.0"
     PAGE_SIZE: int = 500
+    ERROR_RETRY_DELAY: int = 60  # seconds
 
     # Cache deduplication constants
     CACHE_MAX_AGE_DAYS: int = 7
@@ -71,6 +73,7 @@ class SophosDeviceAssetConnector(AssetConnector):
         self._batches_posted = 0
         self._batches_accepted = 0
         self._cycle_running = False
+        self._listing_complete = False
 
     @property
     def last_seen_cursor(self) -> str | None:
@@ -403,6 +406,7 @@ class SophosDeviceAssetConnector(AssetConnector):
         if self.last_seen_cursor:
             params["lastSeenAfter"] = self.last_seen_cursor
 
+        self._listing_complete = False
         while self.running:
             response = self.client.list_endpoints(params)
             response.raise_for_status()
@@ -416,6 +420,7 @@ class SophosDeviceAssetConnector(AssetConnector):
 
             next_key: str | None = data.pages.nextKey if data.pages else None
             if not next_key:
+                self._listing_complete = True
                 break
             params["pageFromKey"] = next_key
 
@@ -462,7 +467,7 @@ class SophosDeviceAssetConnector(AssetConnector):
         self.log("Checkpoint reset - full device re-fetch will occur on next cycle", level="info")
 
     def asset_fetch_cycle(self) -> None:
-        """Run a cycle, then move the cursor only if every batch was accepted.
+        """Run a cycle, then move the cursor only if every page was read and every batch accepted.
 
         The SDK updates the checkpoint after each accepted batch and goes on after a refused one, so the
         endpoints of a refused batch would never be sent again.
@@ -472,11 +477,15 @@ class SophosDeviceAssetConnector(AssetConnector):
         self._cycle_running = True
         try:
             super().asset_fetch_cycle()
-        finally:
-            self._cycle_running = False
-            for device_id in self._undelivered_ids:
-                self._sent_ids.pop(device_id, None)
-            self._save_sent_ids()
+        except AssetConnectorRateLimitError:
+            self._end_cycle()
+            raise
+        except Exception:
+            self._end_cycle()
+            # The SDK starts the next cycle at once after an error
+            self._stop_event.wait(min(self.ERROR_RETRY_DELAY, self.frequency))
+            raise
+        self._end_cycle()
 
         if self._batches_accepted < self._batches_posted:
             self.log(
@@ -485,8 +494,15 @@ class SophosDeviceAssetConnector(AssetConnector):
                 level="warning",
             )
             self._stop_event.wait(self.frequency)
-        elif self._batches_posted:
+        elif self._listing_complete:
             self.update_checkpoint()
+
+    def _end_cycle(self) -> None:
+        """Save the dedup cache without the devices that were not delivered."""
+        self._cycle_running = False
+        for device_id in self._undelivered_ids:
+            self._sent_ids.pop(device_id, None)
+        self._save_sent_ids()
 
     def post_assets_to_api(self, assets: AssetList, asset_connector_api_url: str) -> dict[str, str] | None:
         """Post a batch and note its devices as delivered when it is accepted."""
@@ -494,7 +510,9 @@ class SophosDeviceAssetConnector(AssetConnector):
         accepted_before = self._batches_accepted
         response: dict[str, str] | None = super().post_assets_to_api(assets, asset_connector_api_url)
         if self._batches_accepted > accepted_before:
-            self._undelivered_ids.difference_update(asset.device.uid for asset in assets.items)
+            self._undelivered_ids.difference_update(
+                asset.device.uid for asset in assets.items if isinstance(asset, DeviceOCSFModel)
+            )
         return response
 
     def update_checkpoint(self) -> None:

@@ -1338,3 +1338,39 @@ class TestAssetFetchCycle:
         self._run_cycle(self._restart(connector), monkeypatch, [])
 
         assert self.posted == []
+
+    def test_the_cursor_moves_when_every_device_is_already_known(self, connector, monkeypatch):
+        self._run_cycle(connector, monkeypatch, [200, 200])
+        with connector.context as cache:
+            cache["last_seen_cursor"] = COMPUTER_ENDPOINT_DICT["lastSeenAt"]
+        monkeypatch.setattr("time.sleep", MagicMock())
+
+        self._run_cycle(self._restart(connector), monkeypatch, [])
+
+        assert connector.last_seen_cursor == SERVER_ENDPOINT_DICT["lastSeenAt"]
+
+    def test_the_cursor_is_kept_when_the_connector_stops_between_two_pages(self, connector, monkeypatch):
+        running = [True, False]
+        monkeypatch.setattr(type(connector), "running", property(lambda self: running.pop(0) if running else False))
+        response = MagicMock()
+        response.json.return_value = {"items": [SERVER_ENDPOINT_DICT], "pages": {"nextKey": "page-2"}}
+        connector.client = MagicMock()
+        connector.client.list_endpoints.return_value = response
+        monkeypatch.setattr(f"{__name__}._make_response", lambda *args: None)
+
+        self._run_cycle(connector, monkeypatch, [200])
+
+        assert connector.client.list_endpoints.call_count == 1
+        assert self.posted == [SERVER_ENDPOINT_DICT["id"]]
+        assert connector.last_seen_cursor is None
+
+    def test_a_page_in_error_is_retried_after_a_delay(self, connector, monkeypatch):
+        connector.client = MagicMock()
+        connector.client.list_endpoints.side_effect = ConnectionError("HTTP 503")
+        monkeypatch.setattr(f"{__name__}._make_response", lambda *args: None)
+
+        with pytest.raises(ConnectionError):
+            self._run_cycle(connector, monkeypatch, [])
+
+        connector._stop_event.wait.assert_called_once_with(60)
+        assert connector.last_seen_cursor is None
