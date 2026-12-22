@@ -7,6 +7,7 @@ from typing import Any
 
 from dateutil.parser import isoparse
 from sekoia_automation.asset_connector import AssetConnector
+from sekoia_automation.asset_connector.models.connector import AssetList
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
 from sekoia_automation.asset_connector.models.ocsf.device import (
     Device,
@@ -66,6 +67,10 @@ class SophosDeviceAssetConnector(AssetConnector):
         self.context = PersistentJSON("context.json", self._data_path)
         self._latest_time: str | None = None
         self._sent_ids: dict[str, dict[str, str]] = {}
+        self._undelivered_ids: set[str] = set()
+        self._batches_posted = 0
+        self._batches_accepted = 0
+        self._cycle_running = False
 
     @property
     def last_seen_cursor(self) -> str | None:
@@ -91,7 +96,9 @@ class SophosDeviceAssetConnector(AssetConnector):
             "tenant_id": endpoint.tenant.id if endpoint.tenant else None,
             "isolation_status": endpoint.isolation.status if endpoint.isolation else None,
             "isolation_adminIsolated": endpoint.isolation.adminIsolated if endpoint.isolation else None,
-            "cloud_instanceId": endpoint.cloud.instanceId if endpoint.cloud else None,
+            "cloud_instanceId": (
+                SophosDeviceAssetConnector._identifier_or_none(endpoint.cloud.instanceId) if endpoint.cloud else None
+            ),
         }
 
         try:
@@ -419,7 +426,7 @@ class SophosDeviceAssetConnector(AssetConnector):
     def _identifier_or_none(cls, value: str | None) -> str | None:
         """Return the identifier without surrounding spaces, None when it is empty or a placeholder."""
         value = (value or "").strip()
-        if len(set(value.replace("-", ""))) <= 1 or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+        if not value.strip("0-") or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
             return None
         return value
 
@@ -454,7 +461,48 @@ class SophosDeviceAssetConnector(AssetConnector):
         self._sent_ids = {}
         self.log("Checkpoint reset - full device re-fetch will occur on next cycle", level="info")
 
+    def asset_fetch_cycle(self) -> None:
+        """Run a cycle, then move the cursor only if every batch was accepted.
+
+        The SDK updates the checkpoint after each accepted batch and goes on after a refused one, so the
+        endpoints of a refused batch would never be sent again.
+        """
+        self._batches_posted = self._batches_accepted = 0
+        self._undelivered_ids = set()
+        self._cycle_running = True
+        try:
+            super().asset_fetch_cycle()
+        finally:
+            self._cycle_running = False
+            for device_id in self._undelivered_ids:
+                self._sent_ids.pop(device_id, None)
+            self._save_sent_ids()
+
+        if self._batches_accepted < self._batches_posted:
+            self.log(
+                f"{self._batches_posted - self._batches_accepted} of {self._batches_posted} batches were not "
+                "accepted, the checkpoint is kept and the next cycle sends their devices again",
+                level="warning",
+            )
+            self._stop_event.wait(self.frequency)
+        elif self._batches_posted:
+            self.update_checkpoint()
+
+    def post_assets_to_api(self, assets: AssetList, asset_connector_api_url: str) -> dict[str, str] | None:
+        """Post a batch and note its devices as delivered when it is accepted."""
+        self._batches_posted += 1
+        accepted_before = self._batches_accepted
+        response: dict[str, str] | None = super().post_assets_to_api(assets, asset_connector_api_url)
+        if self._batches_accepted > accepted_before:
+            self._undelivered_ids.difference_update(asset.device.uid for asset in assets.items)
+        return response
+
     def update_checkpoint(self) -> None:
+        """Store the latest date seen. During a cycle, only count the accepted batch."""
+        if self._cycle_running:
+            self._batches_accepted += 1
+            return
+
         if self._latest_time:
             with self.context as cache:
                 cache["last_seen_cursor"] = self._latest_time
@@ -496,6 +544,7 @@ class SophosDeviceAssetConnector(AssetConnector):
                     "fingerprint": current_fp,
                     "cached_at": datetime.now(tz=UTC).isoformat(),
                 }
+                self._undelivered_ids.add(device_id)
                 yield mapped
         except Exception as exc:
             self.log(
@@ -505,7 +554,9 @@ class SophosDeviceAssetConnector(AssetConnector):
             )
             raise
         finally:
-            self._save_sent_ids()
+            # During a cycle, the cache is saved at the end, without the devices of the refused batches
+            if not self._cycle_running:
+                self._save_sent_ids()
 
         self.log(
             f"Sophos device asset collection complete - total={total}, skipped={skipped}, deduplicated={deduplicated}",

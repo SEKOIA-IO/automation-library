@@ -14,6 +14,7 @@ from sekoia_automation.asset_connector.models.ocsf.device import (
     OSTypeId,
     OSTypeStr,
 )
+from sekoia_automation.exceptions import AssetConnectorRateLimitError
 
 from sophos_module.asset_connector.device_assets import SophosDeviceAssetConnector
 from sophos_module.asset_connector.model import (
@@ -430,6 +431,12 @@ class TestMapDeviceFields:
         assert result is not None
         assert result.device.instance_uid is None
 
+    def test_instance_id_of_one_repeated_digit_is_kept(self, connector):
+        ep = _computer_with(cloud=SophosCloud(provider="gcp", instanceId="1111111111111111111"))
+        result = connector.map_device_fields(ep)
+        assert result is not None
+        assert result.device.instance_uid == "1111111111111111111"
+
     def test_endpoint_without_cloud_has_no_instance_id(self, connector):
         result = connector.map_device_fields(_computer_with(cloud=None))
         assert result is not None
@@ -750,6 +757,16 @@ class TestComputeFingerprint:
                 _computer_with(macAddresses=["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"]),
                 _computer_with(macAddresses=["AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:01"]),
                 id="mac_order",
+            ),
+            pytest.param(
+                _computer_with(cloud=SophosCloud(provider="aws", instanceId="i-0000000000000000a")),
+                _computer_with(cloud=SophosCloud(provider="aws", instanceId=" i-0000000000000000a ")),
+                id="spaces_around_the_instance_id",
+            ),
+            pytest.param(
+                _computer_with(cloud=SophosCloud(provider="aws", instanceId="unknown")),
+                _computer_with(cloud=SophosCloud(provider="aws", instanceId="N/A")),
+                id="placeholder_instance_id",
             ),
         ],
     )
@@ -1258,3 +1275,66 @@ class TestGetAssetsEdgeCases:
 
         assert [asset.device.uid for asset in assets] == [SERVER_ENDPOINT_DICT["id"]]
         assert target_id not in connector._sent_ids
+
+
+class TestAssetFetchCycle:
+    ENDPOINTS = (COMPUTER_ENDPOINT_DICT, SERVER_ENDPOINT_DICT)
+
+    def _run_cycle(self, connector, monkeypatch, statuses):
+        """Run a cycle that pushes one asset per batch and return the IDs of the devices posted."""
+        monkeypatch.setenv("ASSET_CONNECTOR_BATCH_SIZE", "1")
+        connector.configuration = {
+            "sekoia_base_url": "https://sekoia.io",
+            "sekoia_api_key": "fake_api_key",
+            "frequency": 60,
+        }
+        _make_response(connector, list(self.ENDPOINTS))
+        session = MagicMock()
+        session.post.side_effect = [
+            MagicMock(status_code=status, text="", headers={}, json=MagicMock(return_value={})) for status in statuses
+        ]
+        connector.__dict__["_http_session"] = session
+        connector._stop_event = MagicMock()
+        try:
+            connector.asset_fetch_cycle()
+        finally:
+            self.posted = [
+                item["device"]["uid"] for call in session.post.call_args_list for item in call.kwargs["json"]["items"]
+            ]
+
+    def _restart(self, connector):
+        restarted = SophosDeviceAssetConnector(module=connector.module, data_path=connector._data_path)
+        restarted.log = MagicMock()
+        restarted.log_exception = MagicMock()
+        return restarted
+
+    @pytest.mark.parametrize("statuses, refused", [([500, 200], 0), ([200, 500], 1)])
+    def test_a_refused_batch_is_sent_again_after_a_restart(self, connector, monkeypatch, statuses, refused):
+        self._run_cycle(connector, monkeypatch, statuses)
+        assert connector.last_seen_cursor is None
+        connector._stop_event.wait.assert_called_once_with(60)
+
+        restarted = self._restart(connector)
+        self._run_cycle(restarted, monkeypatch, [200])
+
+        assert self.posted == [self.ENDPOINTS[refused]["id"]]
+        assert restarted.last_seen_cursor == SERVER_ENDPOINT_DICT["lastSeenAt"]
+
+    def test_a_rate_limited_batch_is_sent_again_after_a_restart(self, connector, monkeypatch):
+        with pytest.raises(AssetConnectorRateLimitError):
+            self._run_cycle(connector, monkeypatch, [200, 429])
+        assert connector.last_seen_cursor is None
+
+        self._run_cycle(self._restart(connector), monkeypatch, [200])
+
+        assert self.posted == [SERVER_ENDPOINT_DICT["id"]]
+
+    def test_nothing_is_sent_twice_once_every_batch_is_accepted(self, connector, monkeypatch):
+        self._run_cycle(connector, monkeypatch, [200, 200])
+        assert connector.last_seen_cursor == SERVER_ENDPOINT_DICT["lastSeenAt"]
+        connector._stop_event.wait.assert_not_called()
+
+        monkeypatch.setattr("time.sleep", MagicMock())
+        self._run_cycle(self._restart(connector), monkeypatch, [])
+
+        assert self.posted == []
