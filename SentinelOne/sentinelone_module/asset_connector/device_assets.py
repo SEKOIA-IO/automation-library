@@ -196,7 +196,10 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
             cursor: Optional cursor for pagination.
 
         Returns:
-            Tuple of (agents list, next cursor) or ([], None) on error.
+            Tuple of (agents list, next cursor).
+
+        Raises:
+            Exception: If the page cannot be fetched.
         """
         try:
             # Build query parameters
@@ -218,6 +221,8 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
             # Extract agents data
             agents_data = response.get("data", [])
             if not agents_data:
+                if response.get("errors"):
+                    raise RuntimeError("SentinelOne returned errors and no agent")
                 self.log("No agents found in response", level="info")
                 return [], None
 
@@ -237,19 +242,26 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
 
         except Exception as e:
             self.log(f"Exception while fetching agents: {e}", level="error")
-            return [], None
+            raise
 
     def list_all_agents(self) -> list[SentinelOneAgent]:
         """Fetch all agents from SentinelOne using pagination.
 
         Returns:
-            List of all agents from SentinelOne.
+            List of all agents from SentinelOne, empty when a page cannot be fetched: the checkpoint
+            does not move, so the next cycle fetches everything again.
         """
-        all_agents = []
+        all_agents: list[SentinelOneAgent] = []
         cursor = None
 
         while True:
-            agents, next_cursor = self.fetch_agents(cursor)
+            try:
+                agents, next_cursor = self.fetch_agents(cursor)
+            except Exception:
+                self.log("Agent collection incomplete, the checkpoint is kept for the next cycle", level="warning")
+                self.new_most_recent_date = None
+                return []
+
             all_agents.extend(agents)
 
             if not next_cursor:

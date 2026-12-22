@@ -138,12 +138,9 @@ def test_fetch_agents_no_response(test_sentinelone_device_asset_connector):
     # Arrange
     test_sentinelone_device_asset_connector._client_mock.get.side_effect = Exception("Connection error")
 
-    # Act
-    agents, next_cursor = test_sentinelone_device_asset_connector.fetch_agents()
-
-    # Assert
-    assert agents == []
-    assert next_cursor is None
+    # Act / Assert
+    with pytest.raises(Exception, match="Connection error"):
+        test_sentinelone_device_asset_connector.fetch_agents()
 
 
 def test_fetch_agents_with_errors(test_sentinelone_device_asset_connector, sample_agent):
@@ -166,19 +163,32 @@ def test_fetch_agents_with_errors(test_sentinelone_device_asset_connector, sampl
 
 
 def test_fetch_agents_exception(test_sentinelone_device_asset_connector):
-    """Test exception handling during agent fetching."""
+    """A failed request is raised, so the caller knows the page is missing."""
     # Arrange
     test_sentinelone_device_asset_connector._client_mock.get.side_effect = Exception("API Error")
 
-    # Act
-    agents, next_cursor = test_sentinelone_device_asset_connector.fetch_agents()
-
-    # Assert
-    assert agents == []
-    assert next_cursor is None
+    # Act / Assert
+    with pytest.raises(Exception, match="API Error"):
+        test_sentinelone_device_asset_connector.fetch_agents()
 
 
 # Tests for list_all_agents method
+@pytest.mark.parametrize("failed_page", [Exception("API Error"), {"data": [], "errors": ["Server error"]}])
+def test_list_all_agents_keeps_the_checkpoint_when_a_page_fails(
+    test_sentinelone_device_asset_connector, sample_agent, failed_page
+):
+    """The agents of the missing pages would never be fetched again if the checkpoint moved."""
+    connector = test_sentinelone_device_asset_connector
+    first_page = {"data": [sample_agent.model_dump()], "pagination": {"nextCursor": "cursor1"}}
+    connector._client_mock.get.side_effect = [first_page, failed_page]
+
+    agents = connector.list_all_agents()
+
+    assert agents == []
+    assert connector._client_mock.get.call_count == 2
+    assert connector.new_most_recent_date is None
+
+
 def test_list_all_agents_success(test_sentinelone_device_asset_connector, sample_agent):
     """Test listing all agents with pagination."""
     # Arrange
