@@ -421,7 +421,9 @@ class TestMapDeviceFields:
         assert result.class_uid == 5001
         assert result.type_uid == 500102
 
-    @pytest.mark.parametrize("instance_id", [None, "", "  ", "unknown", "N/A"])
+    @pytest.mark.parametrize(
+        "instance_id", [None, "", "  ", "0", "00000000-0000-0000-0000-000000000000", "unknown", "N/A"]
+    )
     def test_placeholder_instance_id_is_left_out(self, connector, instance_id):
         ep = _computer_with(cloud=SophosCloud(provider="azure", instanceId=instance_id))
         result = connector.map_device_fields(ep)

@@ -413,13 +413,13 @@ class SophosDeviceAssetConnector(AssetConnector):
             params["pageFromKey"] = next_key
 
     # Values products put in place of an identifier they do not know
-    PLACEHOLDER_IDENTIFIERS = frozenset({"0", "n/a", "none", "not applicable", "not specified", "null", "unknown"})
+    PLACEHOLDER_IDENTIFIERS = frozenset({"n/a", "none", "not applicable", "not specified", "null", "unknown"})
 
     @classmethod
     def _identifier_or_none(cls, value: str | None) -> str | None:
         """Return the identifier without surrounding spaces, None when it is empty or a placeholder."""
         value = (value or "").strip()
-        if not value or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+        if len(set(value.replace("-", ""))) <= 1 or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
             return None
         return value
 
