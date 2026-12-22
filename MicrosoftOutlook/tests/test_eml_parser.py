@@ -102,6 +102,9 @@ class TestExtractURLs:
             "[https://example.com/image.png] <https://example.com/> (https://example.org/path).",
         ) == ["https://example.com/image.png", "https://example.com/", "https://example.org/path"]
 
+    def test_bad_host_does_not_hide_other_links(self):
+        assert _extract_urls('<a href="https://[broken">Link</a>', "https://example.org/") == ["https://example.org/"]
+
     def test_preserves_balanced_brackets_and_encoded_url_data(self):
         assert _extract_urls("", "https://[::1]/ https://example.com/a_(b) https://example.com/?x=%26amp%3B") == [
             "https://[::1]/",
@@ -192,6 +195,14 @@ class TestParseEml:
         assert "mx.google.com" in result["authentication_results"]
         assert len(result["received_headers"]) >= 1
         assert "mail.evil.com" in result["received_headers"][0]
+
+
+def test_missing_msg_dependency_is_explicit():
+    with (
+        patch.dict("sys.modules", {"extract_msg": None}),
+        pytest.raises(RuntimeError, match="extract-msg is required"),
+    ):
+        parse_msg_from_base64("bXNn")
 
 
 class TestParseMsgClose:

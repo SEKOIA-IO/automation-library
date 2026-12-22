@@ -32,6 +32,33 @@ def connector(tmp_path):
     return connector
 
 
+def test_graph_requests_immutable_ids_on_each_page(connector, requests_mock):
+    reader = PhishingReportsConnector(module=connector.module, data_path=connector.data_path)
+    reader.configuration = connector.configuration
+    requests_mock.post(
+        "https://login.microsoftonline.com/tenant/oauth2/v2.0/token",
+        json={"token_type": "Bearer", "access_token": "fixture", "expires_in": 3600},
+    )
+    folder = "https://graph.microsoft.com/v1.0/users/report%40example.com/mailFolders/inbox"
+    requests_mock.get(folder, json={"id": "inbox"})
+    next_page = folder + "/messages?$skip=2"
+    first = requests_mock.get(folder + "/messages", json={"value": [], "@odata.nextLink": next_page})
+    last = requests_mock.get(next_page, json={"value": []})
+    list(reader.iterate())
+    for page in (first, last):
+        assert page.call_count == 1
+        assert page.last_request.headers["Prefer"] == 'IdType="ImmutableId"'
+
+
+def test_repeated_continuation_does_not_advance_checkpoint(connector):
+    before = connector.load_checkpoint()
+    page = {"value": [], "@odata.nextLink": "https://graph.microsoft.com/v1.0/messages?$skip=2"}
+    connector.graph.page.side_effect = [page, page]
+    with pytest.raises(RuntimeError, match="repeated continuation"):
+        list(connector.iterate())
+    assert connector.load_checkpoint() == before
+
+
 def test_pasted_identifiers_keep_checkpoint_and_graph_target(connector):
     checkpoint = connector.checkpoint_path
     connector.configuration = {"intake_key": "test", "user": "\treport@example.com ", "folder": " inbox\r\n"}
@@ -201,6 +228,25 @@ def test_oversized_evidence_emits_explicit_incomplete_event(connector):
     assert result["id"] == "one"
     assert result["processing_errors"]
     assert "body_content" not in result
+
+
+def test_stop_while_graph_returns_a_page_preserves_the_checkpoint(connector):
+    def page(*args):
+        connector._stop_event.set()
+        return {"value": [message()]}
+
+    before = connector.load_checkpoint()
+    connector.graph.page.side_effect = page
+    assert list(connector.iterate()) == []
+    connector.graph.attachments.assert_not_called()
+    assert connector.load_checkpoint() == before
+
+
+def test_report_headers_are_separate_from_original_headers():
+    headers = [{"name": "X-Report", "value": "submitted"}, {"name": "X-Source", "value": "Outlook"}]
+    event = PhishingReportsConnector.build_event(message() | {"internetMessageHeaders": headers})
+    assert event["internet_message_headers"] == {"X-Report": "submitted", "X-Source": "Outlook"}
+    assert event["eml_parsed_data"] == []
 
 
 def test_stop_does_not_checkpoint_an_unprocessed_page(connector):
@@ -424,6 +470,16 @@ def test_compact_success_messages_keep_multiple_original_support(connector, acti
     assert connector.log.call_args.kwargs == {"message": expected, "level": "info"}
 
 
+def test_failure_after_an_acknowledged_submission_keeps_both_counts(connector):
+    connector.log = Mock()
+    connector._activity.update(cycles=1, submissions=1, complete=1, failures=1, delivery_failures=0)
+    connector._report_activity(2.0, 60)
+    summary = connector.log.call_args.kwargs
+    assert summary["level"] == "warning"
+    assert "1 submission processed" in summary["message"]
+    assert "Collection failures: 1 (intake delivery: 0)" in summary["message"]
+
+
 def test_missing_original_is_visible_only_when_present(connector):
     connector.log = Mock()
     connector._activity.update(cycles=1, submissions=1, no_embedded_email=1, events=1)
@@ -564,13 +620,17 @@ def test_intake_initial_422_retries_past_three_attempts_then_acknowledges(connec
         return {"event_ids": ["acknowledged"]}
 
     requests_mock.post("https://intake.sekoia.io/batch", json=response)
-    standard = Retrying(stop=stop_after_attempt(5), wait=wait_exponential(max=10), reraise=True)
+    before_sleep = Mock()
+    standard = Retrying(
+        stop=stop_after_attempt(5), wait=wait_exponential(max=10), before_sleep=before_sleep, reraise=True
+    )
     with (
         patch.object(Connector, "_retry", return_value=standard),
         patch.object(connector._stop_event, "wait", return_value=False) as wait,
     ):
         connector.next_run()
     assert len(attempts) == 5
+    assert before_sleep.call_count == 4
     assert [call.args[0] for call in wait.call_args_list] == [1, 2, 4, 8]
     assert sorted(connector.load_checkpoint()["seen_received"]) == ["one"]
     connector.graph.json.assert_called_once()

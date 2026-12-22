@@ -19,7 +19,8 @@ from microsoft_outlook_modules.action_move_message import MoveMessageAction
 from microsoft_outlook_modules.action_search_messages import SearchMessagesAction
 from microsoft_outlook_modules.attachments import collect_attachments
 from microsoft_outlook_modules.client import ApiClient
-from microsoft_outlook_modules.client.retry import Retry
+from microsoft_outlook_modules.client.retry import Retry, retry_deadline
+from microsoft_outlook_modules.errors import AttachmentError
 from microsoft_outlook_modules.graph import MAX_ATTACHMENT_SIZE, MailGraph
 from microsoft_outlook_modules.message_ids import graph_message_id
 
@@ -207,12 +208,57 @@ def test_binary_download_is_not_misreported_as_email_parse_failure(configured_ac
         assert (action.data_path / result["attachments"][0]["file_path"]).read_bytes() == bytes([0, 1, 255])
 
 
+def test_download_keeps_small_attachment_when_next_file_exceeds_budget(tmp_path):
+    graph = Mock()
+    graph.attachments.return_value = [{"id": "small", "size": 1}, {"id": "large", "size": 1024 * 1024}]
+    graph.attachment_chunks.return_value = [b"a"]
+    files, _, errors = collect_attachments(graph, "u", "m", data_path=tmp_path, max_size_mb=1)
+    graph.attachment_chunks.assert_called_once()
+    assert (tmp_path / files[0]["file_path"]).read_bytes() == b"a"
+    assert "file_path" not in files[1] and "sha256" not in files[1]
+    assert len(errors) == 1 and errors[0]["attachment_id"] == "large"
+
+
+def test_extract_skips_unrelated_text_without_downloading_it():
+    graph = Mock()
+    graph.attachments.return_value = [{"id": "a", "name": "notes.txt", "contentType": "text/plain"}]
+    files, originals, errors = collect_attachments(graph, "u", "m", embedded_only=True)
+    assert files[0]["name"] == "notes.txt"
+    assert not originals and not errors
+    graph.attachment_bytes.assert_not_called()
+
+
+def test_graph_redirect_is_rejected_without_following_location(requests_mock):
+    url = "https://graph.microsoft.com/v1.0/users/u/messages"
+    requests_mock.get(url, status_code=302, headers={"Location": "https://other.example.com/"})
+    with pytest.raises(ValueError, match="Unexpected redirect"):
+        MailGraph(requests.Session()).page(url)
+    assert requests_mock.call_count == 1
+
+
+@pytest.mark.parametrize("content", [b"abc", b"abcd"])
+def test_inline_attachment_enforces_budget_despite_underreported_size(content):
+    # Three bytes fit the encoded length bound for two bytes, but exceed the decoded budget.
+    attachment = {"size": 1, "contentBytes": base64.b64encode(content).decode("ascii")}
+    graph = MailGraph(Mock())
+    with pytest.raises(AttachmentError, match="remaining download budget"):
+        list(graph.attachment_chunks("u", "m", attachment, limit=2))
+
+
 def test_attachment_pagination_fails_explicitly_at_budget():
     graph = MailGraph(Mock())
     graph.page = Mock(return_value={"value": [], "@odata.nextLink": "https://graph.microsoft.com/v1.0/next"})
     with pytest.raises(RuntimeError, match="incomplete"):
         graph.attachments("u", "m")
     assert graph.page.call_count == 50
+
+
+def test_unparseable_retry_delay_does_not_mask_the_http_error():
+    response = requests.Response()
+    response.status_code = 429
+    response.headers["Retry-After"] = "invalid"
+    with patch.object(Retry, "parse_retry_after", side_effect=ValueError):
+        assert retry_deadline(requests.HTTPError(response=response)) is None
 
 
 def test_large_retry_after_is_surfaced_not_shortened():

@@ -50,6 +50,15 @@ def test_multiple_originals_are_isolated_and_retry_identifiers_are_stable():
     assert reordered[0]["report_event_id"] == events[1]["report_event_id"]
 
 
+def test_malformed_safe_link_does_not_discard_other_destinations():
+    raw = report()
+    urls = ["https://nam01.safelinks.protection.outlook.com/?url=https%3A%2F%2F%5Bbroken", "https://example.com/"]
+    raw["eml_parsed_data"][0]["urls"] = urls
+    original = json.loads(build_evidence_events(raw, scope="tenant")[0])["eml_parsed_data"][0]
+    assert original["urls"] == urls
+    assert original["destination_urls"] == ["https://example.com/"]
+
+
 def test_normalized_addresses_and_safe_links_preserve_raw_evidence():
     raw = report()
     before = deepcopy(raw)
@@ -165,7 +174,7 @@ def test_header_reduction_keeps_original_fields():
 
 def test_unparsed_sibling_error_remains_available_as_metadata():
     raw = report()
-    raw["attachments"] = [{"attachment_id": "unparsed"}]
+    raw["attachments"] = [{"attachment_id": key} for key in ("unparsed", "attachment-1", "unrelated")]
     raw["processing_errors"] = [
         {"code": "attachment_processing_failed", "message": "Unavailable", "attachment_id": "unparsed"}
     ]
@@ -173,3 +182,4 @@ def test_unparsed_sibling_error_remains_available_as_metadata():
     assert event["extraction_status"] == "complete"
     assert event["processing_errors"] == []
     assert event["attachments"][0]["processing_errors"] == raw["processing_errors"]
+    assert all("processing_errors" not in item for item in event["attachments"][1:])

@@ -158,6 +158,15 @@ def test_msg_html_respects_bom_or_meta_charset(encoding):
     assert not result.get("processing_errors")
 
 
+def test_msg_with_display_name_only_uses_mapi_sender_address():
+    message = fake_msg()
+    message.sender = "Support Desk"
+    message.getStringStream = Mock(return_value="support@example.org")
+    parsed = parse_msg(message)
+    assert parsed["from"] == "Support Desk"
+    assert parsed["from_addresses"] == ["support@example.org"]
+
+
 def test_declared_html_charset_does_not_require_msg_codepage_properties():
     message = fake_msg(html=b'<meta charset="utf-8">text')
     message.getPropertyVal.side_effect = ValueError("unavailable codepage")
@@ -173,7 +182,9 @@ def test_msg_html_codepage_fallback(codepage, encoding):
     assert not result.get("processing_errors")
 
 
-@pytest.mark.parametrize("payload", [b'<meta charset="invalid-charset">text', b"invalid \xff text", b"\xff\xfe\x00"])
+@pytest.mark.parametrize(
+    "payload", [b'<meta charset="invalid-charset">text', b"invalid \xff text", b"\xff\xfe\x00", b"<\x00p"]
+)
 def test_unknown_or_lossy_msg_encoding_is_explicit_partial_evidence(payload):
     message = fake_msg(html=payload)
     graph = Mock()

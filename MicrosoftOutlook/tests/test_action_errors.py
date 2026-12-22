@@ -311,6 +311,35 @@ def test_oauth_transient_failures_are_distinct_from_invalid_credentials(status, 
     assert detail["outcome_unknown"] is False
 
 
+@pytest.mark.parametrize("may_modify", [False, True])
+def test_unclassified_request_failure_preserves_write_uncertainty(may_modify):
+    detail = describe_error(requests.RequestException("private context"), may_modify=may_modify)
+    assert detail["code"] == "request_failed"
+    assert detail["outcome_unknown"] is may_modify
+    assert not detail["retryable"]
+    assert "private context" not in json.dumps(detail)
+
+
+def test_invalid_retry_header_is_reported_without_its_value():
+    detail = describe_error(requests.exceptions.InvalidHeader("private retry value"))
+    assert detail["code"] == "retry_delay_exceeded"
+    assert detail["retryable"]
+    assert "private retry value" not in json.dumps(detail)
+
+
+@pytest.mark.parametrize("body", [b"<html>private context</html>", b'{"error":"private context"}'])
+def test_malformed_graph_error_does_not_leak_the_response(configured_action, body, caplog):
+    response = requests.Response()
+    response.status_code = 400
+    response._content = body
+    with pytest.raises(requests.HTTPError, match="BadRequest") as error:
+        configured_action(SearchMessagesAction).handle_response(response)
+    detail = describe_error(error.value)
+    assert detail["code"] == "request_rejected"
+    assert "graph_error_code" not in detail
+    assert "private context" not in caplog.text + json.dumps(detail)
+
+
 @pytest.mark.parametrize("candidate", ["ErrorInvalidRecipients", "private address@example.org"])
 def test_graph_diagnostics_retain_only_safe_error_code(candidate, caplog):
     response = requests.Response()
