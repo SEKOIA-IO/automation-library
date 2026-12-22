@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-12 - 0.7.4
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
+## 2026-12-04 - 0.7.3
+
+### Security
+
+- Replace the passwords and the cookie values, wherever they are in an event, with `REDACTED` before forwarding the events: they were kept in the events' raw message
+
+### Fixed
+
+- Forward the tenant identifiers that matched each event (`identifiers`), which the parser maps to `flare.events.identifiers.*`: they were dropped
+
+## 2026-11-25 - 0.7.2
+
+### Changed
+
+- Remove the fields set to `null` from the events, at every level: Flare sends every field of the item's type, most of them `null`. `data` is kept, as `null` when missing, since the parser falls back on the header then
+
 ## 2026-11-19 - 0.7.1
 
 ### Changed

@@ -9,8 +9,8 @@ from typing import AsyncGenerator, ClassVar
 
 from cashews import Cache
 from loguru import logger
-from pydantic.v1 import BaseModel
-from sekoia_automation.aio.helpers.http.token_refresher import GenericTokenRefresher, RefreshedToken
+from pydantic import BaseModel
+from sekoia_automation.http.aio.token_refresher import GenericTokenRefresher, RefreshedToken
 
 
 class CheckpointServiceType(str, Enum):

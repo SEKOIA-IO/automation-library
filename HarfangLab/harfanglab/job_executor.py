@@ -5,7 +5,7 @@ from functools import cached_property
 from typing import Any
 from urllib.parse import urljoin
 
-import orjson
+import meteorjson
 import requests
 from sekoia_automation.action import Action
 
@@ -25,7 +25,7 @@ class JobExecutor(Action, ABC):
 
     def trigger_job(self, target: JobTarget, job: JobAction) -> JobTriggerResult:
         params: dict[str, Any] = {
-            "targets": target.dict(exclude_none=True),
+            "targets": target.model_dump(exclude_none=True),
             "jobs": [job.as_params()],
         }
 
@@ -100,7 +100,7 @@ class JobExecutor(Action, ABC):
         file_path.parent.mkdir(parents=True, exist_ok=True)
 
         with file_path.open("wb") as file:
-            file.write(orjson.dumps(js))
+            file.write(meteorjson.dumps(js))
 
         result_path = file_path.relative_to(self.data_path)
         return str(result_path)

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-21
+## [0.6.0] - 2026-12-22
 
 ### Added
 
@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Accept Internet Message-IDs with or without angle brackets in message searches.
 - Use POST for OAuth token requests and bound Graph request timeouts and retry delays.
+
+## [0.5.2] - 2026-12-12
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0
 
 ## [0.5.1] - 2026-11-03
 
@@ -154,7 +160,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improve error logging
 
 [Unreleased]: https://github.com/SEKOIA-IO/automation-library/commits/develop/MicrosoftOutlook
-[0.6.0]: https://github.com/SEKOIA-IO/automation-library/blob/main/MicrosoftOutlook/CHANGELOG.md#060---2026-12-21
+[0.6.0]: https://github.com/SEKOIA-IO/automation-library/blob/develop/MicrosoftOutlook/CHANGELOG.md#060---2026-12-22
+[0.5.2]: https://github.com/SEKOIA-IO/automation-library/blob/ed6bc7fb08ab9c011269a929e8ad0aa5f8634e7c/MicrosoftOutlook/CHANGELOG.md#052---2026-12-12
 [0.5.1]: https://github.com/SEKOIA-IO/automation-library/blob/68baf4a8aedf003703668f723c06d66495e8d2d6/MicrosoftOutlook/CHANGELOG.md#051---2026-11-03
 [0.5.0]: https://github.com/SEKOIA-IO/automation-library/blob/68baf4a8aedf003703668f723c06d66495e8d2d6/MicrosoftOutlook/CHANGELOG.md#050---2026-10-19
 [0.4.0]: https://github.com/SEKOIA-IO/automation-library/blob/68baf4a8aedf003703668f723c06d66495e8d2d6/MicrosoftOutlook/CHANGELOG.md#040---2026-08-28

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from functools import reduce
 from typing import Any, cast
 
-import orjson
+import meteorjson
 from loguru import logger
 from pydantic.v1 import BaseModel
 from sekoia_automation.aio.connector import AsyncConnector
@@ -211,7 +211,7 @@ class PullFindingsConnector(AsyncConnector):
             data_to_push.extend(self.format_finding(finding, company_id))
 
             if len(data_to_push) >= self.configuration.batch_limit:
-                await self.push_data_to_intakes([orjson.dumps(event).decode("utf-8") for event in data_to_push])
+                await self.push_data_to_intakes([meteorjson.dumps(event).decode("utf-8") for event in data_to_push])
                 pushed_events = len(data_to_push)
                 logger.info("Pushed {0} events to intakes", pushed_events)
                 total_pushed_events += pushed_events
@@ -219,7 +219,7 @@ class PullFindingsConnector(AsyncConnector):
                 self.save_checkpoint(checkpoint)
 
         if len(data_to_push) > 0:
-            await self.push_data_to_intakes([orjson.dumps(event).decode("utf-8") for event in data_to_push])
+            await self.push_data_to_intakes([meteorjson.dumps(event).decode("utf-8") for event in data_to_push])
             pushed_events = len(data_to_push)
             logger.info("Pushed {0} events to intakes", pushed_events)
             total_pushed_events += pushed_events

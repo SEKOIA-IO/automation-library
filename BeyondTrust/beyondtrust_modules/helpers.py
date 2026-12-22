@@ -86,16 +86,43 @@ def parse_session_list(raw: bytes) -> list[str]:
 
     root = etree.fromstring(raw, parser=parser)
     lsids = root.xpath("//ns:session_summary/@lsid", namespaces=namespace)
-    return lsids
+    return [str(lsid) for lsid in lsids]
 
 
-def parse_session_end_time(raw: bytes) -> int:
+def parse_session_end_time(raw: bytes) -> int | None:
+    """Return the end time of a session, or None when the session details have no end time."""
     parser = etree.XMLParser(resolve_entities=False)
     namespace = {"ns": "http://www.beyondtrust.com/sra/namespaces/API/reporting"}
 
     root = etree.fromstring(raw, parser=parser)
     end_time_elem = root.xpath("/ns:session_list/ns:session/ns:end_time/@timestamp", namespaces=namespace)
+    if not end_time_elem:
+        return None
+
     return int(end_time_elem[0])
+
+
+def _parse_jump_group(root: Any, namespace: dict[str, str]) -> dict[str, str]:
+    """Describe the jump group of a session.
+
+    A session can have an empty jump group, or none at all (e.g. a session not started through
+    a Jump Item), so both the name and the type are optional.
+    """
+    elements = root.xpath("/ns:session_list/ns:session/ns:jump_group", namespaces=namespace)
+    if not elements:
+        return {}
+
+    element = elements[0]
+    result: dict[str, str] = {}
+
+    if element.text:
+        result["name"] = element.text
+
+    jump_group_type = element.attrib.get("type")
+    if jump_group_type:
+        result["type"] = jump_group_type
+
+    return result
 
 
 def parse_session(raw: bytes) -> list[dict[str, Any]]:
@@ -105,13 +132,15 @@ def parse_session(raw: bytes) -> list[dict[str, Any]]:
     root = etree.fromstring(raw, parser=parser)
     participants = _parse_participants(root, namespace)
 
-    events_header: dict[str, Any] = {
-        "session_id": root.xpath("/ns:session_list/ns:session/@lsid", namespaces=namespace)[0],
-        "jump_group": {
-            "name": root.xpath("/ns:session_list/ns:session/ns:jump_group/text()", namespaces=namespace)[0],
-            "type": root.xpath("/ns:session_list/ns:session/ns:jump_group/@type", namespaces=namespace)[0],
-        },
-    }
+    session_ids = root.xpath("/ns:session_list/ns:session/@lsid", namespaces=namespace)
+    if not session_ids:
+        raise ValueError("The session details have no session identifier")
+
+    events_header: dict[str, Any] = {"session_id": session_ids[0]}
+
+    jump_group = _parse_jump_group(root, namespace)
+    if jump_group:
+        events_header["jump_group"] = jump_group
 
     for tag in ("primary_customer", "primary_rep"):
         primary = _parse_primary_participant(root, tag, participants, namespace)

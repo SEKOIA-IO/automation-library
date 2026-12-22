@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 
 import feedparser
-import orjson
+import meteorjson
 from apscheduler.schedulers.blocking import BlockingScheduler
 from feedparser import FeedParserDict
 from sekoia_automation.trigger import Trigger
@@ -131,7 +131,7 @@ class RSSTrigger(Trigger):
 
         event_path = work_dir.joinpath("event.json")
         with event_path.open("w") as fp:
-            fp.write(orjson.dumps(event).decode("utf-8"))
+            fp.write(meteorjson.dumps(event).decode("utf-8"))
 
         # Send event
         directory = str(work_dir.relative_to(self._data_path))

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 1.13.4 - 2026-12-16
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.0 and the AWS dependency, so that the Telemetry connector keeps forwarding events after an error recreates its event loop (it failed every push with `Event loop is closed`)
+
+## 1.13.3 - 2026-12-12
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
 ## 1.13.2 - 2026-11-13
 
 ### Fixed

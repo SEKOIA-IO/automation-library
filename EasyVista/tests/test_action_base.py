@@ -43,6 +43,7 @@ def test_non_json_error_is_truncated(make_action, requests_mock, api_url):
 def test_successful_non_json_response_is_rejected(make_action, requests_mock, api_url, body, cls):
     action = make_action(cls)
     requests_mock.get(api_url, text=body)
+    requests_mock.get(api_url.replace("/requests", "/assets"), text=body)
     if cls is EasyVistaAccountValidator:
         assert action.validate() is False
     else:

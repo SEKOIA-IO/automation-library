@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-12
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0
+
+## [1.3.7] - 2026-11-30
+
+### Changed
+
+- Upgrade sekoia-automation-sdk to 1.29.0
+- Wait 10 seconds between two batch pushes to avoid HTTP 429
+
 ## [1.3.6] - 2026-11-19
 
 ### Fixed

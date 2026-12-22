@@ -5,7 +5,6 @@ from pathlib import Path
 from shutil import rmtree
 from tempfile import mkdtemp
 from types import SimpleNamespace
-from typing import List
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -17,7 +16,7 @@ from msgraph.generated.models.sign_in_status import SignInStatus
 from msgraph.generated.models.user_identity import UserIdentity
 from sekoia_automation import constants
 
-from graph_api.client import GraphApi
+from microsoft_entra_id_modules.graph_api.client import GraphApi
 
 
 @pytest.fixture
@@ -32,12 +31,12 @@ def symphony_storage():
 
 
 @pytest.fixture(scope="session")
-def faker_locale() -> List[str]:
+def faker_locale() -> list[str]:
     """
     Configure Faker to use correct locale.
 
     Returns:
-        List[str]:
+        list[str]:
     """
     return ["en"]
 
@@ -54,12 +53,12 @@ def faker_seed() -> int:
 
 
 @pytest.fixture(scope="session")
-def session_faker(faker_locale: List[str], faker_seed: int) -> Faker:
+def session_faker(faker_locale: list[str], faker_seed: int) -> Faker:
     """
     Configure session lvl Faker to use correct seed and locale.
 
     Args:
-        faker_locale: List[str]
+        faker_locale: list[str]
         faker_seed: int
 
     Returns:
@@ -71,19 +70,26 @@ def session_faker(faker_locale: List[str], faker_seed: int) -> Faker:
     return instance
 
 
-@pytest.fixture(scope="session")
-def event_loop():
+@pytest.fixture
+def without_event_loop():
     """
-    Create event loop for pytest.mark.asyncio.
+    Run the test with no current event loop, as when the SDK calls a synchronous entrypoint.
 
-    Yields:
-        loop:
+    Python 3.14 no longer creates one implicitly on `asyncio.get_event_loop()`.
+    Closes the loop the code under test created.
     """
-    loop = asyncio.get_event_loop()
+    asyncio.set_event_loop(None)
 
-    yield loop
+    yield
 
-    loop.close()
+    loop = None
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        pass
+    if loop is not None:
+        loop.close()
+    asyncio.set_event_loop(None)
 
 
 @pytest.fixture

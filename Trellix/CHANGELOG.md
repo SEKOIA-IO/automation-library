@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 1.12.2
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.0: the connectors keep forwarding events after their event loop is recreated
+
+## 2026-12-12 - 1.12.1
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
 ## 2026-11-09 - 1.12.0
 
 ### Added

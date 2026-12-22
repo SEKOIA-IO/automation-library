@@ -3,7 +3,7 @@ import time
 import uuid
 from typing import Any, Deque, Generator, Sequence
 
-import orjson
+import meteorjson
 
 from vadesecure_modules.m365_mixin import EventType, M365Mixin
 
@@ -51,7 +51,7 @@ class M365EventsTrigger(M365Mixin):
 
         event_path = work_dir.joinpath("event.json")
         with event_path.open("w") as fp:
-            fp.write(orjson.dumps(emails).decode("utf-8"))
+            fp.write(meteorjson.dumps(emails).decode("utf-8"))
 
         # Send Event
         directory = str(work_dir.relative_to(self.data_path))

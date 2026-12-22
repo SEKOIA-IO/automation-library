@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 class ExtraHopModuleConfiguration(BaseModel):
     base_url: str = Field(..., description="API base URL")
     client_id: str = Field(..., description="Client ID")
-    client_secret: str = Field(secret=True, description="Client Secret")
+    client_secret: str = Field(description="Client Secret", json_schema_extra={"secret": True})
 
     @property
     def tenant_url(self):
