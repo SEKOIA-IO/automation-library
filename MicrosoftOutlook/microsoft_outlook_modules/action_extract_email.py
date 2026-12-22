@@ -8,11 +8,12 @@ from .action_base import MicrosoftGraphActionBase
 from .attachments import collect_attachments
 from .errors import AttachmentError, describe_error
 from .graph import MailGraph
+from .models import GraphIdentifier
 
 
 class ExtractEmailArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    user: str
+    user: GraphIdentifier
     message_id: str | dict[str, Any]
 
 

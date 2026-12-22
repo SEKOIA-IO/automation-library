@@ -9,12 +9,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from .action_base import MicrosoftGraphActionBase
 from .graph import MailGraph, odata_escape
 from .message_ids import graph_message_id
+from .models import GraphIdentifier
 
 
 class ListMessagesArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    user: str
-    folder: str = "inbox"
+    user: GraphIdentifier
+    folder: GraphIdentifier = "inbox"
     subject_filter: str | None = None
     sender_filter: str | None = None
     email_message_id: str | None = None

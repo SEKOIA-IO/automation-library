@@ -3,6 +3,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .action_base import MicrosoftGraphActionBase
+from .models import GraphIdentifier
 
 
 class SendMessageArguments(BaseModel):
@@ -10,7 +11,7 @@ class SendMessageArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    user: str
+    user: GraphIdentifier
     content: str
     content_type: Literal["text", "html"] = "text"
     bcc: list[str] | None = None

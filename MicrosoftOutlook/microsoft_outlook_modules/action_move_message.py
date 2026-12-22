@@ -7,13 +7,14 @@ from pydantic import BaseModel, ConfigDict
 from .action_base import MicrosoftGraphActionBase
 from .errors import VerificationError, describe_error
 from .graph import MailGraph
+from .models import GraphIdentifier
 
 
 class MoveMessageArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    user: str
+    user: GraphIdentifier
     message_id: str | dict[str, Any]
-    destination_folder: str
+    destination_folder: GraphIdentifier
 
 
 class MoveMessageAction(MicrosoftGraphActionBase):

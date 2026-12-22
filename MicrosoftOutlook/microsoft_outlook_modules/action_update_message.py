@@ -6,6 +6,7 @@ import requests
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .action_base import MicrosoftGraphActionBase
+from .models import GraphIdentifier
 
 
 class UpdateMessageArguments(BaseModel):
@@ -13,7 +14,7 @@ class UpdateMessageArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    user: str
+    user: GraphIdentifier
     message_id: str | dict[str, Any]
     content: str | None = None
     bcc: list[str] | None = None

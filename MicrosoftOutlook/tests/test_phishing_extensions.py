@@ -59,7 +59,9 @@ def test_move_uses_returned_id_for_independent_verification(configured_action, p
         )
         mock.post("https://graph.microsoft.com/v1.0/users/u/messages/old/move", json={"id": "new"})
         mock.get("https://graph.microsoft.com/v1.0/users/u/messages/new", json={"id": "new", "parentFolderId": parent})
-        result = action.run({"user": "u", "message_id": {"message_id": "old"}, "destination_folder": "junkemail"})
+        result = action.run(
+            {"user": " u\t", "message_id": {"message_id": "old"}, "destination_folder": "\tjunkemail "}
+        )
         assert mock.request_history[1].json() == {"destinationId": "junk-id"}
         assert result["execution_status"] == "succeeded"
         assert result["message_id"] == "new"
@@ -103,7 +105,8 @@ def test_folder_search_escapes_odata_and_reports_partial_page(configured_action)
         )
         result = action.run(
             {
-                "user": "u",
+                "user": " u ",
+                "folder": "\tinbox ",
                 "subject_filter": "O'Brien",
                 "sender_filter": "a@example.org",
                 "only_unread": True,

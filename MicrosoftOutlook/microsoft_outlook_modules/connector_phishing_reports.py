@@ -22,14 +22,15 @@ from .client import ApiClient
 from .client.retry import retry_deadline
 from .errors import describe_error
 from .graph import MailGraph
+from .models import GraphIdentifier
 from .phishing_events import build_evidence_events
 
 logger = logging.getLogger(__name__)
 
 
 class PhishingReportsConfiguration(DefaultConnectorConfiguration):
-    user: str = Field(min_length=1)
-    folder: str = "inbox"
+    user: GraphIdentifier
+    folder: GraphIdentifier = "inbox"
     offset_hours: int = Field(default=24, ge=1, le=2160)
     page_size: int = Field(default=25, ge=1, le=100)
     polling_interval: int = Field(default=60, ge=10, le=3600)

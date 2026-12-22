@@ -24,14 +24,17 @@ def test_send_message(configured_action):
         action = configured_action(SendMessageAction)
         result = action.run(
             arguments={
-                "user": "1111",
-                "subject": "Subject",
-                "content": "Hello there",
+                "user": "\t1111 ",
+                "subject": " Subject ",
+                "content": "  Hello there\n",
                 "sender": "john.doe@example.com",
                 "from": "john.doe@example.com",
                 "recipients": ["jane.doe@example.com"],
             }
         )
+        message = mock.last_request.json()["message"]
+        assert message["subject"] == " Subject "
+        assert message["body"]["content"] == "  Hello there\n"
         assert result == {
             "outcome": "succeeded",
             "action": "send_message",
@@ -44,7 +47,7 @@ def test_send_message(configured_action):
             "save_to_sent_items": True,
             "sender": "john.doe@example.com",
             "status": "sent",
-            "subject": "Subject",
+            "subject": " Subject ",
             "target_message_id": None,
             "user": "1111",
         }

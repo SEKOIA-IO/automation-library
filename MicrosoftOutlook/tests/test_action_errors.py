@@ -10,6 +10,7 @@ import requests
 
 from microsoft_outlook_modules.action_delete_message import DeleteMessageAction
 from microsoft_outlook_modules.action_download_attachments import DownloadAttachmentsAction
+from microsoft_outlook_modules.action_export_message import ExportMessageAction
 from microsoft_outlook_modules.action_extract_email import ExtractEmailAction
 from microsoft_outlook_modules.action_forward_message import ForwardMessageAction
 from microsoft_outlook_modules.action_get_message import GetMessageAction
@@ -23,6 +24,7 @@ from microsoft_outlook_modules.errors import describe_error
 CASES = [
     (DeleteMessageAction, "action_delete_message", {"message_id": "m"}),
     (DownloadAttachmentsAction, "action_download_attachments", {"message_id": "m"}),
+    (ExportMessageAction, "action_export_message", {"message_id": "m"}),
     (ExtractEmailAction, "action_extract_email", {"message_id": "m"}),
     (ForwardMessageAction, "action_forward_message", {"message_id": "m", "recipients": ["recipient@example.com"]}),
     (GetMessageAction, "action_get_message", {"message_id": "m"}),
@@ -67,15 +69,32 @@ def failing_client(exc):
 
 
 @pytest.mark.parametrize("cls,name,args", CASES)
-def test_all_actions_report_invalid_arguments_without_calling_graph(configured_action, cls, name, args):
+@pytest.mark.parametrize("blank_user", [False, True])
+def test_all_actions_report_invalid_arguments_without_calling_graph(configured_action, cls, name, args, blank_user):
     action = configured_action(cls)
     client = Mock()
     action.__dict__["client"] = client
-    payload = execute(action, {})
+    payload = execute(action, {"user": " \t\n", **args} if blank_user else {})
     assert payload["results"]["outcome"] == "failed"
     assert payload["results"]["error_details"][0]["code"] == "invalid_arguments"
     assert "Invalid parameters" in payload["error"]
     assert "Traceback" not in payload["error"]
+    assert client.mock_calls == []
+
+
+@pytest.mark.parametrize(
+    "cls,args",
+    [
+        (ListMessagesAction, {"folder": "\t "}),
+        (MoveMessageAction, {"message_id": "m", "destination_folder": " \n"}),
+    ],
+)
+def test_blank_folder_is_rejected_before_graph(configured_action, cls, args):
+    action = configured_action(cls)
+    client = Mock()
+    action.__dict__["client"] = client
+    payload = execute(action, {"user": "u", **args})
+    assert payload["results"]["error_details"][0]["code"] == "invalid_arguments"
     assert client.mock_calls == []
 
 

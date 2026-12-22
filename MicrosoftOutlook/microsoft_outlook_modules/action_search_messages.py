@@ -7,6 +7,7 @@ from .action_base import GraphAPIError, MicrosoftGraphActionBase
 from .errors import ActionInputError, IncompleteResultsError, describe_error
 from .graph import MailGraph
 from .message_ids import graph_message_id
+from .models import GraphIdentifier
 
 
 class SearchMessagesArguments(BaseModel):
@@ -14,7 +15,7 @@ class SearchMessagesArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    user: str
+    user: GraphIdentifier
     email_message_id: str | None = None
     email_local_id: str | None = None
     max_messages_to_return: int = Field(default=10, ge=1, le=100)

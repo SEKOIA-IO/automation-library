@@ -4,6 +4,7 @@ from urllib.parse import quote
 from pydantic import BaseModel, ConfigDict
 
 from .action_base import MicrosoftGraphActionBase
+from .models import GraphIdentifier
 
 
 class GetMessageArguments(BaseModel):
@@ -11,7 +12,7 @@ class GetMessageArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    user: str
+    user: GraphIdentifier
     message_id: str | dict[str, Any]
 
 

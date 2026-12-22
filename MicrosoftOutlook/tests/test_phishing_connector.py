@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 import pytest
 import requests
 from sekoia_automation.connector import Connector
+from sekoia_automation.exceptions import TriggerConfigurationError
 
 from microsoft_outlook_modules import MicrosoftOutlookModule
 from microsoft_outlook_modules.connector_phishing_reports import IntakeDeliveryError, PhishingReportsConnector
@@ -29,6 +30,20 @@ def connector(tmp_path):
     connector.__dict__["graph"] = graph
     connector.save_checkpoint({"cursor": "2026-11-10T08:00:00+00:00", "seen_received": {}})
     return connector
+
+
+def test_pasted_identifiers_keep_checkpoint_and_graph_target(connector):
+    checkpoint = connector.checkpoint_path
+    connector.configuration = {"intake_key": "test", "user": "\treport@example.com ", "folder": " inbox\r\n"}
+    assert connector.checkpoint_path == checkpoint
+    list(connector.iterate())
+    connector.graph.folder.assert_called_once_with("report@example.com", "inbox")
+
+
+@pytest.mark.parametrize("field", ["user", "folder"])
+def test_connector_rejects_blank_identifiers(connector, field):
+    with pytest.raises(TriggerConfigurationError, match=field):
+        connector.configuration = {"intake_key": "test", "user": "report@example.com", field: " \t\n"}
 
 
 def message(identifier="one", received="2026-11-10T08:01:00Z"):

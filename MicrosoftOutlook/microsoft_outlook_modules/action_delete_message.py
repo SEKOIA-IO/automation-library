@@ -3,6 +3,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from .action_base import MicrosoftGraphActionBase
+from .models import GraphIdentifier
 
 
 class DeleteMessageArguments(BaseModel):
@@ -10,7 +11,7 @@ class DeleteMessageArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    user: str
+    user: GraphIdentifier
     message_id: str | dict[str, Any]
 
 
