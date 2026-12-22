@@ -164,16 +164,16 @@ def test_network_errors_are_safe_and_writes_are_not_blindly_retryable(configured
     "cls,name,args", [case for case in CASES if case[0] in {ExtractEmailAction, DownloadAttachmentsAction}]
 )
 @pytest.mark.parametrize("partial", [True, False])
-def test_attachment_errors_keep_partial_results_and_fail_the_sdk_action(configured_action, cls, name, args, partial):
+def test_only_unrecoverable_attachment_errors_fail_the_sdk_action(configured_action, cls, name, args, partial):
     action = configured_action(cls)
     detail = {"code": "not_found", "message": "Attachment not found.", "retryable": False, "outcome_unknown": False}
-    attachments = [{"attachment_id": "good", "base64_content": "YQ=="}] if partial else []
+    attachments = [{"attachment_id": "good", "file_path": "a.bin"}] if partial else []
     parsed = [{"subject": "Recovered original"}] if partial else []
     with patch(f"microsoft_outlook_modules.{name}.collect_attachments", return_value=(attachments, parsed, [detail])):
         payload = execute(action, {"user": "u", **args})
     assert payload["results"]["outcome"] == ("partial" if partial else "failed")
     assert payload["results"]["attachments"] == attachments
-    assert payload["error"]
+    assert bool(payload.get("error")) is not partial
     assert payload["results"]["error_details"] == [detail]
 
 
@@ -239,7 +239,7 @@ def test_move_sdk_error_preserves_execution_and_verification_state(configured_ac
         payload = execute(action, {"user": "u", "message_id": "old", "destination_folder": "junkemail"})
     result = payload["results"]
     assert result["outcome"] == outcome
-    assert bool(payload.get("error")) is (outcome != "succeeded")
+    assert bool(payload.get("error")) is (outcome in {"unknown", "failed"})
     assert result["execution_status"] == ("failed_or_unknown" if scenario.startswith("move_") else "succeeded")
     assert all(not error["retryable"] for error in result["error_details"])
     assert "private-" not in json.dumps(payload)
@@ -267,7 +267,7 @@ def test_scan_budget_exhaustion_keeps_results_but_marks_search_partial(configure
     assert payload["results"]["outcome"] == "partial"
     assert payload["results"]["message_ids"] == ["found"]
     assert payload["results"]["error_details"][0]["code"] == "incomplete_results"
-    assert payload["error"]
+    assert not payload.get("error")
 
 
 @pytest.mark.parametrize(
@@ -290,3 +290,27 @@ def test_oauth_transient_failures_are_distinct_from_invalid_credentials(status, 
     assert detail["code"] == expected_code
     assert detail["retryable"] is retryable
     assert detail["outcome_unknown"] is False
+
+
+@pytest.mark.parametrize("candidate", ["ErrorInvalidRecipients", "private address@example.org"])
+def test_graph_diagnostics_retain_only_safe_error_code(candidate, caplog):
+    response = requests.Response()
+    response.status_code = 400
+    response.request = requests.Request("POST", "https://graph.microsoft.com/").prepare()
+    response._content = json.dumps({"error": {"code": candidate, "message": "sensitive content"}}).encode()
+    detail = describe_error(requests.HTTPError(response=response), may_modify=True)
+    assert detail.get("graph_error_code") == (
+        "ErrorInvalidRecipients" if candidate == "ErrorInvalidRecipients" else None
+    )
+    assert "POST HTTP 400" in caplog.text
+    for private in ("sensitive content", "address@example.org"):
+        assert private not in caplog.text + json.dumps(detail)
+
+
+@pytest.mark.parametrize("status,host", [(429, "graph.microsoft.com"), (503, "login.microsoftonline.com")])
+def test_pre_execution_rejections_are_retryable_for_writes(status, host):
+    response = requests.Response()
+    response.status_code = status
+    response.url = f"https://{host}/"
+    detail = describe_error(requests.HTTPError(response=response), may_modify=True)
+    assert detail["retryable"] and not detail["outcome_unknown"]

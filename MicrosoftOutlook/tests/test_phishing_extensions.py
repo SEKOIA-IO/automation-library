@@ -105,6 +105,9 @@ def test_folder_search_escapes_odata_and_reports_partial_page(configured_action)
             {
                 "user": "u",
                 "subject_filter": "O'Brien",
+                "sender_filter": "a@example.org",
+                "only_unread": True,
+                "timeframe_minutes": 30,
                 "email_message_id": "Mixed@example.com",
                 "max_messages_to_return": 1,
             }
@@ -112,6 +115,9 @@ def test_folder_search_escapes_odata_and_reports_partial_page(configured_action)
         query = mock.last_request.qs["$filter"][0]
         assert query.startswith("receiveddatetime ge ")
         assert "o''brien" in query
+        assert "from/emailaddress/address eq 'a@example.org'" in query
+        assert "isread eq false" in query
+        assert "1900-" not in query
         assert "internetmessageid eq '<mixed@example.com>'" in query
         assert result["has_more"] is True
         assert result["messages"][0]["parent_folder_id"] == "folder"
@@ -185,8 +191,8 @@ def test_one_bad_attachment_does_not_hide_other_evidence(sample_eml_b64):
     assert errors[0]["attachment_id"] == "a"
 
 
-def test_binary_download_is_not_misreported_as_email_parse_failure(configured_action):
-    action = configured_action(DownloadAttachmentsAction)
+def test_binary_download_is_not_misreported_as_email_parse_failure(configured_action, tmp_path):
+    action = DownloadAttachmentsAction(module=configured_action(DownloadAttachmentsAction).module, data_path=tmp_path)
     action.__dict__["client"] = requests.Session()
     with requests_mock.Mocker() as mock:
         mock.get(
@@ -195,7 +201,7 @@ def test_binary_download_is_not_misreported_as_email_parse_failure(configured_ac
         )
         result = action.run({"user": "u", "message_id": "m"})
         assert result["errors"] == []
-        assert result["attachments"][0]["base64_content"] == "AAH/"
+        assert (action.data_path / result["attachments"][0]["file_path"]).read_bytes() == bytes([0, 1, 255])
 
 
 def test_attachment_pagination_fails_explicitly_at_budget():
@@ -280,3 +286,76 @@ def test_invalid_identifier_is_an_sdk_error_without_traceback_or_graph_request(c
     assert payload["results"]["error_details"][0]["code"] == "invalid_arguments"
     client.get.assert_not_called()
     client.request.assert_not_called()
+
+
+def test_unknown_folder_returns_not_found(configured_action):
+    action = configured_action(ListMessagesAction)
+    action.__dict__["client"] = requests.Session()
+    with requests_mock.Mocker() as mock:
+        mock.get("https://graph.microsoft.com/v1.0/users/u/mailFolders/unknown", status_code=404)
+        result = action.run({"user": "u", "folder": "unknown"})
+    assert result["outcome"] == "failed"
+    assert result["error_details"][0]["code"] == "not_found"
+
+
+def test_move_verifies_new_id_without_repeating_post(configured_action):
+    action = configured_action(MoveMessageAction)
+    action.__dict__["client"] = requests.Session()
+    root = "https://graph.microsoft.com/v1.0/users/u"
+    with requests_mock.Mocker() as mock:
+        mock.get(root + "/mailFolders/junkemail", json={"id": "junk", "displayName": "Junk"})
+        post = mock.post(root + "/messages/old/move", json={"id": "new"})
+        verify = mock.get(root + "/messages/new", json={"parentFolderId": "inbox"})
+        result = action.run({"user": "u", "message_id": "old", "destination_folder": "junkemail"})
+    assert post.call_count == verify.call_count == 1
+    assert post.last_request.json() == {"destinationId": "junk"}
+    assert result["verification_status"] == "mismatch"
+    assert result["outcome"] == "partial"
+    assert not action.error_message
+
+
+def test_streamed_attachments_share_budget_and_skip_references(configured_action, tmp_path):
+    action = DownloadAttachmentsAction(module=configured_action(DownloadAttachmentsAction).module, data_path=tmp_path)
+    action.__dict__["client"] = requests.Session()
+    root = "https://graph.microsoft.com/v1.0/users/u/messages/m/attachments"
+    with requests_mock.Mocker() as mock:
+        mock.get(
+            root,
+            json={
+                "value": [
+                    {"id": "ref", "@odata.type": "#microsoft.graph.referenceAttachment"},
+                    {"id": "a", "name": "../unsafe.txt"},
+                    {"id": "b"},
+                ]
+            },
+        )
+        mock.get(root + "/a/$value", content=b"evidence")
+        mock.get(root + "/b/$value", content=bytes(1024 * 1024))
+        result = action.run({"user": "u", "message_id": "m", "max_size_mb": 1})
+        assert len(mock.request_history) == 3
+    assert result["outcome"] == "partial" and not action.error_message
+    ref, a, b = result["attachments"]
+    assert ref["skipped"] == "reference_attachment"
+    assert a["sha256"] == hashlib.sha256(b"evidence").hexdigest()
+    assert a["size"] == 8 and "file_path" not in b
+    assert list(tmp_path.iterdir()) == [tmp_path / a["file_path"]]
+    assert (tmp_path / a["file_path"]).read_bytes() == b"evidence"
+    schema = json.loads((Path(__file__).parents[1] / "action_download_attachments.json").read_text())
+    jsonschema.validate(result, schema["results"])
+
+
+def test_forwarded_message_is_metadata_not_a_failure(configured_action):
+    action = configured_action(ExtractEmailAction)
+    action.__dict__["client"] = requests.Session()
+    root = "https://graph.microsoft.com/v1.0/users/u/messages/m/attachments"
+    with requests_mock.Mocker() as mock:
+        mock.get(root, json={"value": [{"id": "a", "name": "original.eml"}]})
+        mock.get(
+            root + "/a/$value",
+            content=b"Subject: outer\r\nContent-Type: message/rfc822\r\n\r\nSubject: inner\r\n\r\nbody",
+        )
+        result = action.run({"user": "u", "message_id": "m"})
+    assert result["outcome"] == "succeeded"
+    assert result["parsed_emails"][0]["nested_attachments"][0]["nested_email"]
+    schema = json.loads((Path(__file__).parents[1] / "action_extract_email.json").read_text())
+    jsonschema.validate(result, schema["results"])

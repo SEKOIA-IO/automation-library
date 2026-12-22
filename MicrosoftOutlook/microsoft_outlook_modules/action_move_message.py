@@ -73,6 +73,7 @@ class MoveMessageAction(MicrosoftGraphActionBase):
             detail = describe_error(exc, may_modify=True)
             if result["execution_status"] == "succeeded":
                 detail["outcome_unknown"] = True
+                detail["retryable"] = False
             details.append(detail)
             outcome = "unknown" if detail["outcome_unknown"] else "failed"
         result["errors"] = [detail["message"] for detail in details]

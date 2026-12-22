@@ -40,7 +40,7 @@ class MicrosoftGraphActionBase(Action, ABC):
     def report_item_errors(self, result: dict, details: list[dict], outcome: str) -> dict:
         result["outcome"] = outcome
         result["error_details"] = details
-        if details:
+        if details and outcome in {"failed", "unknown"}:
             self.error(f"Action outcome: {outcome}. {details[0]['message']}")
         return result
 

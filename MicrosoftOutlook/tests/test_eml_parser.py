@@ -82,7 +82,7 @@ class TestAttachmentBytes:
         assert result["nested_attachments"][0]["name"] == "original.eml"
         assert result["nested_attachments"][0]["size"] is None
         assert result["nested_attachments"][0]["sha256"] is None
-        assert result["nested_attachments"][0]["processing_error"]
+        assert result["nested_attachments"][0]["nested_email"] is True
 
 
 class TestExtractURLs:

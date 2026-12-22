@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
 ### Added
 
 - Collect user-reported emails from an Exchange Online mailbox and extract attached EML/MSG evidence.
@@ -16,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Return structured action outcomes and errors, retaining partial evidence and identifying uncertain modifications.
+- Return partial evidence without failing the playbook step. Flag failed or uncertain actions as errors.
 - Mark malformed MIME attachments and lossy body decoding as partial evidence, and honor Microsoft backoff delays in the collector.
 - Retry temporary OAuth failures without checkpointing incomplete evidence, and defer Graph calls after throttled post-delivery mailbox updates.
 - Let message searches report missing identifiers through actionable input errors rather than rejecting them before execution.
@@ -152,6 +154,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improve error logging
 
 [Unreleased]: https://github.com/SEKOIA-IO/automation-library/commits/develop/MicrosoftOutlook
+[0.6.0]: https://github.com/SEKOIA-IO/automation-library/blob/main/MicrosoftOutlook/CHANGELOG.md#060---2026-12-21
 [0.5.1]: https://github.com/SEKOIA-IO/automation-library/blob/68baf4a8aedf003703668f723c06d66495e8d2d6/MicrosoftOutlook/CHANGELOG.md#051---2026-11-03
 [0.5.0]: https://github.com/SEKOIA-IO/automation-library/blob/68baf4a8aedf003703668f723c06d66495e8d2d6/MicrosoftOutlook/CHANGELOG.md#050---2026-10-19
 [0.4.0]: https://github.com/SEKOIA-IO/automation-library/blob/68baf4a8aedf003703668f723c06d66495e8d2d6/MicrosoftOutlook/CHANGELOG.md#040---2026-08-28

@@ -1,7 +1,7 @@
 {
   "name": "Download message attachments",
-  "description": "Download message attachments using Microsoft Graph.",
-  "uuid": "a3e6c3ec-7627-5741-b4e9-d2acf0f232a4",
+  "description": "Save message attachments to shared playbook storage and return their paths and SHA-256 hashes.",
+  "uuid": "28c90c45-3282-431d-bd63-4be390dd547b",
   "slug": "download_attachments",
   "docker_parameters": "action_download_attachments",
   "arguments": {
@@ -9,7 +9,8 @@
     "properties": {
       "user": {
         "title": "User",
-        "type": "string"
+        "type": "string",
+        "description": "Mailbox user ID or user principal name (UPN)."
       },
       "message_id": {
         "anyOf": [
@@ -21,14 +22,21 @@
             "type": "object"
           }
         ],
-        "title": "Message Id"
+        "title": "Message Id",
+        "description": "Full Graph message ID from Search or List in this mailbox, or an object containing message_id. Internet Message-IDs are not accepted."
+      },
+      "max_size_mb": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 25,
+        "description": "Total download budget across attachments in MiB."
       }
     },
     "required": [
       "user",
       "message_id"
     ],
-    "title": "ExtractEmailArguments",
     "type": "object"
   },
   "results": {
@@ -43,6 +51,35 @@
               "type": "string",
               "description": "Graph @odata.type supplied for the attachment; empty when absent."
             },
+            "message_id": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            },
+            "attachment_id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "content_type": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "size": {
+              "type": "integer"
+            },
+            "skipped": {
+              "type": "string",
+              "description": "reference_attachment indicates a linked cloud file with no downloaded bytes."
+            },
+            "file_path": {
+              "type": "string",
+              "description": "Relative path in shared playbook storage for a successful download."
+            },
             "detected_format": {
               "type": "string",
               "enum": [
@@ -50,14 +87,14 @@
                 "msg",
                 "unknown"
               ],
-              "description": "Content-based parsing route, independent of filename. msg identifies an OLE signature; successful extraction confirms readable email content."
+              "description": "Format inferred from the first 64 KiB. An OLE signature alone does not confirm a readable MSG."
             }
           }
         }
       },
       "error_details": {
         "type": "array",
-        "description": "Safe structured errors. retryable refers to retrying the whole action; it is false after a modifying request.",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
         "items": {
           "type": "object",
           "required": [
@@ -84,13 +121,71 @@
             },
             "diagnostic_reference": {
               "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
+            },
+            "message_id": {
+              "type": "string"
+            },
+            "attachment_id": {
+              "type": "string"
+            },
+            "attachment_name": {
+              "type": "string"
             }
           }
         }
       },
       "errors": {
         "type": "array",
-        "items": {}
+        "items": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "outcome_unknown"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "outcome_unknown": {
+              "type": "boolean"
+            },
+            "http_status": {
+              "type": "integer"
+            },
+            "diagnostic_reference": {
+              "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
+            },
+            "message_id": {
+              "type": "string"
+            },
+            "attachment_id": {
+              "type": "string"
+            },
+            "attachment_name": {
+              "type": "string"
+            }
+          }
+        }
       },
       "message_id": {
         "type": "string"
@@ -103,7 +198,7 @@
           "failed",
           "unknown"
         ],
-        "description": "Overall action outcome. Partial, failed and unknown outcomes also flag an SDK action error; inspect retained results before retrying."
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
       },
       "user": {
         "type": "string"

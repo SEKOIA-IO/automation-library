@@ -44,11 +44,11 @@ def test_nested_mime_does_not_publish_reconstructed_hash():
     parsed = parse_eml_from_base64(base64.b64encode(outer).decode())
     nested = parsed["nested_attachments"][0]
     assert nested["size"] is None and nested["sha256"] is None
-    assert nested["processing_error"]
+    assert nested["nested_email"] is True
     import json
 
     event = json.loads(build_evidence_events({"id": "r", "eml_parsed_data": [parsed]}, scope="tenant")[0])
-    assert event["extraction_status"] == "partial"
+    assert event["extraction_status"] == "complete"
     assert "hash" not in event["eml_parsed_data"][0]["attachment_files"][0]["file"]
 
 
@@ -82,7 +82,7 @@ def test_msg_nested_failure_produces_partial_action(configured_action):
     assert result["parsed_emails"][0]["subject"] == "Recovered original"
     assert result["error_details"][0]["attachment_name"] == "nested.msg"
     assert result["error_details"][0]["attachment_id"] == "a"
-    assert action.error_message
+    assert not action.error_message
     message.close.assert_called_once()
 
 

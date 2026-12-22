@@ -79,7 +79,9 @@ def test_no_originals_and_failed_or_partial_extractions_are_explicit():
     event = json.loads(build_evidence_events(raw, scope="tenant")[0])
     assert event["extraction_status"] == "no_embedded_email"
     assert event["reported_email_count"] == 0
-    raw["processing_errors"] = [{"error": "Attachment unavailable", "attachment_id": "a"}]
+    raw["processing_errors"] = [
+        {"code": "attachment_processing_failed", "message": "Attachment unavailable", "attachment_id": "attachment-1"}
+    ]
     assert json.loads(build_evidence_events(raw, scope="tenant")[0])["extraction_status"] == "failed"
     raw["eml_parsed_data"] = report()["eml_parsed_data"]
     assert json.loads(build_evidence_events(raw, scope="tenant")[0])["extraction_status"] == "partial"
@@ -119,3 +121,55 @@ def test_message_date_requires_an_explicit_timezone():
     original["date"] = "Tue, 10 Nov 2026 13:56:30 +0100"
     parsed = json.loads(build_evidence_events(raw, scope="tenant")[0])["eml_parsed_data"][0]
     assert parsed["origination_timestamp"] == "2026-11-10T13:56:30+01:00"
+
+
+def test_original_warnings_are_isolated_and_return_path_is_not_sender():
+    raw = report()
+    first = raw["eml_parsed_data"][0]
+    first.update(return_path="bounce@example.org", headers_map={"sender": ["Delegate <delegate@example.org>"]})
+    raw["eml_parsed_data"].append(
+        {"source_attachment_id": "other", "return_path": "bounce@example.org", "from": "Jane Doe"}
+    )
+    raw["processing_errors"] = [{"code": "body_decoding_warning", "message": "Lossy", "attachment_id": "attachment-1"}]
+    a, b = map(json.loads, build_evidence_events(raw, scope="tenant"))
+    assert a["extraction_status"] == "partial"
+    assert a["eml_parsed_data"][0]["sender_addresses"] == ["delegate@example.org"]
+    assert b["extraction_status"] == "complete"
+    assert b["processing_errors"] == []
+    assert b["eml_parsed_data"][0]["sender_addresses"] == b["eml_parsed_data"][0]["from_addresses"] == []
+
+
+def test_truncated_report_without_original_keeps_status():
+    for errors, status in (([], "no_embedded_email"), ([{"code": "bad", "message": "error"}], "failed")):
+        for field in ("body_content", "subject"):
+            raw = report() | {"eml_parsed_data": [], "processing_errors": errors, field: "x" * 260000}
+            event = json.loads(build_evidence_events(raw, scope="tenant")[0])
+            assert event["extraction_status"] == status
+            assert event["content_truncated"]
+            assert event["processing_errors"][-1]["code"] == "evidence_truncated"
+
+
+def test_header_reduction_keeps_original_fields():
+    raw = report()
+    original = raw["eml_parsed_data"][0]
+    values = ["x" * 8192] * 17
+    original.update(headers_map={"x-test": values}, headers=[{"name": "X-Test", "value": value} for value in values])
+    event = json.loads(build_evidence_events(raw, scope="tenant")[0])
+    assert event["content_truncated"]
+    reduced = event["eml_parsed_data"][0]
+    assert reduced["subject"] == original["subject"]
+    assert reduced["urls"] == original["urls"]
+    assert "headers_map" not in reduced
+    assert reduced["headers"] == original["headers"]
+
+
+def test_unparsed_sibling_error_remains_available_as_metadata():
+    raw = report()
+    raw["attachments"] = [{"attachment_id": "unparsed"}]
+    raw["processing_errors"] = [
+        {"code": "attachment_processing_failed", "message": "Unavailable", "attachment_id": "unparsed"}
+    ]
+    event = json.loads(build_evidence_events(raw, scope="tenant")[0])
+    assert event["extraction_status"] == "complete"
+    assert event["processing_errors"] == []
+    assert event["attachments"][0]["processing_errors"] == raw["processing_errors"]

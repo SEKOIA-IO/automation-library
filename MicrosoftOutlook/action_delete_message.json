@@ -34,7 +34,7 @@
       },
       "error_details": {
         "type": "array",
-        "description": "Safe structured errors. retryable refers to retrying the whole action; it is false after a modifying request.",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
         "items": {
           "type": "object",
           "required": [
@@ -61,6 +61,12 @@
             },
             "diagnostic_reference": {
               "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
             }
           }
         }
@@ -73,7 +79,7 @@
           "failed",
           "unknown"
         ],
-        "description": "Overall action outcome. Partial, failed and unknown outcomes also flag an SDK action error; inspect retained results before retrying."
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
       },
       "status": {
         "description": "The execution status",

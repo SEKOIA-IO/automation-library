@@ -5,6 +5,7 @@ import codecs
 import email
 import email.policy
 import hashlib
+import io
 import logging
 import re
 from datetime import datetime
@@ -14,9 +15,27 @@ from html.parser import HTMLParser
 from typing import Any, cast
 from urllib.parse import urlsplit
 
+from .errors import AttachmentError
+
 logger = logging.getLogger(__name__)
 
 _URL_RE = re.compile(r'https?://[^\s"<>\']+', re.IGNORECASE)
+
+
+class BoundedEmailPolicy(email.policy.EmailPolicy):
+    """Check raw folded fields before structured header decoding, including MIME parts."""
+
+    def header_source_parse(self, sourcelines):
+        size = sum(len(line.encode("utf-8", "surrogateescape")) for line in sourcelines)
+        total = getattr(self, "_header_bytes", 0) + size
+        if size > 16 * 1024 or total > 256 * 1024:
+            raise AttachmentError("Email headers exceed the processing limit")
+        object.__setattr__(self, "_header_bytes", total)
+        return super().header_source_parse(sourcelines)
+
+
+def _warning(message: str) -> dict[str, str]:
+    return {"code": "body_decoding_warning", "message": message}
 
 
 def _text_urls(text: str) -> list[str]:
@@ -45,7 +64,7 @@ class _HTMLURLs(HTMLParser):
 
     URL_ATTRIBUTES = frozenset({"href", "src", "action", "formaction", "poster", "background", "cite", "originalsrc"})
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.urls: list[str] = []
         self._hidden_text_depth = 0
@@ -96,6 +115,17 @@ def _extract_eml_parts(part: EmailMessage, result: dict[str, Any], bodies: dict[
         or part.get_content_type() == "message/rfc822"
         or (not part.is_multipart() and part.get_content_type() not in {"text/plain", "text/html"})
     ):
+        if part.get_content_type() == "message/rfc822":
+            result["nested_attachments"].append(
+                {
+                    "name": part.get_filename() or "",
+                    "content_type": "message/rfc822",
+                    "size": None,
+                    "sha256": None,
+                    "nested_email": True,
+                }
+            )
+            return
         raw = part.get_payload(decode=True)
         invalid_base64 = any(
             isinstance(defect, InvalidBase64CharactersDefect | InvalidBase64LengthDefect | InvalidBase64PaddingDefect)
@@ -145,13 +175,13 @@ def _extract_eml_parts(part: EmailMessage, result: dict[str, Any], bodies: dict[
             except UnicodeError:
                 payload = part.get_content(errors="replace")
                 result.setdefault("processing_errors", []).append(
-                    "Email body charset decoding required replacement characters"
+                    _warning("Email body charset decoding required replacement characters")
                 )
             except LookupError:
                 raw_body = cast(bytes, part.get_payload(decode=True) or b"")
                 payload = raw_body.decode("utf-8", errors="replace")
                 result.setdefault("processing_errors", []).append(
-                    "Email body charset is unknown; recovered text using UTF-8"
+                    _warning("Email body charset is unknown; recovered text using UTF-8")
                 )
             if isinstance(payload, str):
                 bodies[body_key].append(payload)
@@ -196,7 +226,7 @@ def _parse_authentication_results(header_value: str) -> dict[str, str]:
 def parse_eml_from_base64(content_b64: str) -> dict[str, Any]:
     """Parse a base64-encoded .eml file and extract structured data."""
     raw_bytes = base64.b64decode(content_b64, validate=True)
-    msg = email.message_from_bytes(raw_bytes, policy=email.policy.default)
+    msg = email.message_from_bytes(raw_bytes, policy=BoundedEmailPolicy())
 
     result: dict[str, Any] = {
         "subject": msg.get("Subject", ""),
@@ -213,7 +243,7 @@ def parse_eml_from_base64(content_b64: str) -> dict[str, Any]:
     }
     result.update(_header_evidence(msg))
     bodies: dict[str, list[str]] = {"body_plain": [], "body_html": []}
-    _extract_eml_parts(msg, result, bodies)
+    _extract_eml_parts(cast(EmailMessage, msg), result, bodies)
     for key, sections in bodies.items():
         result[key] = "\n".join(sections)
 
@@ -298,15 +328,23 @@ def parse_msg_from_base64(content_b64: str) -> dict[str, Any]:
         raise RuntimeError("extract-msg is required for MSG parsing")
 
     raw_bytes = base64.b64decode(content_b64, validate=True)
-    msg = extract_msg.Message(raw_bytes)
+    msg = extract_msg.Message(io.BytesIO(raw_bytes))
     try:
         # extract-msg's .header can synthesize headers from MAPI properties. Only
         # expose the transport header stream as original header evidence.
         transport = _msg_text(getattr(msg, "headerText", None))
         transport = transport.removeprefix("Microsoft Mail Internet Headers Version 2.0").lstrip()
-        headers = email.message_from_string(transport, policy=email.policy.default) if transport else EmailMessage()
+        headers = email.message_from_string(transport, policy=BoundedEmailPolicy()) if transport else EmailMessage()
         html, html_error = _decode_msg_html(msg.htmlBody, msg)
         message_id = _msg_text(msg.messageId)
+        # HTML may be generated from RTF or plain text by extract-msg.
+        native_html = msg.getStream("__substg1.0_10130102") if callable(getattr(msg, "getStream", None)) else None
+        sender_smtp = (
+            _msg_text(msg.getStringStream("__substg1.0_5D01"))
+            if callable(getattr(msg, "getStringStream", None))
+            else ""
+        )
+
         result: dict[str, Any] = {
             "subject": _msg_text(msg.subject),
             "from": _msg_text(msg.sender),
@@ -316,12 +354,18 @@ def parse_msg_from_base64(content_b64: str) -> dict[str, Any]:
             "message_id": message_id,
             "body_plain": msg.body or "",
             "body_html": html,
+            "body_html_source": ("native" if native_html else "derived") if html else "absent",
             "urls": [],
             "nested_attachments": [],
         }
         result.update(_header_evidence(headers))
+        if "@" in sender_smtp and "@" not in result["from"]:
+            result["from_addresses"] = [sender_smtp]
+        for field in ("to", "cc"):
+            # extract-msg uses semicolons even when the transport header used commas.
+            result[field] = result[field].replace(";", ",")
         if html_error:
-            result["processing_errors"] = [html_error]
+            result["processing_errors"] = [_warning(html_error)]
 
         for att in msg.attachments:
             att_name = (
@@ -330,6 +374,11 @@ def parse_msg_from_base64(content_b64: str) -> dict[str, Any]:
                 or "unknown"
             )
             att_data = getattr(att, "data", None)
+            if getattr(getattr(att, "type", None), "name", "") == "MSG":
+                result["nested_attachments"].append(
+                    {"name": att_name, "size": None, "sha256": None, "nested_email": True}
+                )
+                continue
             if not isinstance(att_data, bytes):
                 result["nested_attachments"].append(
                     {

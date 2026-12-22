@@ -1,7 +1,7 @@
 {
   "name": "Move a message to a folder",
   "description": "Move a message to a folder using Microsoft Graph.",
-  "uuid": "d15160ec-29f4-5c7e-bff1-ff2f13d7a8a7",
+  "uuid": "5f4d6f6d-379d-41fe-9907-4e64bada9ada",
   "slug": "move_message",
   "docker_parameters": "action_move_message",
   "arguments": {
@@ -9,7 +9,8 @@
     "properties": {
       "user": {
         "title": "User",
-        "type": "string"
+        "type": "string",
+        "description": "Mailbox user ID or user principal name (UPN)."
       },
       "message_id": {
         "anyOf": [
@@ -21,7 +22,8 @@
             "type": "object"
           }
         ],
-        "title": "Message Id"
+        "title": "Message Id",
+        "description": "Full Graph message ID from Search or List in this mailbox, or an object containing message_id. Internet Message-IDs are not accepted."
       },
       "destination_folder": {
         "title": "Destination Folder",
@@ -34,7 +36,6 @@
       "message_id",
       "destination_folder"
     ],
-    "title": "MoveMessageArguments",
     "type": "object"
   },
   "results": {
@@ -48,7 +49,7 @@
       },
       "error_details": {
         "type": "array",
-        "description": "Safe structured errors. retryable refers to retrying the whole action; it is false after a modifying request.",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
         "items": {
           "type": "object",
           "required": [
@@ -75,13 +76,21 @@
             },
             "diagnostic_reference": {
               "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
             }
           }
         }
       },
       "errors": {
         "type": "array",
-        "items": {}
+        "items": {
+          "type": "string"
+        }
       },
       "execution_status": {
         "type": "string"
@@ -103,7 +112,7 @@
           "failed",
           "unknown"
         ],
-        "description": "Overall action outcome. Partial, failed and unknown outcomes also flag an SDK action error; inspect retained results before retrying."
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
       },
       "parent_folder_id": {
         "type": [

@@ -17,9 +17,10 @@ from tenacity import stop_when_event_set
 
 from . import MicrosoftOutlookModule
 from .action_base import MicrosoftGraphActionBase
-from .attachments import collect_attachments
+from .attachments import MAX_ATTACHMENT_ATTEMPTS, collect_attachments, defer_collection
 from .client import ApiClient
 from .client.retry import retry_deadline
+from .errors import describe_error
 from .graph import MailGraph
 from .phishing_events import build_evidence_events
 
@@ -65,8 +66,6 @@ class PhishingReportsConnector(Connector):
     def _report_activity(self, duration: float, delay: int) -> None:
         # Emit one compact connector-log entry per run, including idle runs.
         # Additional per-step details stay in runtime logs to avoid multiplying API logs.
-        if not any(self._activity.values()):
-            return
         activity = self._activity
         if activity["submissions"]:
             collected = (
@@ -162,7 +161,6 @@ class PhishingReportsConnector(Connector):
             ),
             level="info",
         )
-        last_duration = 0.0
         while self.running:
             delay = self.configuration.polling_interval
             cycle_started = monotonic()
@@ -183,7 +181,7 @@ class PhishingReportsConnector(Connector):
                     self._activity["delivery_failures"] += 1
                     message = "Failed to deliver events to intake; checkpoint unchanged"
                 else:
-                    message = "Failed to collect phishing reports; checkpoint unchanged"
+                    message = "Failed to collect phishing reports; unacknowledged messages will be retried"
                 self.log_exception(exc, message=message)
             deadline = getattr(self, "_graph_retry_at", None)
             if deadline is not None:
@@ -198,7 +196,6 @@ class PhishingReportsConnector(Connector):
                 logger.info("More pages available. Fetching next batch immediately")
             self._report_activity(last_duration, delay)
             self._stop_event.wait(delay)
-        self._report_activity(last_duration, 0)
         self.log(message="Phishing report connector stopped", level="info")
 
     @property
@@ -216,7 +213,7 @@ class PhishingReportsConnector(Connector):
             datetime.fromisoformat(state["cursor"].replace("Z", "+00:00"))
             return state
         cursor = datetime.now(UTC) - timedelta(hours=self.configuration.offset_hours)
-        state = {"cursor": cursor.isoformat(), "seen_ids": [], "next_link": None}
+        state = {"cursor": cursor.isoformat(), "seen_received": {}}
         # Anchor the initial window before any external call, without acknowledging messages.
         self.save_checkpoint(state)
         return state
@@ -229,32 +226,38 @@ class PhishingReportsConnector(Connector):
     def iterate(self) -> Generator[tuple[list[EventType], datetime | None]]:
         state = self.load_checkpoint()
         user = self.configuration.user
-        url = state.get("next_link")
-        params = None
-        cursor = datetime.fromisoformat(state["cursor"].replace("Z", "+00:00"))
-        seen = state.get("seen_received", {identifier: state["cursor"] for identifier in state["seen_ids"]})
+        cursor = datetime.fromisoformat(state["cursor"])
+        seen = dict(state["seen_received"])
+        attempts = state.get("attachment_attempts", {})
         lower_bound = cursor - timedelta(seconds=self.configuration.overlap_seconds) if seen else cursor
-        if not url:
-            folder = self.graph.folder(user, self.configuration.folder)
-            url = f"{self.graph.user_path(user)}/mailFolders/{quote(folder['id'], safe='')}/messages"
-            params = {
-                "$filter": f"receivedDateTime ge {lower_bound.isoformat()}",
-                "$orderby": "receivedDateTime asc",
-                "$top": self.configuration.page_size,
-                "$select": "id,subject,from,sender,replyTo,toRecipients,ccRecipients,bccRecipients,"
-                "receivedDateTime,sentDateTime,body,bodyPreview,hasAttachments,isRead,"
-                "importance,internetMessageId,internetMessageHeaders,webLink,"
-                "conversationId,parentFolderId,flag",
-            }
-        try:
+        folder = self.graph.folder(user, self.configuration.folder)
+        url = f"{self.graph.user_path(user)}/mailFolders/{quote(folder['id'], safe='')}/messages"
+        params: dict[str, Any] | None = {
+            "$filter": f"receivedDateTime ge {lower_bound.isoformat()}",
+            "$orderby": "receivedDateTime asc",
+            "$top": self.configuration.page_size,
+            "$select": "id,subject,from,sender,replyTo,toRecipients,ccRecipients,bccRecipients,"
+            "receivedDateTime,sentDateTime,body,bodyPreview,hasAttachments,isRead,"
+            "importance,internetMessageId,internetMessageHeaders,webLink,"
+            "conversationId,parentFolderId,flag",
+        }
+        # Restart from the acknowledged time range. Offsets become stale when
+        # messages move. Only page past already acknowledged records in this run.
+        visited: set[str] = set()
+        while self.running:
             payload = self.graph.page(url, params)
-        except Exception as exc:
-            response = getattr(exc, "response", None)
-            if state.get("next_link") and response is not None and response.status_code == 410:
-                # Resume from the acknowledged time window if a Graph continuation has expired.
-                self.save_checkpoint({**state, "next_link": None})
-            raise
-        messages = payload.get("value", [])
+            messages = payload.get("value", [])
+            continuation = payload.get("@odata.nextLink")
+            if not continuation or any(m["id"] not in seen for m in messages):
+                break
+            if continuation in visited:
+                raise RuntimeError("Graph returned a repeated continuation")
+            visited.add(continuation)
+            url, params = continuation, None
+        else:
+            return
+
+        failure = None
         logger.info("Fetched %s messages from Microsoft Graph", len(messages))
         events: list[EventType] = []
         page_activity = dict.fromkeys(
@@ -270,13 +273,27 @@ class PhishingReportsConnector(Connector):
                 skipped += 1
                 continue
             event = self.build_event(message)
-            attachments, parsed, errors = collect_attachments(
-                self.graph,
-                user,
-                message["id"],
-                embedded_only=True,
-                raise_retryable=True,
-            )
+            identifier = message["id"]
+            attachments: list[dict[str, Any]] = []
+            parsed: list[dict[str, Any]] = []
+            errors: list[dict[str, Any]] = []
+            if message.get("hasAttachments") is not False:
+                count = attempts.get(identifier, 0) + 1
+                try:
+                    attachments, parsed, errors = collect_attachments(
+                        self.graph, user, identifier, embedded_only=True, collection_attempt=count
+                    )
+                except Exception as exc:
+                    detail = describe_error(exc)
+                    if defer_collection(detail):
+                        raise
+                    if detail["retryable"] and count < MAX_ATTACHMENT_ATTEMPTS:
+                        # Commit only the preceding reports after the intake acknowledges them.
+                        attempts = {identifier: count}
+                        failure = exc
+                        break
+                    errors = [{"message_id": identifier, **detail}]
+            attempts.pop(identifier, None)
             event.update(
                 attachments=attachments, eml_parsed_data=parsed, processing_errors=errors, collection_mailbox=user
             )
@@ -308,9 +325,8 @@ class PhishingReportsConnector(Connector):
         self.save_checkpoint(
             {
                 "cursor": cursor.isoformat(),
-                "seen_ids": sorted(seen),
                 "seen_received": seen,
-                "next_link": payload.get("@odata.nextLink"),
+                "attachment_attempts": attempts if failure else {},
             }
         )
         # Count processed submissions only after delivery and checkpoint persistence.
@@ -330,6 +346,9 @@ class PhishingReportsConnector(Connector):
                     # Delivery and its checkpoint are already committed. Stop optional
                     # mailbox writes and defer every subsequent Graph call instead.
                     break
+
+        if failure is not None:
+            raise failure
 
     @staticmethod
     def build_event(msg: dict) -> dict[str, Any]:

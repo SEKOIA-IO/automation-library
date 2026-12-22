@@ -623,6 +623,7 @@ def test_search_messages_fallback_scan_limit_signals(
         assert result["messages"] == []
         assert result["has_more"] is expected_has_more
         assert result["scan_limit_reached"] is True
+        assert result["outcome"] == "partial" and not action.error_message
         assert len(mock.request_history) == expected_request_count
 
 

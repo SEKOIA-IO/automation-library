@@ -1,5 +1,6 @@
 """Bounded Graph mail operations shared by Outlook actions and connector."""
 
+from collections.abc import Iterator
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -80,25 +81,32 @@ class MailGraph:
         )
 
     def attachment_bytes(self, user: str, message_id: str, attachment: dict[str, Any]) -> bytes:
+        return b"".join(self.attachment_chunks(user, message_id, attachment, MAX_ATTACHMENT_SIZE))
+
+    def attachment_chunks(self, user: str, message_id: str, attachment: dict[str, Any], limit: int) -> Iterator[bytes]:
+        """Bound both inline Graph content and streamed bytes, regardless of advertised size."""
         import base64
 
-        if (attachment.get("size") or 0) > MAX_ATTACHMENT_SIZE:
-            raise AttachmentError("Attachment exceeds the 4 MiB processing limit")
+        error = (
+            "Attachment exceeds the 4 MiB processing limit"
+            if limit == MAX_ATTACHMENT_SIZE
+            else "Attachment exceeds remaining download budget"
+        )
+        if (attachment.get("size") or 0) > limit:
+            raise AttachmentError(error)
         content = attachment.get("contentBytes")
         if content is not None:
-            if len(content) > ((MAX_ATTACHMENT_SIZE + 2) // 3) * 4:
-                raise AttachmentError("Attachment exceeds the 4 MiB processing limit")
+            if len(content) > ((limit + 2) // 3) * 4:
+                raise AttachmentError(error)
             raw = base64.b64decode(content, validate=True)
-        else:
-            url = f"{self.message_url(user, message_id)}/attachments/{quote(attachment['id'], safe='')}/$value"
-            # A streamed download enforces the limit even when Graph omits/understates size.
-            with self.request("GET", url, stream=True) as response:
-                chunks = bytearray()
-                for chunk in response.iter_content(chunk_size=65536):
-                    chunks.extend(chunk)
-                    if len(chunks) > MAX_ATTACHMENT_SIZE:
-                        raise AttachmentError("Attachment exceeds the 4 MiB processing limit")
-                raw = bytes(chunks)
-        if len(raw) > MAX_ATTACHMENT_SIZE:
-            raise AttachmentError("Attachment exceeds the 4 MiB processing limit")
-        return raw
+            if len(raw) > limit:
+                raise AttachmentError(error)
+            yield raw
+            return
+        url = f"{self.message_url(user, message_id)}/attachments/{quote(attachment['id'], safe='')}/$value"
+        with self.request("GET", url, stream=True) as response:
+            for chunk in response.iter_content(chunk_size=65536):
+                limit -= len(chunk)
+                if limit < 0:
+                    raise AttachmentError(error)
+                yield chunk

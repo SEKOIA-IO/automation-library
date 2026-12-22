@@ -1,4 +1,5 @@
 from typing import Any
+from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict
 
@@ -28,7 +29,8 @@ class GetMessageAction(MicrosoftGraphActionBase):
         )
 
         response = self.client.get(
-            f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages/{message_id}",
+            f"https://graph.microsoft.com/v1.0/users/{quote(user_id_or_principal_name, safe='@')}"
+            f"/messages/{quote(message_id, safe='')}",
             timeout=60,
         )
         self.handle_response(response)

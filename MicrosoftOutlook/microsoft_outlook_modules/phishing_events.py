@@ -12,7 +12,7 @@ from sekoia_automation.constants import EVENT_BYTES_MAX_SIZE
 
 
 def _addresses(value: str) -> list[str]:
-    return list(dict.fromkeys(address for _, address in getaddresses([value]) if address))
+    return list(dict.fromkeys(address for _, address in getaddresses([value]) if "@" in address))
 
 
 def _destinations(urls: list[str]) -> list[str]:
@@ -39,8 +39,8 @@ def _destinations(urls: list[str]) -> list[str]:
 def _prepare_original(original: dict[str, Any]) -> dict[str, Any]:
     result = deepcopy(original)
     for field in ("from", "to", "cc", "reply_to"):
-        result[f"{field}_addresses"] = _addresses(str(result.get(field) or ""))
-    result["sender_addresses"] = _addresses(str(result.get("return_path") or ""))
+        result.setdefault(f"{field}_addresses", _addresses(str(result.get(field) or "")))
+    result["sender_addresses"] = _addresses(", ".join(result.get("headers_map", {}).get("sender", [])))
     date = str(result.get("date") or "")
     if date:
         try:
@@ -79,23 +79,42 @@ def build_evidence_events(report: dict[str, Any], *, scope: str) -> list[str]:
     """
     originals = report.get("eml_parsed_data") or []
     errors = report.get("processing_errors") or []
+    # A failed sibling has no original of its own. Preserve the error on its
+    # attachment metadata without marking unrelated originals as partial.
+    if originals and errors and report.get("attachments"):
+        parsed_ids = {item.get("source_attachment_id") for item in originals}
+        attachments = [dict(item) for item in report["attachments"]]
+        for item in attachments:
+            identifier = item.get("attachment_id")
+            if identifier and identifier not in parsed_ids:
+                failures = [err for err in errors if err.get("attachment_id") == identifier]
+                if failures:
+                    item["processing_errors"] = failures
+        report = report | {"attachments": attachments}
     events = []
     for index, original in enumerate(originals or [None]):
         event = {key: value for key, value in report.items() if key != "eml_parsed_data"}
+        source_id = original.get("source_attachment_id") if original else None
         nested_errors = (
             []
             if original is None
             else [
-                {"attachment_name": item.get("name", ""), "error": item["processing_error"]}
+                {
+                    "code": "nested_attachment_unavailable",
+                    "message": item["processing_error"],
+                    "attachment_name": item.get("name", ""),
+                    "attachment_id": source_id,
+                }
                 for item in original.get("nested_attachments", [])
                 if item.get("processing_error")
             ]
         )
-        event["processing_errors"] = [*errors, *nested_errors]
+        event["processing_errors"] = [
+            err for err in errors if not original or not err.get("attachment_id") or err["attachment_id"] == source_id
+        ] + nested_errors
         status = "partial" if event["processing_errors"] else "complete"
         if original is None:
             status = "failed" if errors else "no_embedded_email"
-        source_id = original.get("source_attachment_id") if original else None
         identity = [
             scope,
             report.get("collection_mailbox"),
@@ -118,15 +137,26 @@ def build_evidence_events(report: dict[str, Any], *, scope: str) -> list[str]:
             # Retain independently useful evidence before falling back to reference-only metadata.
             event.pop("body_content", None)
             event.pop("body_preview", None)
+            event.pop("internet_message_headers", None)
             for parsed in event["eml_parsed_data"]:
                 parsed.pop("body_html", None)
                 parsed.pop("body_plain", None)
+                parsed.pop("headers_map", None)
+                # Retain ordered headers and the received_headers used by the companion intake.
             event["content_truncated"] = True
-            event["extraction_status"] = "partial"
+            if original is not None:
+                event["extraction_status"] = "partial"
             event["processing_errors"].append(
-                {"error": "Evidence exceeds intake size limit; retrieve source via Graph"}
+                {
+                    "code": "evidence_truncated",
+                    "message": "Evidence exceeds intake size limit; retrieve source via Graph",
+                }
             )
             encoded = json.dumps(event)
+            if len(encoded.encode()) > EVENT_BYTES_MAX_SIZE:
+                for parsed in event["eml_parsed_data"]:
+                    parsed.pop("headers", None)
+                encoded = json.dumps(event)
             if len(encoded.encode()) > EVENT_BYTES_MAX_SIZE:
                 keep = (
                     "event_type",
@@ -157,8 +187,13 @@ def build_evidence_events(report: dict[str, Any], *, scope: str) -> list[str]:
                 event.update(
                     eml_parsed_data=[source] if source else [],
                     content_truncated=True,
-                    extraction_status="partial",
-                    processing_errors=[{"error": "Evidence exceeds intake size limit; retrieve source via Graph"}],
+                    extraction_status="partial" if original is not None else status,
+                    processing_errors=[
+                        {
+                            "code": "evidence_truncated",
+                            "message": "Evidence exceeds intake size limit; retrieve source via Graph",
+                        }
+                    ],
                 )
                 encoded = json.dumps(event)
         events.append(encoded)

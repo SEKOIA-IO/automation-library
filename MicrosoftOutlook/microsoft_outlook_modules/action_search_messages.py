@@ -1,4 +1,5 @@
 from typing import Any, cast
+from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -65,7 +66,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
         if return_most_recent_first:
             initial_params["$orderby"] = "receivedDateTime desc"
 
-        next_url = f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages"
+        next_url = f"https://graph.microsoft.com/v1.0/users/{quote(user_id_or_principal_name, safe='@')}/messages"
         params: dict[str, Any] | None = initial_params
         matched_messages: list[dict[str, Any]] = []
         scanned_messages = 0
@@ -203,7 +204,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
 
         try:
             response = self.client.get(
-                f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages",
+                f"https://graph.microsoft.com/v1.0/users/{quote(user_id_or_principal_name, safe='@')}/messages",
                 params=params,
                 timeout=60,
             )

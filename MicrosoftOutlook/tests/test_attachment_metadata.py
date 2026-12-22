@@ -52,11 +52,11 @@ def test_unrecognized_bytes_and_unknown_graph_type_are_not_guessed():
     assert attachments[0]["detected_format"] == "unknown"
 
 
-def test_download_without_parsing_still_exposes_format(sample_eml_b64):
+def test_download_without_parsing_still_exposes_format(sample_eml_b64, tmp_path):
     graph = Mock()
     graph.attachments.return_value = [{"id": "a", "name": "message.eml"}]
-    graph.attachment_bytes.return_value = base64.b64decode(sample_eml_b64)
-    attachments, parsed, errors = collect_attachments(graph, "u", "m", parse_messages=False)
+    graph.attachment_chunks.return_value = [base64.b64decode(sample_eml_b64)]
+    attachments, parsed, errors = collect_attachments(graph, "u", "m", data_path=tmp_path)
     assert not parsed and not errors
     assert attachments[0]["detected_format"] == "eml"
 

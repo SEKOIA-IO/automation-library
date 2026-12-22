@@ -1,13 +1,30 @@
 """Shared attachment download, evidence metadata and embedded-message parsing."""
 
 import base64
+import email.errors
 import hashlib
 from email.parser import BytesHeaderParser
 from typing import Any
+from uuid import uuid4
+
+from extract_msg.exceptions import ExMsgBaseException
+from s3path import S3Path
 
 from .eml_parser import parse_eml_from_base64, parse_msg_from_base64
 from .errors import AttachmentError, describe_error
 from .graph import MailGraph
+
+MAX_ATTACHMENT_ATTEMPTS = 3
+
+
+def defer_collection(detail: dict[str, Any]) -> bool:
+    """Mailbox-wide failures must never exhaust the per-message retry budget."""
+    return bool(detail.get("authentication_endpoint")) or detail["code"] in {
+        "rate_limited",
+        "retry_delay_exceeded",
+        "authentication_failed",
+        "unexpected_error",
+    }
 
 
 def is_embedded_message(attachment: dict[str, Any]) -> bool:
@@ -39,9 +56,23 @@ def parse_embedded(raw: bytes, *, detected_format: str | None = None) -> dict[st
     if detected_format == "unknown":
         raise AttachmentError("Attachment does not contain recognizable email headers")
     content = base64.b64encode(raw).decode("ascii")
-    if detected_format == "msg":
-        return parse_msg_from_base64(content)
-    return parse_eml_from_base64(content)
+    try:
+        if detected_format == "msg":
+            return parse_msg_from_base64(content)
+        return parse_eml_from_base64(content)
+    except AttachmentError:
+        raise
+    except (
+        ExMsgBaseException,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        RecursionError,
+        OSError,
+        email.errors.MessageError,
+    ) as exc:
+        raise AttachmentError("Invalid or truncated embedded email") from exc
 
 
 def collect_attachments(
@@ -49,14 +80,15 @@ def collect_attachments(
     user: str,
     message_id: str,
     *,
-    include_content: bool = False,
+    data_path: Any = None,
+    max_size_mb: int = 25,
     embedded_only: bool = False,
-    parse_messages: bool = True,
-    raise_retryable: bool = False,
+    collection_attempt: int | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     attachments = []
     parsed_emails = []
     errors = []
+    remaining = max_size_mb * 1024 * 1024
     for item in graph.attachments(user, message_id):
         info = {
             "user": user,
@@ -68,6 +100,40 @@ def collect_attachments(
             "size": item.get("size") or 0,
         }
         try:
+            if info["graph_attachment_type"] == "#microsoft.graph.referenceAttachment":
+                info["skipped"] = "reference_attachment"
+                attachments.append(info)
+                continue
+            if data_path is not None:
+                if not remaining or info["size"] > remaining:
+                    raise AttachmentError("Attachment exceeds remaining download budget")
+                name = f"outlook-{uuid4()}.bin"
+                path = data_path / name
+                digest = hashlib.sha256()
+                prefix = bytearray()
+                size = 0
+                opened = False
+                try:
+                    with path.open("wb" if isinstance(path, S3Path) else "xb") as output:
+                        opened = True
+                        for chunk in graph.attachment_chunks(user, message_id, item, remaining):
+                            remaining -= len(chunk)
+                            size += len(chunk)
+                            prefix.extend(chunk[: 65536 - len(prefix)])
+                            digest.update(chunk)
+                            output.write(chunk)
+                except Exception:
+                    if opened:
+                        path.unlink(missing_ok=True)
+                    raise
+                info.update(
+                    file_path=name,
+                    size=size,
+                    sha256=digest.hexdigest(),
+                    detected_format=detect_email_format(bytes(prefix)),
+                )
+                attachments.append(info)
+                continue
             explicit_email = is_embedded_message(item)
             probe_email = (item.get("contentType") or "").lower() in {"application/octet-stream", ""}
             if embedded_only and not explicit_email and not probe_email:
@@ -76,9 +142,7 @@ def collect_attachments(
             raw = graph.attachment_bytes(user, message_id, item)
             info.update(size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
             info["detected_format"] = detect_email_format(raw)
-            if include_content:
-                info["base64_content"] = base64.b64encode(raw).decode("ascii")
-            if parse_messages and (explicit_email or info["detected_format"] != "unknown"):
+            if explicit_email or info["detected_format"] != "unknown":
                 parsed = parse_embedded(raw, detected_format=info["detected_format"])
                 parsed.update(
                     source_mail_id=message_id,
@@ -90,16 +154,23 @@ def collect_attachments(
                 )
                 parsed_emails.append(parsed)
                 for warning in parsed.get("processing_errors", []):
-                    detail = describe_error(AttachmentError(warning))
-                    errors.append({"message_id": message_id, "attachment_id": item["id"], **detail})
+                    errors.append(
+                        {
+                            "message_id": message_id,
+                            "attachment_id": item["id"],
+                            "retryable": False,
+                            "outcome_unknown": False,
+                            **warning,
+                        }
+                    )
         except Exception as exc:
             # Preserve the attachment reference and explicit failure, never silently claim complete analysis.
             detail = describe_error(exc)
-            if raise_retryable and detail["retryable"]:
+            if collection_attempt is not None and (
+                defer_collection(detail) or (detail["retryable"] and collection_attempt < MAX_ATTACHMENT_ATTEMPTS)
+            ):
                 # Do not checkpoint a report whose evidence can be recovered on a later poll.
                 raise
-            errors.append(
-                {"message_id": message_id, "attachment_id": item["id"], "error": detail["message"], **detail}
-            )
+            errors.append({"message_id": message_id, "attachment_id": item["id"], **detail})
         attachments.append(info)
     return attachments, parsed_emails, errors

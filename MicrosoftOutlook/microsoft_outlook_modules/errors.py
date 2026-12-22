@@ -2,12 +2,15 @@
 
 import binascii
 import logging
+import re
 from typing import Any
 from uuid import uuid4
 
 import requests
 from pydantic import ValidationError
 from urllib3.exceptions import InvalidHeader as RetryHeaderError
+
+from .client.retry import retry_deadline
 
 logger = logging.getLogger(__name__)
 
@@ -36,9 +39,15 @@ class GraphAPIError(requests.HTTPError):
 
 def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any]:
     code, message, retryable, unknown = "unexpected_error", "", False, False
+    graph_code = None
     status = None
     reference = None
-    if isinstance(exc, ValidationError):
+    if (
+        isinstance(exc, (requests.ConnectionError, requests.exceptions.InvalidHeader))
+        and retry_deadline(exc) is not None
+    ):
+        code, message, retryable = "retry_delay_exceeded", "Microsoft retry delay exceeds the request budget.", True
+    elif isinstance(exc, ValidationError):
         descriptions = []
         for item in exc.errors(include_input=False, include_context=False, include_url=False)[:3]:
             field = ".".join(str(part) for part in item["loc"]) or "arguments"
@@ -101,6 +110,18 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
                 "request_rejected",
                 "Microsoft rejected the request. Check the parameters and target identifiers.",
             )
+        if response is not None:
+            if not auth_endpoint and status == 400:
+                try:
+                    candidate = response.json()["error"]["code"]
+                    if isinstance(candidate, str) and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]{0,79}", candidate):
+                        graph_code = candidate
+                        message += f" Graph error: {candidate}."
+                except KeyError, TypeError, ValueError:
+                    pass
+            logger.warning(
+                "Microsoft %s HTTP %s code=%s", getattr(response.request, "method", None), status, graph_code or code
+            )
     elif isinstance(exc, requests.Timeout):
         code, message, retryable = "timeout", "The Microsoft request timed out.", True
         unknown = may_modify
@@ -139,6 +160,10 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
             frames.append(f"{frame.f_code.co_filename}:{traceback.tb_lineno} in {frame.f_code.co_name}")
             traceback = traceback.tb_next
         logger.error("Diagnostic %s: %s; %s", reference, type(exc).__name__, " -> ".join(frames))
+        # Keep raw exception arguments and frame locals out of telemetry.
+        from sentry_sdk import capture_message
+
+        capture_message(f"Outlook action failure {reference}: {type(exc).__name__}", level="error")
         message = f"An unexpected technical error occurred. See action logs (reference {reference})."
         unknown = may_modify
     if unknown:
@@ -146,9 +171,13 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
     result: dict[str, Any] = {
         "code": code,
         "message": message,
-        "retryable": retryable and not may_modify,
+        "retryable": retryable and not unknown,
         "outcome_unknown": unknown,
     }
+    if isinstance(exc, requests.HTTPError) and auth_endpoint:
+        result["authentication_endpoint"] = True
+    if graph_code:
+        result["graph_error_code"] = graph_code
     if status is not None:
         result["http_status"] = status
     if reference is not None:

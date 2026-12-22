@@ -32,6 +32,7 @@ class ExtractEmailAction(MicrosoftGraphActionBase):
                     errors.append(
                         {
                             **describe_error(AttachmentError(attachment["processing_error"])),
+                            "code": "nested_attachment_unavailable",
                             "message_id": message_id,
                             "attachment_id": original["source_attachment_id"],
                             "attachment_name": attachment.get("name", ""),

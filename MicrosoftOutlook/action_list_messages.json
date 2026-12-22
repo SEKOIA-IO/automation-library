@@ -1,7 +1,7 @@
 {
   "name": "List messages in a folder",
   "description": "List messages in a folder using Microsoft Graph.",
-  "uuid": "81848aa0-481f-53b4-aca3-0105470d0a52",
+  "uuid": "0e6580aa-523d-4e42-871b-a45708a93a8b",
   "slug": "list_messages",
   "docker_parameters": "action_list_messages",
   "arguments": {
@@ -9,7 +9,8 @@
     "properties": {
       "user": {
         "title": "User",
-        "type": "string"
+        "type": "string",
+        "description": "Mailbox user ID or user principal name (UPN)."
       },
       "folder": {
         "default": "inbox",
@@ -18,72 +19,44 @@
         "description": "Graph folder ID or well-known name (inbox, junkemail, deleteditems)."
       },
       "subject_filter": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "title": "Subject Filter"
+        "title": "Subject Filter",
+        "type": "string",
+        "description": "Match messages containing this text in their subject."
       },
       "sender_filter": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "title": "Sender Filter"
+        "title": "Sender Filter",
+        "type": "string",
+        "description": "Match the exact From email address."
       },
       "email_message_id": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
         "title": "Email Message Id",
-        "description": "Internet Message-ID, with or without angle brackets."
+        "description": "Internet Message-ID, with or without angle brackets.",
+        "type": "string"
       },
       "timeframe_minutes": {
-        "anyOf": [
-          {
-            "minimum": 1,
-            "type": "integer"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "title": "Timeframe Minutes"
+        "title": "Timeframe Minutes",
+        "minimum": 1,
+        "type": "integer",
+        "description": "Limit results to messages received in the last N minutes."
       },
       "max_messages_to_return": {
         "default": 25,
         "maximum": 100,
         "minimum": 1,
         "title": "Max Messages To Return",
-        "type": "integer"
+        "type": "integer",
+        "description": "Maximum messages on the first page (1 to 100)."
       },
       "only_unread": {
         "default": false,
         "title": "Only Unread",
-        "type": "boolean"
+        "type": "boolean",
+        "description": "Return only unread messages."
       }
     },
     "required": [
       "user"
     ],
-    "title": "ListMessagesArguments",
     "type": "object"
   },
   "results": {
@@ -91,7 +64,7 @@
     "properties": {
       "error_details": {
         "type": "array",
-        "description": "Safe structured errors. retryable refers to retrying the whole action; it is false after a modifying request.",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
         "items": {
           "type": "object",
           "required": [
@@ -118,6 +91,12 @@
             },
             "diagnostic_reference": {
               "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
             }
           }
         }
@@ -129,7 +108,8 @@
         "type": "string"
       },
       "has_more": {
-        "type": "boolean"
+        "type": "boolean",
+        "description": "More matches exist. Narrow the filters or increase the limit. Only the first page is returned."
       },
       "message_ids": {
         "type": "array",
@@ -140,7 +120,62 @@
       "messages": {
         "type": "array",
         "items": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "message_id": {
+              "type": "string"
+            },
+            "internet_message_id": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "received_date_time": {
+              "type": "string"
+            },
+            "parent_folder_id": {
+              "type": "string"
+            },
+            "from": {
+              "type": "object",
+              "properties": {
+                "email_address": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "to_recipients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "email_address": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "address": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "is_read": {
+              "type": "boolean"
+            }
+          }
         }
       },
       "outcome": {
@@ -151,7 +186,7 @@
           "failed",
           "unknown"
         ],
-        "description": "Overall action outcome. Partial, failed and unknown outcomes also flag an SDK action error; inspect retained results before retrying."
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
       },
       "returned_count": {
         "type": "integer"

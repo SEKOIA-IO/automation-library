@@ -1,4 +1,4 @@
-"""List a bounded page from a folder, with explicit continuation information."""
+"""List a bounded page from a folder, indicating whether more matches exist."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any

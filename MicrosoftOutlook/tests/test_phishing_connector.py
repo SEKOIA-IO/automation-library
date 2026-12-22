@@ -12,6 +12,7 @@ from sekoia_automation.connector import Connector
 
 from microsoft_outlook_modules import MicrosoftOutlookModule
 from microsoft_outlook_modules.connector_phishing_reports import IntakeDeliveryError, PhishingReportsConnector
+from microsoft_outlook_modules.graph import MailGraph
 
 
 @pytest.fixture
@@ -26,7 +27,7 @@ def connector(tmp_path):
     graph.attachments.return_value = []
     graph.page.return_value = {"value": []}
     connector.__dict__["graph"] = graph
-    connector.save_checkpoint({"cursor": "2026-11-10T08:00:00+00:00", "seen_ids": [], "next_link": None})
+    connector.save_checkpoint({"cursor": "2026-11-10T08:00:00+00:00", "seen_received": {}})
     return connector
 
 
@@ -83,10 +84,11 @@ def test_transient_attachment_failure_is_retried_before_checkpoint_and_mark_read
     with patch.object(Connector, "push_events_to_intakes", side_effect=lambda events, **_: ["ack"] * len(events)):
         with pytest.raises(type(error)):
             connector.next_run()
-        assert connector.checkpoint_path.read_text() == initial
+        assert connector.load_checkpoint()["cursor"] == json.loads(initial)["cursor"]
+        assert not connector.load_checkpoint()["seen_received"]
         connector.graph.json.assert_not_called()
         connector.next_run()
-    assert connector.load_checkpoint()["seen_ids"] == ["one"]
+    assert sorted(connector.load_checkpoint()["seen_received"]) == ["one"]
     assert connector.graph.attachment_bytes.call_count == 2
     connector.graph.json.assert_called_once()
 
@@ -97,7 +99,7 @@ def test_terminal_attachment_failure_does_not_block_following_reports(connector)
     connector.graph.attachment_bytes.return_value = b"not an email"
     with patch.object(Connector, "push_events_to_intakes", return_value=["ack1", "ack2"]):
         connector.next_run()
-    assert connector.load_checkpoint()["seen_ids"] == ["one", "two"]
+    assert sorted(connector.load_checkpoint()["seen_received"]) == ["one", "two"]
 
 
 def test_abandoned_batch_does_not_advance_checkpoint_or_mark_read(connector):
@@ -114,18 +116,18 @@ def test_abandoned_batch_does_not_advance_checkpoint_or_mark_read(connector):
     connector.graph.json.assert_not_called()
 
 
-def test_successful_batch_persists_continuation_after_yield(connector):
+def test_requery_after_previous_page_is_removed(connector):
     next_link = "https://graph.microsoft.com/v1.0/users/u/messages?$skiptoken=one"
     connector.graph.page.return_value = {"value": [message()], "@odata.nextLink": next_link}
     assert len(list(connector.iterate())) == 1
     checkpoint = connector.load_checkpoint()
-    assert checkpoint["next_link"] == next_link
-    assert checkpoint["seen_ids"] == ["one"]
+    assert "next_link" not in checkpoint
+    assert sorted(checkpoint["seen_received"]) == ["one"]
     connector.graph.page.return_value = {"value": [message("two")], "@odata.nextLink": None}
     assert len(list(connector.iterate())) == 1
-    connector.graph.page.assert_called_with(next_link, None)
-    assert connector.load_checkpoint()["seen_ids"] == ["one", "two"]
-    assert connector.load_checkpoint()["next_link"] is None
+    assert connector.graph.page.call_args.args[0] != next_link
+    assert sorted(connector.load_checkpoint()["seen_received"]) == ["one", "two"]
+    assert "next_link" not in connector.load_checkpoint()
 
 
 def test_restart_skips_seen_id_but_keeps_new_id_with_same_timestamp(connector):
@@ -135,7 +137,7 @@ def test_restart_skips_seen_id_but_keeps_new_id_with_same_timestamp(connector):
     batches = list(connector.iterate())
     events = batches[0][0]
     assert [json.loads(event)["id"] for event in events] == ["two"]
-    assert connector.load_checkpoint()["seen_ids"] == ["one", "two"]
+    assert sorted(connector.load_checkpoint()["seen_received"]) == ["one", "two"]
 
 
 def test_mailbox_change_uses_different_checkpoint(connector):
@@ -216,14 +218,9 @@ def test_late_visible_message_within_overlap_is_collected_once(connector):
 def test_expired_continuation_restarts_from_acknowledged_cursor(connector):
     state = connector.load_checkpoint() | {"next_link": "https://graph.microsoft.com/v1.0/expired"}
     connector.save_checkpoint(state)
-    response = Mock(status_code=410)
-    from requests import HTTPError
-
-    connector.graph.page.side_effect = HTTPError(response=response)
-    with pytest.raises(HTTPError):
-        list(connector.iterate())
-    assert connector.load_checkpoint()["next_link"] is None
-    assert connector.load_checkpoint()["cursor"] == state["cursor"]
+    list(connector.iterate())
+    assert connector.graph.page.call_args.args[0] != state["next_link"]
+    assert "next_link" not in connector.load_checkpoint()
 
 
 @pytest.mark.parametrize("has_more,failed,expected_delay", [(False, False, 60), (True, False, 0), (True, True, 60)])
@@ -305,8 +302,8 @@ def test_summary_counts_submissions_originals_and_actual_event_extraction_outcom
             "microsoft_outlook_modules.connector_phishing_reports.collect_attachments",
             side_effect=[
                 ([], originals, []),
-                ([], originals[:1], [{"error": "Bad MSG"}]),
-                ([], [], [{"error": "Bad MSG"}]),
+                ([], originals[:1], [{"code": "attachment_processing_failed", "message": "Bad MSG"}]),
+                ([], [], [{"code": "attachment_processing_failed", "message": "Bad MSG"}]),
                 ([], [], []),
             ],
         ),
@@ -516,7 +513,8 @@ def test_multiple_originals_share_one_acknowledged_report_checkpoint(connector):
         events, _ = next(iterator)
         assert len(events) == 2
         assert all(json.loads(event)["id"] == "one" for event in events)
-        assert connector.checkpoint_path.read_text() == initial
+        assert connector.load_checkpoint()["cursor"] == json.loads(initial)["cursor"]
+        assert not connector.load_checkpoint()["seen_received"]
         connector.graph.json.assert_not_called()
 
         iterator.close()
@@ -524,7 +522,8 @@ def test_multiple_originals_share_one_acknowledged_report_checkpoint(connector):
         with patch.object(Connector, "push_events_to_intakes", return_value=["only-one-ack"]):
             with pytest.raises(RuntimeError, match="acknowledge"):
                 connector.next_run()
-        assert connector.checkpoint_path.read_text() == initial
+        assert connector.load_checkpoint()["cursor"] == json.loads(initial)["cursor"]
+        assert not connector.load_checkpoint()["seen_received"]
         connector.graph.json.assert_not_called()
 
 
@@ -540,7 +539,8 @@ def test_intake_initial_422_retries_past_three_attempts_then_acknowledges(connec
     attempts = []
 
     def response(_request, context):
-        assert connector.checkpoint_path.read_text() == initial
+        assert connector.load_checkpoint()["cursor"] == json.loads(initial)["cursor"]
+        assert not connector.load_checkpoint()["seen_received"]
         connector.graph.json.assert_not_called()
         attempts.append(1)
         if len(attempts) <= 4:
@@ -557,7 +557,7 @@ def test_intake_initial_422_retries_past_three_attempts_then_acknowledges(connec
         connector.next_run()
     assert len(attempts) == 5
     assert [call.args[0] for call in wait.call_args_list] == [1, 2, 4, 8]
-    assert connector.load_checkpoint()["seen_ids"] == ["one"]
+    assert sorted(connector.load_checkpoint()["seen_received"]) == ["one"]
     connector.graph.json.assert_called_once()
     connector.log_exception.assert_not_called()
     warnings = [call for call in connector.log.call_args_list if call.kwargs.get("level") == "warning"]
@@ -660,8 +660,8 @@ def test_post_delivery_backoff_stops_optional_writes_and_preserves_acknowledged_
     connector.graph.json.assert_called_once()
     connector.graph.page.assert_called_once()
     state = connector.load_checkpoint()
-    assert state["seen_ids"] == ["one", "two"]
-    assert state["next_link"] == page.get("@odata.nextLink")
+    assert sorted(state["seen_received"]) == ["one", "two"]
+    assert "next_link" not in state
     messages = [call.kwargs.get("message", "") for call in connector.log_exception.call_args_list]
     assert messages == ["Events delivered but marking a report as read failed"]
 
@@ -689,3 +689,73 @@ def test_oauth_http_backoff_defers_collection_without_acknowledging_evidence(con
     wait.assert_called_once_with(3600)
     push.assert_not_called()
     assert connector.checkpoint_path.read_text() == initial
+
+
+def test_folder_changes_and_tied_timestamps_across_pages(connector, requests_mock):
+    connector.__dict__["graph"] = MailGraph(requests.Session())
+    connector.configuration.page_size = 2
+    folder = "https://graph.microsoft.com/v1.0/users/report%40example.com/mailFolders/inbox"
+    url = folder + "/messages"
+    requests_mock.get(folder, json={"id": "inbox", "displayName": "Inbox"})
+    a, b, c, d, e = [message(key) | {"hasAttachments": False} for key in "abcde"]
+    pages = requests_mock.get(
+        url,
+        [
+            {"json": {"value": [a, b], "@odata.nextLink": url + "?$skip=2"}},
+            # a and b moved out of the folder after delivery. A saved offset would skip c and d.
+            {"json": {"value": [c, d], "@odata.nextLink": url + "?$skip=2"}},
+            {"json": {"value": [c, d], "@odata.nextLink": url + "?$skip=2"}},
+        ],
+    )
+    more = requests_mock.get(url + "?$skip=2", json={"value": [e]})
+    for expected in (["a", "b"], ["c", "d"], ["e"]):
+        [(batch, _)] = list(connector.iterate())
+        assert [json.loads(item)["id"] for item in batch] == expected
+        assert "next_link" not in connector.load_checkpoint()
+    assert more.call_count == 1
+    assert pages.call_count == 3
+    assert pages.request_history[0].qs["$filter"] == ["receiveddatetime ge 2026-11-10t08:00:00+00:00"]
+    assert pages.request_history[1].qs["$filter"] == ["receiveddatetime ge 2026-11-10t07:56:00+00:00"]
+
+
+@pytest.mark.parametrize("stage", ["list", "download"])
+def test_persistent_attachment_503_defers_only_affected_report(connector, stage):
+    connector.graph.page.return_value = {
+        "value": [
+            message("first") | {"hasAttachments": False},
+            message("bad"),
+            message("last") | {"hasAttachments": False},
+        ]
+    }
+    response = requests.Response()
+    response.status_code = 503
+    connector.graph.attachments.return_value = [{"id": "a", "name": "original.eml"}]
+    operation = connector.graph.attachments if stage == "list" else connector.graph.attachment_bytes
+    operation.side_effect = requests.HTTPError(response=response)
+    for count in (1, 2):
+        iterator = connector.iterate()
+        if count == 1:
+            assert json.loads(next(iterator)[0][0])["id"] == "first"
+            assert not connector.load_checkpoint()["seen_received"]
+        with pytest.raises(requests.HTTPError):
+            list(iterator)
+        assert connector.load_checkpoint()["attachment_attempts"] == {"bad": count}
+    [(batch, _)] = list(connector.iterate())
+    bad, last = map(json.loads, batch)
+    assert bad["extraction_status"] == "failed"
+    assert bad["processing_errors"][0]["http_status"] == 503
+    assert last["id"] == "last"
+    assert not connector.load_checkpoint()["attachment_attempts"]
+    assert operation.call_count == 3
+
+
+def test_access_denied_on_one_attachment_list_does_not_block_page(connector):
+    connector.graph.page.return_value = {"value": [message("bad"), message("next")]}
+    response = requests.Response()
+    response.status_code = 403
+    connector.graph.attachments.side_effect = [requests.HTTPError(response=response), []]
+    [(batch, _)] = list(connector.iterate())
+    bad, following = map(json.loads, batch)
+    assert bad["extraction_status"] == "failed"
+    assert bad["processing_errors"][0]["code"] == "access_denied"
+    assert following["id"] == "next"
