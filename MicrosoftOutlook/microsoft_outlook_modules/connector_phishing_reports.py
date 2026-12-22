@@ -254,7 +254,20 @@ class PhishingReportsConnector(Connector):
                 if any(item["id"] not in seen for item in tied):
                     return tied, crossed_boundary or bool(continuation)
                 if crossed_boundary or not continuation:
-                    url, params = root, query | {"$filter": f"receivedDateTime gt {tied_at}"}
+                    # Graph may filter on finer precision than the whole seconds it returns.
+                    # A strict gt can then return the same acknowledged page indefinitely.
+                    boundary = datetime.fromisoformat(tied_at)
+                    next_second = boundary + timedelta(seconds=1)
+                    if boundary.microsecond or any(
+                        item["receivedDateTime"] != tied_at
+                        and datetime.fromisoformat(item["receivedDateTime"]) < next_second
+                        for item in messages
+                    ):
+                        # Preserve later messages when Graph exposes sub-second timestamps.
+                        after = f"gt {tied_at}"
+                    else:
+                        after = f"ge {next_second.isoformat()}"
+                    url, params = root, query | {"$filter": f"receivedDateTime {after}"}
                     tied_at = None
                     continue
             if not continuation or any(m["id"] not in seen for m in messages):

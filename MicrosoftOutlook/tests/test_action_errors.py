@@ -435,3 +435,13 @@ def test_list_messages_nullable_subject_matches_schema(configured_action, reques
     assert result["messages"][0]["subject"] is None
     descriptor = json.loads((Path(__file__).parents[1] / "action_list_messages.json").read_text())
     jsonschema.validate(result, descriptor["results"])
+
+
+def test_invalid_utf8_graph_identifier_is_an_input_error(configured_action, requests_mock):
+    action = configured_action(DeleteMessageAction)
+    result = action.run({"user": "mailbox@example.org", "message_id": "a%FFb"})
+    assert result["outcome"] == "failed"
+    detail = result["error_details"][0]
+    assert detail["code"] == "invalid_arguments"
+    assert "Graph identifier" in detail["message"]
+    assert not requests_mock.called

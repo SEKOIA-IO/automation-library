@@ -64,7 +64,7 @@
         "default": false,
         "title": "Mark As Read",
         "type": "boolean",
-        "description": "Mark reports as read after intake acknowledgement. Requires Mail.ReadWrite."
+        "description": "Mark reports as read after intake acknowledgement (best effort). Requires Mail.ReadWrite."
       }
     },
     "required": [

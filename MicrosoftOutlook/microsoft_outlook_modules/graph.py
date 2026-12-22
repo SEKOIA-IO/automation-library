@@ -6,7 +6,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 from requests import Session
 
-from .errors import AttachmentError, IncompleteResultsError
+from .errors import ActionInputError, AttachmentError, IncompleteResultsError
 
 GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
 MAX_ATTACHMENT_SIZE = 4 * 1024 * 1024
@@ -15,7 +15,10 @@ REQUEST_TIMEOUT = (10, 30)
 
 def graph_segment(value: str, *, safe: str = "") -> str:
     """Encode one raw or previously encoded Graph path segment exactly once."""
-    return quote(unquote(value, errors="strict"), safe=safe)
+    try:
+        return quote(unquote(value, errors="strict"), safe=safe)
+    except UnicodeError as exc:
+        raise ActionInputError("Expected a raw or UTF-8 URL-encoded identifier.", field="Graph identifier") from exc
 
 
 def user_messages_url(user: str) -> str:

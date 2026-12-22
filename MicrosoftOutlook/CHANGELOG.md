@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Return partial evidence without failing the playbook step. Flag failed or uncertain actions as errors.
 - Mark malformed MIME attachments and lossy body decoding as partial evidence, and honor Microsoft backoff delays in the collector.
-- Retry temporary OAuth failures without checkpointing incomplete evidence, and defer Graph calls after throttled post-delivery mailbox updates.
+- Retry throttled Graph writes on HTTP 429 with Retry-After within the retry budget. Retry transient OAuth token failures.
+- Preserve the checkpoint on transient authentication failures and defer Graph calls after throttled mailbox updates.
 - Let message searches report missing identifiers through actionable input errors rather than rejecting them before execution.
 
 ### Fixed

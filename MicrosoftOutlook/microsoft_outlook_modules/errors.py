@@ -76,6 +76,8 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
         )
     elif isinstance(exc, VerificationError):
         code, message = "verification_failed", str(exc)
+    elif auth_endpoint and isinstance(exc, requests.exceptions.JSONDecodeError):
+        code, message = "authentication_failed", "Microsoft returned an invalid token response."
     elif isinstance(exc, requests.HTTPError):
         response = exc.response
         status = response.status_code if response is not None else None

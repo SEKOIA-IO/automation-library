@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+from pydantic_core import from_json
 
 from microsoft_outlook_modules.attachments import collect_attachments
 from microsoft_outlook_modules.eml_parser import parse_eml_from_base64, parse_msg_from_base64
@@ -290,3 +291,69 @@ def test_unsupported_msg_attachments_are_metadata(kind):
         data.assert_not_called()
     else:
         assert result["nested_attachments"][0]["processing_error"]
+
+
+def _event_from_headers(headers):
+    parsed = parse_eml_from_base64(base64.b64encode(headers + b"\r\nSubject: Update\r\n\r\nBody").decode())
+    report = {"id": "report", "eml_parsed_data": [parsed], "processing_errors": parsed.get("processing_errors", [])}
+    return from_json(build_evidence_events(report, scope="tenant")[0])
+
+
+@pytest.mark.parametrize("field", ["From", "To"])
+@pytest.mark.parametrize("name, expected", [("José".encode(), "José"), (b"Jos\xe9", "Jos\ufffd")])
+def test_unencoded_names_survive_strict_json(field, name, expected):
+    event = _event_from_headers(field.encode() + b": " + name + b" <person@example.org>")
+    original = event["eml_parsed_data"][0]
+    assert original["headers_map"][field.lower()] == [f"{expected} <person@example.org>"]
+    assert original[field.lower() + "_addresses"] == ["person@example.org"]
+    assert event["extraction_status"] == "complete"
+
+
+@pytest.mark.parametrize("value", ["josé@one.test", "José <josé@one.test>"])
+def test_utf8_mailbox_is_normalized_before_address_comparison(value):
+    event = _event_from_headers(f"From: {value}".encode())
+    assert event["eml_parsed_data"][0]["from_addresses"] == ["josé@one.test"]
+    assert event["extraction_status"] == "complete"
+
+
+def test_truncated_sample_includes_folded_lines_and_serializes_as_json():
+    event = _event_from_headers(b"To: first@example.org,\r\n Jos\xe9 <next@example.org>,\r\n " + b"a" * 17000)
+    sample = event["eml_parsed_data"][0]["truncated_headers"][0]["value"]
+    assert sample.startswith("first@example.org, Jos\ufffd <next@example.org>, ")
+    assert len(sample) == 512
+    assert event["extraction_status"] == "partial"
+
+
+def test_harmless_display_name_defects_preserve_all_recipients():
+    event = _event_from_headers(b"From: Booking.com <info@booking.test>\r\nTo: john@x.test, Acme Inc. <a@y.test>")
+    original = event["eml_parsed_data"][0]
+    assert original["from_addresses"] == ["info@booking.test"]
+    assert original["to_addresses"] == ["john@x.test", "a@y.test"]
+    assert event["extraction_status"] == "complete"
+
+
+def test_misleading_display_name_does_not_replace_a_bare_recipient():
+    event = _event_from_headers(b"To: john@x.test, desk@y.test <real@z.test>")
+    assert event["eml_parsed_data"][0]["to_addresses"] == ["john@x.test", "real@z.test"]
+    assert event["processing_errors"][0]["code"] == "malformed_address_header"
+
+
+@pytest.mark.parametrize(
+    "transport, represented, expected",
+    [
+        ("From: Boss <boss@corp.test>\r\nSender: Assistant <pa@corp.test>\r\n", "other@corp.test", "boss@corp.test"),
+        ("From: Boss\r\n", "boss@corp.test", "boss@corp.test"),
+        (None, None, "pa@corp.test"),
+    ],
+)
+def test_msg_delegated_sender_precedence(transport, represented, expected):
+    message = fake_msg(transport=transport)
+    message.sender = "Assistant <pa@corp.test>"
+    properties = {"__substg1.0_5D02": represented, "__substg1.0_5D01": "pa@corp.test"}
+    message.getStringStream = properties.get
+    parsed = parse_msg(message)
+    assert parsed["from_addresses"] == [expected]
+    assert expected in parsed["from"]
+    if transport and "Sender:" in transport:
+        assert parsed["from"] == "Boss <boss@corp.test>"
+        assert parsed["headers_map"]["sender"] == ["Assistant <pa@corp.test>"]

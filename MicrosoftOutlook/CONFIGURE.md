@@ -93,6 +93,8 @@ The connector uses Microsoft Graph mail APIs; it does not use Defender advanced 
 changing this value does not rewind an existing checkpoint. `polling_interval` is expressed in seconds and
 `overlap_seconds` controls the overlap used to catch late arrivals. Changing the account, mailbox or folder starts
 an independently scoped checkpoint. Enable `mark_as_read` only when the application has `Mail.ReadWrite`.
+Marking reports as read is best effort. If collection is deferred or a mailbox update fails, reports already
+delivered to the intake can remain unread. The connector does not retry those updates.
 
 Use an intake format compatible with this connector's phishing-report events. Each extracted original produces
 one event linked to its reporting message. Reports with missing or incomplete evidence produce explicit status
@@ -144,7 +146,7 @@ Inline images are included in attachment evidence even without a filename. Avail
 metadata can be used to associate them with the HTML body. Remotely hosted images are not downloaded.
 Nested emails are recorded as metadata with `nested_email: true` and null size and hash.
 For MSG, `body_html_source` distinguishes native HTML, derived HTML and absent HTML.
-RTF recovery is limited to 64 KiB of input and 128 KiB after decompression. Unreadable RTF is flagged
+RTF recovery is limited to 64 KiB of input and 256 KiB after decompression. Unreadable RTF is flagged
 while available text and HTML are retained. The extractor skips oversized generic files (`too_large`).
 
 The connector and extraction action process up to 4 MiB per attachment, 16 KiB per header and 256 KiB of headers per email.

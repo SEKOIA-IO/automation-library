@@ -872,11 +872,8 @@ def test_seen_reports_moving_during_pagination_do_not_skip_later_reports(connect
     connector.graph.page.side_effect = pages
     [(batch, _)] = list(connector.iterate())
     assert [json.loads(e)["id"] for e in batch] == ["c", "d"]
-    operator = "gt" if tied else "ge"
-    assert (
-        connector.graph.page.call_args.args[1]["$filter"]
-        == f"receivedDateTime {operator} {old[-1]['receivedDateTime']}"
-    )
+    boundary = "2026-11-10T08:01:01+00:00" if tied else old[-1]["receivedDateTime"]
+    assert connector.graph.page.call_args.args[1]["$filter"] == f"receivedDateTime ge {boundary}"
 
 
 @pytest.mark.parametrize("stage", ["parsing", "normalization"])
@@ -953,7 +950,7 @@ def test_tied_continuation_does_not_skip_the_next_timestamp(connector):
         [(batch, _)] = list(connector.iterate())
         assert [json.loads(e)["id"] for e in batch] == expected
         assert connector._has_more == (expected != ["later"])
-    assert connector.graph.page.call_args.args[1]["$filter"] == "receivedDateTime gt 2026-11-10T08:01:00Z"
+    assert connector.graph.page.call_args.args[1]["$filter"] == "receivedDateTime ge 2026-11-10T08:01:01+00:00"
 
 
 def test_oversized_recipient_header_keeps_sender_subject_and_url(connector):
@@ -972,3 +969,51 @@ def test_oversized_recipient_header_keeps_sender_subject_and_url(connector):
     assert original["from_addresses"] == ["sender@example.org"]
     assert original["subject"] == "Invoice"
     assert original["urls"] == ["https://example.org/invoice"]
+
+
+@pytest.mark.parametrize(
+    "first, stored, later",
+    [
+        ("08:01:00", "08:01:00.500", "08:01:01"),
+        ("08:01:00.500", "08:01:00.500", "08:01:00.750"),
+        ("08:01:00", "08:01:00", "08:01:00.750"),
+    ],
+)
+def test_graph_filter_precision_does_not_repeat_or_skip_a_page(connector, first, stored, later):
+    first = f"2026-11-10T{first}Z"
+    stored_time = datetime.fromisoformat(f"2026-11-10T{stored}Z")
+    later = f"2026-11-10T{later}Z"
+    old = [message(key, first) for key in ("first", "second")]
+    connector.save_checkpoint({"cursor": first, "seen_received": {m["id"]: first for m in old}})
+    connector.configuration.page_size = 2
+    continuation = "https://graph.microsoft.com/v1.0/messages?$skip=2"
+    next_message = message("next", later)
+
+    def page(url, params):
+        if url == continuation:
+            return {"value": [next_message]}
+        _, operator, timestamp = params["$filter"].split()
+        cutoff = datetime.fromisoformat(timestamp)
+        # Graph may store fractions even when the response shows whole seconds.
+        if stored_time > cutoff or (operator == "ge" and stored_time == cutoff):
+            return {"value": old, "@odata.nextLink": continuation}
+        assert cutoff <= datetime.fromisoformat(later)
+        return {"value": [next_message]}
+
+    connector.graph.page.side_effect = page
+    [(batch, _)] = list(connector.iterate())
+    assert [json.loads(e)["id"] for e in batch] == ["next"]
+    assert connector.graph.page.call_count == 3
+    assert "next" in connector.load_checkpoint()["seen_received"]
+
+
+def test_mark_as_read_is_best_effort_when_the_next_report_is_deferred(connector):
+    connector.configuration.mark_as_read = True
+    connector.graph.page.return_value = {"value": [message("ok"), message("deferred")]}
+    response = requests.Response()
+    response.status_code = 429
+    connector.graph.attachments.side_effect = [[], requests.HTTPError(response=response)]
+    [(batch, _)] = list(connector.iterate())
+    assert [json.loads(e)["id"] for e in batch] == ["ok"]
+    assert list(connector.load_checkpoint()["seen_received"]) == ["ok"]
+    connector.graph.json.assert_not_called()

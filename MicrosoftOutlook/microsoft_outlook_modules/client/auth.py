@@ -66,6 +66,7 @@ class GraphApiAuthentication(AuthBase):
             try:
                 response = self.__http_session.post(url, data=body, timeout=(10, 30))
                 response.raise_for_status()
+                api_credentials: dict = response.json()
             except requests.RequestException as exc:
                 # The Graph operation has not been submitted yet.
                 exc.authentication_endpoint = True
@@ -73,7 +74,6 @@ class GraphApiAuthentication(AuthBase):
 
             credentials = MicrosoftDefenderCredentials()
 
-            api_credentials: dict = response.json()
             credentials.token_type = api_credentials["token_type"]
             credentials.access_token = api_credentials["access_token"]
             credentials.expires_at = current_dt + timedelta(seconds=int(api_credentials["expires_in"]))

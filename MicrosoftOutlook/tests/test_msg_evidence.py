@@ -12,7 +12,12 @@ from microsoft_outlook_modules.phishing_events import build_evidence_events
 
 
 def make_msg(
-    embedded=False, *, rtf=None, body="Body", headers="To: a@one.test, b@two.test\r\nCc: c@three.test, d@four.test\r\n"
+    embedded=False,
+    *,
+    attachment_method=1,
+    rtf=None,
+    body="Body",
+    headers="To: a@one.test, b@two.test\r\nCc: c@three.test, d@four.test\r\n",
 ):
     """Build a real, synthetic Outlook compound file with a single MAPI attachment."""
     writer = OleWriter()
@@ -34,7 +39,7 @@ def make_msg(
     writer.addEntry("__nameid_version1.0", storage=True)
     for tag in ("0002", "0003", "0004"):
         writer.addEntry("__nameid_version1.0/__substg1.0_" + tag + "0102", b"")
-    method = 5 if embedded else 1
+    method = 5 if embedded else attachment_method
     writer.addEntry(root + "__properties_version1.0", bytes(8) + struct.pack("<IIII", 0x37050003, 6, method, 0))
     writer.addEntry(root + "__substg1.0_3707001E", b"child.msg" if embedded else b"file.txt")
     if embedded:
@@ -44,7 +49,7 @@ def make_msg(
         writer.addEntry(child + "__substg1.0_001A001E", b"IPM.Note")
         writer.addEntry(child + "__substg1.0_0037001E", b"Nested")
         writer.addEntry(child + "__substg1.0_1000001E", b"Child body")
-    else:
+    elif method == 1:
         writer.addEntry(root + "__substg1.0_37010102", b"evidence")
     output = io.BytesIO()
     writer.write(output)
@@ -103,10 +108,43 @@ def test_msg_rtf_failure_keeps_available_text(rtf):
     assert parsed["processing_errors"][0]["code"] == "rtf_body_unavailable"
 
 
-@pytest.mark.parametrize("body", [b"{\\rtf1 test", b"{\\rtf1 test}", b"{\\rtf1 " + b"a" * 132000 + b"}"])
+@pytest.mark.parametrize("body", [b"{\\rtf1 test", b"{\\rtf1 test}"])
 def test_msg_rtf_without_recoverable_text_is_incomplete(body):
     from compressed_rtf import compress
 
     parsed = parse_embedded(make_msg(rtf=compress(body), body=None))
     assert parsed["processing_errors"][0]["code"] == "rtf_body_unavailable"
     assert parsed["subject"] == "Subject"
+
+
+@pytest.mark.parametrize("method", [2, 6], ids=["by-reference", "ole-object"])
+def test_unsupported_attachment_preserves_msg_evidence(method):
+    parsed = parse_embedded(make_msg(attachment_method=method, body="See https://one.test/doc"))
+    assert parsed["subject"] == "Subject"
+    assert parsed["body_plain"] == "See https://one.test/doc"
+    assert parsed["urls"] == ["https://one.test/doc"]
+    assert parsed["nested_attachments"] == [
+        {"name": "file.txt", "size": None, "sha256": None, "skipped": "unsupported_attachment"}
+    ]
+
+
+@pytest.mark.parametrize("size", [256 * 1024, 256 * 1024 + 1])
+def test_rtf_decompressed_limit(size):
+    from compressed_rtf import compress
+
+    prefix = (
+        rb"{\rtf1\ansi\ansicpg1252\fromhtml1 \deff0{\fonttbl{\f0\fswiss Arial;}}"
+        rb"\viewkind4\uc1\pard\plain\f0\fs20 {\*\htmltag19 <html>}{\*\htmltag50 <body>}"
+    )
+    suffix = (
+        rb'{\*\htmltag84 <a href="https://one.test/rtf">}Link{\*\htmltag92 </a>}'
+        rb"{\*\htmltag58 </body>}{\*\htmltag27 </html>}}"
+    )
+    compressed = compress(prefix + b"a" * (size - len(prefix) - len(suffix)) + suffix)
+    assert len(compressed) < 64 * 1024
+    parsed = parse_embedded(make_msg(rtf=compressed, body=None))
+    if size == 256 * 1024:
+        assert "https://one.test/rtf" in parsed["urls"]
+    else:
+        assert parsed["processing_errors"][0]["code"] == "rtf_body_unavailable"
+        assert not parsed["urls"]

@@ -325,3 +325,17 @@ def test_graph_403_exposes_only_the_error_code(requests_mock):
     detail = describe_error(caught.value)
     assert detail["graph_error_code"] == "ErrorSendAsDenied"
     assert "private data" not in detail["message"]
+
+
+def test_invalid_token_json_does_not_report_an_uncertain_write(requests_mock):
+    from microsoft_outlook_modules.client import ApiClient
+    from microsoft_outlook_modules.errors import describe_error
+
+    requests_mock.post("https://login.microsoftonline.com/tenant/oauth2/v2.0/token", text="not JSON")
+    with ApiClient("id", "fake", "tenant") as session, pytest.raises(requests.exceptions.JSONDecodeError) as caught:
+        session.delete("https://graph.microsoft.com/v1.0/users/u/messages/m")
+    detail = describe_error(caught.value, may_modify=True)
+    assert detail["code"] == "authentication_failed"
+    assert detail["authentication_endpoint"] and not detail["outcome_unknown"]
+    assert "already have been applied" not in detail["message"]
+    assert len(requests_mock.request_history) == 1

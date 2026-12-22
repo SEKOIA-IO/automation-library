@@ -22,6 +22,15 @@ logger = logging.getLogger(__name__)
 _URL_RE = re.compile(r'https?://[^\s"<>\']+', re.IGNORECASE)
 
 
+def _header_text(raw: str) -> str:
+    """Recover bytes preserved by the email parser without leaking surrogates into JSON."""
+    return raw.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+
+
+def _header_addresses(header: Any) -> list[str]:
+    return [_header_text(address.addr_spec) for address in getattr(header, "addresses", ()) if address.domain]
+
+
 class BoundedEmailPolicy(email.policy.EmailPolicy):
     """Check raw folded fields before structured header decoding, including MIME parts."""
 
@@ -35,7 +44,12 @@ class BoundedEmailPolicy(email.policy.EmailPolicy):
             if not hasattr(self, "truncated"):
                 object.__setattr__(self, "truncated", [])
             if len(self.truncated) < 8:
-                self.truncated.append({"name": name[:128], "value": sourcelines[0].partition(":")[2].strip()[:512]})
+                sample = sourcelines[0].partition(":")[2].strip()
+                for line in sourcelines[1:]:
+                    if len(sample) >= 512:
+                        break
+                    sample = f"{sample} {line.strip()}".strip()
+                self.truncated.append({"name": name[:128], "value": _header_text(sample)[:512]})
             return name[:128], ""
 
         object.__setattr__(self, "_header_bytes", total)
@@ -204,14 +218,20 @@ def _header_evidence(message: email.message.Message) -> dict[str, Any]:
         field = name.lower()
         value = str(decoded)
         if field in {"from", "to", "cc", "reply-to", "sender"} and getattr(decoded, "defects", False):
-            # An address-like display name may conceal the actual mailbox during decoding.
-            value = raw
-            addresses = re.findall(r"<([^<>\s@]+@[^<>\s@]+)>", raw)
+            value = _header_text(raw)
+            addresses = _header_addresses(decoded)
+            bracketed = re.findall(r"<([^<>\s@]+@[^<>\s@]+)>", value)
+            if any(addr not in addresses for addr in bracketed):
+                # The parser can mistake an address-like display name for the mailbox.
+                # Keep independent bare recipients, but never promote that name to a sender.
+                display_names = set(re.findall(r"([^<>,\s@]+@[^<>,\s@]+)\s*<", value))
+                addresses = [addr for addr in addresses if addr not in display_names]
+                addresses.extend(bracketed)
+                warnings.append(
+                    {"code": "malformed_address_header", "message": f"Malformed {field} header. Raw value retained."}
+                )
             if addresses:
                 recovered[field.replace("-", "_") + "_addresses"] = list(dict.fromkeys(addresses))
-            warnings.append(
-                {"code": "malformed_address_header", "message": f"Malformed {field} header. Raw value retained."}
-            )
         headers.append({"name": name, "value": value})
     truncated = getattr(message.policy, "truncated", [])
     if truncated:
@@ -370,6 +390,7 @@ def _msg_attachment(msg, directory):
 
 def _open_msg(data: bytes) -> Any:
     import extract_msg
+    from extract_msg.enums import ErrorBehavior
 
     class BoundedMessage(extract_msg.Message):
         # Message.__init__ may access body immediately. Guard the stream before opening.
@@ -387,7 +408,7 @@ def _open_msg(data: bytes) -> Any:
                 raw = super().rtfBody
             except Exception:
                 return None
-            if not raw or len(raw) > 128 * 1024:
+            if not raw or len(raw) > 256 * 1024:
                 return None
             raw = raw.rstrip(b"\x00 \r\n\t")
             if not raw.endswith(b"}"):
@@ -402,12 +423,27 @@ def _open_msg(data: bytes) -> Any:
                 self.rtf_warning = "Could not recover the MSG RTF body."
                 return None
 
-    return BoundedMessage(io.BytesIO(data), initAttachment=_msg_attachment)
+    return BoundedMessage(
+        io.BytesIO(data), initAttachment=_msg_attachment, errorBehavior=ErrorBehavior.ATTACH_SUPPRESS_ALL
+    )
 
 
-def _msg_addresses(msg: Any, result: dict[str, Any], sender_smtp: str) -> None:
-    if "@" in sender_smtp:
-        result["from_addresses"] = [sender_smtp]
+def _msg_addresses(msg: Any, result: dict[str, Any], headers: email.message.Message) -> None:
+    # For delegated mail, Sender/5D01 identifies the delegate, From/5D02 the represented author.
+    authors = result.get("from_addresses") or _header_addresses(headers.get("From"))
+    if authors:
+        result["from_addresses"] = list(dict.fromkeys(authors))
+        result["from"] = result["headers_map"]["from"][0]
+    elif callable(getattr(msg, "getStringStream", None)):
+        represented = _msg_text(msg.getStringStream("__substg1.0_5D02"))
+        if "@" in represented:
+            result["from_addresses"] = [represented]
+            if "@" in result["from"]:
+                result["from"] = represented
+        else:
+            sender = _msg_text(msg.getStringStream("__substg1.0_5D01"))
+            if "@" in sender:
+                result["from_addresses"] = [sender]
     recipients = getattr(msg, "recipients", None) or []
     for field in ("to", "cc"):
         addresses = []
@@ -442,11 +478,6 @@ def parse_msg_from_base64(content_b64: str) -> dict[str, Any]:
             native_html if isinstance(native_html, bytes) and native_html else msg.htmlBody, msg
         )
         message_id = _msg_text(msg.messageId)
-        sender_smtp = (
-            _msg_text(msg.getStringStream("__substg1.0_5D01"))
-            if callable(getattr(msg, "getStringStream", None))
-            else ""
-        )
 
         result: dict[str, Any] = {
             "subject": _msg_text(msg.subject),
@@ -462,7 +493,7 @@ def parse_msg_from_base64(content_b64: str) -> dict[str, Any]:
             "nested_attachments": [],
         }
         result.update(_header_evidence(headers))
-        _msg_addresses(msg, result, sender_smtp)
+        _msg_addresses(msg, result, headers)
         rtf_error = _msg_text(getattr(msg, "rtf_warning", None))
         if not plain and not html and getattr(msg, "compressedRtf", None):
             rtf_error = rtf_error or "No text or HTML could be recovered from MSG RTF."
