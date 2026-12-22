@@ -386,19 +386,19 @@ mapping:
       description: "Raw risk score (number of active threats)"
 
     # OCSF ENRICHMENT
-    # NOTE: The code creates up to 5 separate DeviceEnrichmentObject entries depending on data availability.
-    # DeviceDataObject model fields: Firewall_status (Literal["Disabled","Enabled"]), Users (list[str]).
-    - source: "static: Firewall"
+    # NOTE: The code creates a single DeviceEnrichmentObject. Its value joins the parts below with ", ", in this order,
+    # each one left out when its source is empty.
+    - source: "static: Device Details"
       target: "enrichments[0].name"
       type: "string"
-      logic: "Always 'Firewall' for firewall enrichment; only created if firewallEnabled is not null"
-      description: "Firewall enrichment name"
+      logic: "Always 'Device Details'; only created if at least one part is present"
+      description: "Enrichment name"
 
     - source: "firewallEnabled"
       target: "enrichments[0].value"
       type: "string"
-      logic: "'Enabled' if firewallEnabled is true, 'Disabled' if false"
-      description: "Firewall status string value"
+      logic: "Part 'Firewall: Enabled' if firewallEnabled is true, 'Firewall: Disabled' if false"
+      description: "Firewall status in the enrichment value"
 
     - source: "firewallEnabled"
       target: "enrichments[0].data.Firewall_status"
@@ -406,59 +406,47 @@ mapping:
       logic: "'Enabled' if firewallEnabled is true, 'Disabled' if false (DeviceDataObject.Firewall_status)"
       description: "Firewall status in enrichment data (DeviceDataObject.Firewall_status)"
 
-    - source: "static: Users"
-      target: "enrichments[1].name"
+    - source: "domain"
+      target: "enrichments[0].value"
       type: "string"
-      logic: "Always 'Users'; only created if lastLoggedInUserName or osUsername is present"
-      description: "Users enrichment name"
+      logic: "Part 'Domain: <domain>'"
+      description: "Domain in the enrichment value"
+
+    - source: "domain"
+      target: "enrichments[0].data.Full_qualified_domain_name"
+      type: "string"
+      logic: "Direct mapping of domain (DeviceDataObject.Full_qualified_domain_name)"
+      description: "Domain in enrichment data"
 
     - source: "lastLoggedInUserName + osUsername"
-      target: "enrichments[1].value"
+      target: "enrichments[0].value"
       type: "string"
-      logic: "Comma-joined list of lastLoggedInUserName and osUsername (deduplicated)"
-      description: "Users enrichment value (comma-joined user list)"
+      logic: "Part 'Users: <users>', comma-joined list of lastLoggedInUserName and osUsername (deduplicated)"
+      description: "Users in the enrichment value"
 
     - source: "lastLoggedInUserName + osUsername"
-      target: "enrichments[1].data.Users"
+      target: "enrichments[0].data.Users"
       type: "array[string]"
       logic: "Deduplicated list of [lastLoggedInUserName, osUsername] (DeviceDataObject.Users)"
       description: "User list in enrichment data (DeviceDataObject.Users)"
 
-    - source: "static: Update Status"
-      target: "enrichments[2].name"
-      type: "string"
-      logic: "Always 'Update Status'; only created if isUpToDate is not null"
-      description: "Update status enrichment name"
-
     - source: "isUpToDate"
-      target: "enrichments[2].value"
+      target: "enrichments[0].value"
       type: "string"
-      logic: "'Up to Date' if isUpToDate is true, 'Update Required' if false"
-      description: "Update status value"
-
-    - source: "static: Active Threats"
-      target: "enrichments[3].name"
-      type: "string"
-      logic: "Always 'Active Threats'; only created if activeThreats is not null"
-      description: "Active threats enrichment name"
+      logic: "Part 'Update Status: Up to Date' if isUpToDate is true, 'Update Status: Update Required' if false"
+      description: "Update status in the enrichment value"
 
     - source: "activeThreats"
-      target: "enrichments[3].value"
+      target: "enrichments[0].value"
       type: "string"
-      logic: "String representation of activeThreats count"
-      description: "Active threats count as string value"
-
-    - source: "static: Infection Status"
-      target: "enrichments[4].name"
-      type: "string"
-      logic: "Always 'Infection Status'; only created if infected is not null"
-      description: "Infection status enrichment name"
+      logic: "Part 'Active Threats: <count>'"
+      description: "Active threats count in the enrichment value"
 
     - source: "infected"
-      target: "enrichments[4].value"
+      target: "enrichments[0].value"
       type: "string"
-      logic: "'Infected' if infected is true, 'Clean' if false"
-      description: "Infection status value"
+      logic: "Part 'Infection Status: Infected' if infected is true, 'Infection Status: Clean' if false"
+      description: "Infection status in the enrichment value"
 
   ocsf_samples:
     - name: "Device Inventory Info: Collect"
@@ -517,40 +505,13 @@ mapping:
           },
           "enrichments": [
             {
-              "name": "Firewall",
-              "value": "Enabled",
+              "name": "Device Details",
+              "value": "Firewall: Enabled, Domain: example.com, Users: john.developer@example.com, Update Status: Up to Date, Active Threats: 0, Infection Status: Clean",
               "data": {
-                "Firewall_status": "Enabled"
-              }
-            },
-            {
-              "name": "Domain",
-              "value": "example.com",
-              "data": {
-                "Full_qualified_domain_name": "example.com"
-              }
-            },
-            {
-              "name": "Users",
-              "value": "john.developer@example.com",
-              "data": {
+                "Firewall_status": "Enabled",
+                "Full_qualified_domain_name": "example.com",
                 "Users": ["john.developer@example.com"]
               }
-            },
-            {
-              "name": "Update Status",
-              "value": "Up to Date",
-              "data": {}
-            },
-            {
-              "name": "Active Threats",
-              "value": "0",
-              "data": {}
-            },
-            {
-              "name": "Infection Status",
-              "value": "Clean",
-              "data": {}
             }
           ]
         }

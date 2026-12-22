@@ -1200,3 +1200,52 @@ def test_the_checkpoint_waits_for_every_batch(test_sentinelone_device_asset_conn
 
     _run_cycle(connector, monkeypatch, [200, 200])
     assert connector.most_recent_date_seen == newest.createdAt
+
+
+def test_mapped_fields_point_to_the_single_enrichment(test_sentinelone_device_asset_connector):
+    mapped = test_sentinelone_device_asset_connector.get_mapped_fields()
+    enrichments = {
+        source: [target for target in targets.split(", ") if target.startswith("enrichments")]
+        for source, targets in mapped.items()
+        if "enrichments" in targets
+    }
+
+    assert enrichments == {
+        "domain": ["enrichments[0].value", "enrichments[0].data.Full_qualified_domain_name"],
+        "isUpToDate": ["enrichments[0].value"],
+        "activeThreats": ["enrichments[0].value"],
+        "firewallEnabled": ["enrichments[0].value", "enrichments[0].data.Firewall_status"],
+        "lastLoggedInUserName + osUsername": ["enrichments[0].value", "enrichments[0].data.Users"],
+        "infected": ["enrichments[0].value"],
+    }
+
+
+def test_the_agents_of_a_refused_batch_are_sent_again_after_a_restart(
+    test_sentinelone_device_asset_connector, sample_agent, data_storage, monkeypatch
+):
+    first = test_sentinelone_device_asset_connector
+    known = sample_agent.createdAt
+    first.new_most_recent_date = known
+    first.update_checkpoint()
+    new_agents = [
+        sample_agent.model_copy(update={"id": day, "uuid": day, "createdAt": f"2018-03-{day}T04:49:26.257525Z"})
+        for day in ("01", "02")
+    ]
+
+    def get_agents(endpoint, params):
+        agents = [agent.model_dump() for agent in new_agents if agent.createdAt > params["createdAt__gt"]]
+        return {"data": agents, "pagination": {"nextCursor": None}}
+
+    first._client_mock.get.side_effect = get_agents
+    _run_cycle(first, monkeypatch, [500, 200])
+
+    restarted = SentinelOneDeviceAssetConnector(module=first.module, data_path=data_storage)
+    restarted.configuration = first.configuration.model_dump()
+    restarted.log = Mock()
+    assert restarted.most_recent_date_seen == known
+
+    _run_cycle(restarted, monkeypatch, [200, 200])
+
+    sent = [call.kwargs["json"]["items"][0]["device"]["uid"] for call in restarted._http_session.post.call_args_list]
+    assert sent == ["01", "02"]
+    assert restarted.most_recent_date_seen == new_agents[-1].createdAt
