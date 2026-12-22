@@ -1244,7 +1244,9 @@ def test_build_device_sends_the_serial_number(test_harfanglab_asset_connector):
     assert device.hw_info.serial_number == "5CG1234XYZ"
 
 
-@pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+@pytest.mark.parametrize(
+    "value", [None, "", "  ", "0", "00000000", "XXXXXXXX", "To Be Filled By O.E.M.", "Default string", "NONE"]
+)
 def test_build_device_leaves_out_a_placeholder_serial_number(test_harfanglab_asset_connector, value):
     agent = HarfanglabAgent(
         id="agent-1", hostname="pc1", firstseen="2025-06-12T00:15:06.454735+00:00", machine_serial=value

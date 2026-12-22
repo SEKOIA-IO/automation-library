@@ -43,7 +43,6 @@ class HarfanglabAssetConnector(AssetConnector):
     # Values firmware puts in place of a serial number it does not know
     PLACEHOLDER_SERIAL_NUMBERS = frozenset(
         {
-            "0",
             "default string",
             "n/a",
             "none",
@@ -253,7 +252,7 @@ class HarfanglabAssetConnector(AssetConnector):
     def build_hardware_info(cls, agent: HarfanglabAgent) -> DeviceHardwareInfo | None:
         """Return the serial number of the machine, None when it is empty or a placeholder."""
         serial_number = (agent.machine_serial or "").strip()
-        if not serial_number or serial_number.lower() in cls.PLACEHOLDER_SERIAL_NUMBERS:
+        if len(set(serial_number)) <= 1 or serial_number.lower() in cls.PLACEHOLDER_SERIAL_NUMBERS:
             return None
         return DeviceHardwareInfo(serial_number=serial_number)
 
