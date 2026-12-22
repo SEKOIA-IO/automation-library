@@ -364,7 +364,7 @@ class CrowdstrikeDeviceAssetConnector(RateLimitedPushMixin, AssetConnector):
             network_interfaces=self.get_network_interfaces(device),
             subnet=device.default_gateway_ip,
             # Identity
-            uid_alt=device.serial_number,
+            uid_alt=self.identifier_or_none(device.serial_number),
             domain=device.machine_domain or None,
             name=hostname,
             # Timestamps

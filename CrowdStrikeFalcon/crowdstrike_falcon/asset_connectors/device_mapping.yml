@@ -282,7 +282,7 @@ mapping:
     - source: "serial_number"
       target: "device.uid_alt"
       type: "string"
-      logic: "Direct mapping of device serial number"
+      logic: "Serial number without surrounding spaces; null when empty or a placeholder"
       description: "Alternative device identifier (serial number)"
 
     - source: "serial_number"
@@ -456,6 +456,7 @@ mapping:
           "device": {
             "uid": "abc000def000ghi000",
             "uid_alt": "1A2B3C4D5E6F",
+            "instance_uid": "i-000b0000000a6000c",
             "hw_info": {
               "serial_number": "1A2B3C4D5E6F"
             },

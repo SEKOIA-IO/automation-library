@@ -859,7 +859,7 @@ def test_map_device_fields_sends_the_serial_number_and_the_instance_id(connector
 
     assert model.device.hw_info.serial_number == "5CG1234XYZ"
     assert model.device.instance_uid == "i-0123456789abcdef0"
-    assert model.device.uid_alt == " 5CG1234XYZ "
+    assert model.device.uid_alt == "5CG1234XYZ"
 
 
 @pytest.mark.parametrize(
@@ -871,11 +871,12 @@ def test_map_device_fields_leaves_out_a_placeholder_identifier(connector, value)
     model = connector.map_device_fields(device)
 
     assert model.device.hw_info is None
+    assert model.device.uid_alt is None
     assert model.device.instance_uid is None
 
 
 def test_mapped_fields_cover_the_serial_number_and_the_instance_id(connector):
     mapped = connector.get_mapped_fields()
 
-    assert "device.hw_info.serial_number" in mapped["serial_number"]
+    assert mapped["serial_number"] == "device.uid_alt, device.hw_info.serial_number"
     assert mapped["instance_id"] == "device.instance_uid"
