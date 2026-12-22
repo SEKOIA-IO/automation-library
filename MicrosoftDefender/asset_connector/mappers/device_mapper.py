@@ -237,7 +237,6 @@ class DeviceMapper:
     # Values firmware puts in place of a serial number it does not know
     PLACEHOLDER_SERIAL_NUMBERS = frozenset(
         {
-            "0",
             "default string",
             "n/a",
             "none",
@@ -253,7 +252,7 @@ class DeviceMapper:
     def build_hardware_info(self) -> DeviceHardwareInfo | None:
         """Return the Intune serial number of the device, None when unknown, empty or a placeholder."""
         serial_number = ((self.managed_device.serial_number if self.managed_device else None) or "").strip()
-        if not serial_number or serial_number.lower() in self.PLACEHOLDER_SERIAL_NUMBERS:
+        if len(set(serial_number)) <= 1 or serial_number.lower() in self.PLACEHOLDER_SERIAL_NUMBERS:
             return None
         return DeviceHardwareInfo(serial_number=serial_number)
 

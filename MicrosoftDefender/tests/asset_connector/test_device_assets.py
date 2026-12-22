@@ -213,7 +213,9 @@ class TestBuildDeviceFromMachine:
         # OS version enriched from managed device
         assert device.os.name == "10.0.22631.3880"
 
-    @pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+    @pytest.mark.parametrize(
+        "value", [None, "", "  ", "0", "00000000", "XXXXXXXX", "To Be Filled By O.E.M.", "Default string", "NONE"]
+    )
     def test_placeholder_serial_number_is_left_out(self, sample_defender_machine, sample_managed_device, value):
         sample_managed_device.serial_number = value
         device = DeviceMapper(sample_defender_machine, sample_managed_device).build_device()
@@ -495,6 +497,22 @@ class TestFetchManagedDevice:
 
         assert result is not None
         assert result.id == sample_managed_device.id
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("latest_position", [0, 1, 2])
+    async def test_duplicates_give_the_device_synced_last(self, latest_position):
+        never_synced = ManagedDevice(id="never-synced")
+        stale = ManagedDevice(id="stale", last_sync_date_time=datetime(2025, 1, 1, tzinfo=timezone.utc))
+        latest = ManagedDevice(id="latest", last_sync_date_time=datetime(2025, 4, 20, tzinfo=timezone.utc))
+        devices = [never_synced, stale]
+        devices.insert(latest_position, latest)
+        mock_client = _mock_graph_lookup(return_value=MagicMock(value=devices))
+
+        result = await fetch_managed_device(mock_client, "80fe8ff8-2624-418e-9591-41f0491218f9")
+
+        assert result is latest
+        request = mock_client.device_management.managed_devices.get.call_args.kwargs["request_configuration"]
+        assert request.query_parameters.top is None
 
     @pytest.mark.asyncio
     async def test_not_found(self):
