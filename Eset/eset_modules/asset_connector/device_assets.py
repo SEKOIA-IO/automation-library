@@ -397,7 +397,6 @@ class EsetDeviceAssetConnector(AssetConnector):
     # Values firmware puts in place of a serial number it does not know
     PLACEHOLDER_SERIAL_NUMBERS = frozenset(
         {
-            "0",
             "default string",
             "n/a",
             "none",
@@ -414,7 +413,7 @@ class EsetDeviceAssetConnector(AssetConnector):
     def build_hardware_info(cls, profile: EsetHardwareProfile) -> DeviceHardwareInfo | None:
         """Return the BIOS serial number of the hardware profile, None when it is empty or a placeholder."""
         serial_number = ((profile.bios.serialNumber if profile.bios else None) or "").strip()
-        if not serial_number or serial_number.lower() in cls.PLACEHOLDER_SERIAL_NUMBERS:
+        if len(set(serial_number)) <= 1 or serial_number.lower() in cls.PLACEHOLDER_SERIAL_NUMBERS:
             return None
         return DeviceHardwareInfo(serial_number=serial_number)
 
