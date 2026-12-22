@@ -441,7 +441,7 @@ class CrowdstrikeDeviceAssetConnector(RateLimitedPushMixin, AssetConnector):
         Return an identifier stripped of surrounding spaces, or None when it is empty or a placeholder.
         """
         value = (value or "").strip()
-        if len(set(value)) <= 1 or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+        if len(set(value.replace("-", ""))) <= 1 or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
             return None
         return value
 
