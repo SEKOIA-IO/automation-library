@@ -1168,3 +1168,35 @@ def test_mapped_fields_declare_the_serial_number(test_sentinelone_device_asset_c
     assert (
         test_sentinelone_device_asset_connector.get_mapped_fields()["serialNumber"] == "device.hw_info.serial_number"
     )
+
+
+def _run_cycle(connector, monkeypatch, statuses):
+    """Run a cycle that pushes one asset per batch, the platform answering the given statuses."""
+    monkeypatch.setenv("ASSET_CONNECTOR_BATCH_SIZE", "1")
+    session = MagicMock()
+    session.post.side_effect = [
+        MagicMock(status_code=status, text="", json=MagicMock(return_value={})) for status in statuses
+    ]
+    connector.__dict__["_http_session"] = session
+    connector._stop_event = MagicMock()
+    connector.asset_fetch_cycle()
+    assert session.post.call_count == len(statuses)
+
+
+def test_the_checkpoint_waits_for_every_batch(test_sentinelone_device_asset_connector, sample_agent, monkeypatch):
+    connector = test_sentinelone_device_asset_connector
+    newest = sample_agent.model_copy(update={"id": "2", "createdAt": "2018-02-28T04:49:26.257525Z"})
+    connector._client_mock.get.return_value = {
+        "data": [sample_agent.model_dump(), newest.model_dump()],
+        "pagination": {"nextCursor": None},
+    }
+
+    _run_cycle(connector, monkeypatch, [500, 200])
+    assert connector.most_recent_date_seen is None
+    connector._stop_event.wait.assert_called_with(connector.frequency)
+
+    _run_cycle(connector, monkeypatch, [200, 500])
+    assert connector.most_recent_date_seen is None
+
+    _run_cycle(connector, monkeypatch, [200, 200])
+    assert connector.most_recent_date_seen == newest.createdAt

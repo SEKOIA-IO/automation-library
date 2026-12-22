@@ -10,6 +10,7 @@ from typing import Any
 
 from dateutil.parser import isoparse
 from sekoia_automation.asset_connector import AssetConnector
+from sekoia_automation.asset_connector.models.connector import AssetList
 from sekoia_automation.asset_connector.models.ocsf.base import (
     Metadata,
     Product,
@@ -58,6 +59,9 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
         super().__init__(*args, **kwargs)
         self.context = PersistentJSON("context.json", self._data_path)
         self.new_most_recent_date: str | None = None
+        self._batches_posted = 0
+        self._batches_accepted = 0
+        self._cycle_running = False
 
     @cached_property
     def client(self) -> SentinelOneClient:
@@ -103,12 +107,45 @@ class SentinelOneDeviceAssetConnector(AssetConnector):
             result: str | None = cache.get(self.CHECKPOINT_KEY, None)
             return result
 
+    def asset_fetch_cycle(self) -> None:
+        """Run a cycle and move the checkpoint only once every batch is accepted.
+
+        The SDK updates the checkpoint after each accepted batch and goes on after a refused one, so the
+        agents of a refused batch would never be fetched again.
+        """
+        self._batches_posted = self._batches_accepted = 0
+        self._cycle_running = True
+        try:
+            super().asset_fetch_cycle()
+        finally:
+            self._cycle_running = False
+
+        if self._batches_accepted < self._batches_posted:
+            self.log(
+                f"{self._batches_posted - self._batches_accepted} of {self._batches_posted} batches were not "
+                "accepted, the checkpoint is kept and the next cycle sends everything again",
+                level="warning",
+            )
+            self._stop_event.wait(self.frequency)
+        elif self._batches_posted:
+            self.update_checkpoint()
+
+    def post_assets_to_api(self, assets: AssetList, asset_connector_api_url: str) -> dict[str, str] | None:
+        """Count the batches posted, to compare them with the accepted ones at the end of the cycle."""
+        self._batches_posted += 1
+        response: dict[str, str] | None = super().post_assets_to_api(assets, asset_connector_api_url)
+        return response
+
     def update_checkpoint(self) -> None:
-        """Update the checkpoint with the most recent date seen.
+        """Update the checkpoint with the most recent date seen. During a cycle, only count the accepted batch.
 
         Raises:
             ValueError: If new_most_recent_date is None.
         """
+        if self._cycle_running:
+            self._batches_accepted += 1
+            return
+
         if self.new_most_recent_date is None:
             self.log("Warning: new_most_recent_date is None, skipping checkpoint update", level="warning")
             return
