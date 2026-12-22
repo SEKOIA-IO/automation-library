@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fetch every agent again once, so the agents already collected get their serial number
 - Update `sekoia-automation-models` to 1.9.0
 
+### Fixed
+
+- Device asset connector: move the checkpoint only once every batch of the cycle is accepted, so the agents of a refused batch are sent again
+
 ## 2026-12-14 - 1.31.14
 
 ### Changed

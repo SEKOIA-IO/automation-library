@@ -1,6 +1,6 @@
 import datetime
 import json
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 import requests
@@ -1261,3 +1261,35 @@ def test_mapped_fields_declare_the_serial_number(test_harfanglab_asset_connector
     mapped_fields = test_harfanglab_asset_connector.get_mapped_fields()
 
     assert mapped_fields["machine_serial"] == "device.hw_info.serial_number"
+
+
+def _run_cycle(connector, monkeypatch, statuses):
+    """Run a cycle that pushes two assets per batch, the platform answering the given statuses."""
+    monkeypatch.setenv("ASSET_CONNECTOR_BATCH_SIZE", "2")
+    session = MagicMock()
+    session.post.side_effect = [
+        MagicMock(status_code=status, text="", json=MagicMock(return_value={})) for status in statuses
+    ]
+    connector.__dict__["_http_session"] = session
+    connector._stop_event = MagicMock()
+    connector.asset_fetch_cycle()
+    assert session.post.call_count == len(statuses)
+
+
+def test_the_checkpoint_waits_for_every_batch(test_harfanglab_asset_connector, monkeypatch):
+    connector = test_harfanglab_asset_connector
+    agents = [
+        HarfanglabAgent(id=f"agent-{day}", hostname=f"pc{day}", firstseen=f"2025-06-{day}T00:15:06.454735+00:00")
+        for day in (12, 13, 14)
+    ]
+    connector._fetch_devices = MagicMock(side_effect=lambda from_date: iter([agents]))
+
+    _run_cycle(connector, monkeypatch, [500, 200])
+    assert connector.most_recent_date_seen is None
+    connector._stop_event.wait.assert_called_with(connector.frequency)
+
+    _run_cycle(connector, monkeypatch, [200, 500])
+    assert connector.most_recent_date_seen is None
+
+    _run_cycle(connector, monkeypatch, [200, 200])
+    assert connector.most_recent_date_seen == "2025-06-14T00:15:06.454736+00:00"

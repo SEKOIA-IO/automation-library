@@ -7,6 +7,7 @@ from dateutil.parser import isoparse
 from pydantic import ValidationError
 from requests.exceptions import RequestException
 from sekoia_automation.asset_connector import AssetConnector
+from sekoia_automation.asset_connector.models.connector import AssetList
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
 from sekoia_automation.asset_connector.models.ocsf.device import (
     Device,
@@ -73,6 +74,9 @@ class HarfanglabAssetConnector(AssetConnector):
         super().__init__(*args, **kwargs)
         self.context = PersistentJSON("context.json", self._data_path)
         self._latest_time: str | None = None
+        self._batches_posted = 0
+        self._batches_accepted = 0
+        self._cycle_running = False
 
     @property
     def most_recent_date_seen(self) -> str | None:
@@ -438,7 +442,41 @@ class HarfanglabAssetConnector(AssetConnector):
             self.log(f"Device iteration failed - Error: {e!s}, Devices processed: {device_count}", level="error")
             raise
 
+    def asset_fetch_cycle(self) -> None:
+        """Run a cycle and move the checkpoint only once every batch is accepted.
+
+        The SDK updates the checkpoint after each accepted batch and goes on after a refused one, so the
+        agents of a refused batch would never be fetched again.
+        """
+        self._batches_posted = self._batches_accepted = 0
+        self._cycle_running = True
+        try:
+            super().asset_fetch_cycle()
+        finally:
+            self._cycle_running = False
+
+        if self._batches_accepted < self._batches_posted:
+            self.log(
+                f"{self._batches_posted - self._batches_accepted} of {self._batches_posted} batches were not "
+                "accepted, the checkpoint is kept and the next cycle sends everything again",
+                level="warning",
+            )
+            self._stop_event.wait(self.frequency)
+        elif self._batches_posted:
+            self.update_checkpoint()
+
+    def post_assets_to_api(self, assets: AssetList, asset_connector_api_url: str) -> dict[str, str] | None:
+        """Count the batches posted, to compare them with the accepted ones at the end of the cycle."""
+        self._batches_posted += 1
+        response: dict[str, str] | None = super().post_assets_to_api(assets, asset_connector_api_url)
+        return response
+
     def update_checkpoint(self) -> None:
+        """Store the latest date seen. During a cycle, only count the accepted batch."""
+        if self._cycle_running:
+            self._batches_accepted += 1
+            return
+
         if self._latest_time:
             with self.context as cache:
                 cache[self.CHECKPOINT_KEY] = self._latest_time
