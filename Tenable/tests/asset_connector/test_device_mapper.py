@@ -377,6 +377,13 @@ def test_every_hostname_and_fqdn_is_tried(network, name, expected):
         ),
         ({"azure": {"vm_id": "0f4b1f2e-0000-0000-0000-000000000001"}}, "0f4b1f2e-0000-0000-0000-000000000001"),
         ({"aws": {"ec2_instance_id": " "}, "gcp": {"instance_id": "1234567890"}}, "1234567890"),
+        (
+            {
+                "azure": {"vm_id": "00000000-0000-0000-0000-000000000000"},
+                "gcp": {"instance_id": "1234567890"},
+            },
+            "1234567890",
+        ),
         ({"aws": {"region": "eu-west-3"}}, None),
         ({}, None),
     ],
