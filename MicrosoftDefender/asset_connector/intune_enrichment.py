@@ -43,12 +43,20 @@ async def fetch_managed_device(client: GraphServiceClient, aad_device_id: str) -
         query_parameters=query_params,
     )
 
-    response = await client.device_management.managed_devices.get(
-        request_configuration=request_config,
+    managed_devices = client.device_management.managed_devices
+    devices: list[ManagedDevice] = []
+    response = await managed_devices.get(request_configuration=request_config)
+    while response:
+        devices.extend(response.value or [])
+        if not response.odata_next_link:
+            break
+        response = await managed_devices.with_url(response.odata_next_link).get()
+
+    return max(
+        devices,
+        key=lambda device: device.last_sync_date_time or datetime.min.replace(tzinfo=UTC),
+        default=None,
     )
-    if response and response.value:
-        return max(response.value, key=lambda device: device.last_sync_date_time or datetime.min.replace(tzinfo=UTC))
-    return None
 
 
 def is_transient_graph_error(error: Exception) -> bool:

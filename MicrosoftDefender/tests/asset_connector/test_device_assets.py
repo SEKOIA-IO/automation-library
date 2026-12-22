@@ -6,6 +6,7 @@ import pytest
 from kiota_abstractions.api_error import APIError
 from msgraph.generated.models.compliance_state import ComplianceState
 from msgraph.generated.models.managed_device import ManagedDevice
+from msgraph.generated.models.managed_device_collection_response import ManagedDeviceCollectionResponse
 from msgraph.generated.models.managed_device_owner_type import ManagedDeviceOwnerType
 from msgraph.generated.models.management_agent_type import ManagementAgentType
 from sekoia_automation.asset_connector.models.ocsf.device import (
@@ -491,7 +492,7 @@ def _mock_graph_lookup(**get_kwargs):
 class TestFetchManagedDevice:
     @pytest.mark.asyncio
     async def test_found(self, sample_managed_device):
-        mock_client = _mock_graph_lookup(return_value=MagicMock(value=[sample_managed_device]))
+        mock_client = _mock_graph_lookup(return_value=ManagedDeviceCollectionResponse(value=[sample_managed_device]))
 
         result = await fetch_managed_device(mock_client, "80fe8ff8-2624-418e-9591-41f0491218f9")
 
@@ -506,7 +507,7 @@ class TestFetchManagedDevice:
         latest = ManagedDevice(id="latest", last_sync_date_time=datetime(2025, 4, 20, tzinfo=timezone.utc))
         devices = [never_synced, stale]
         devices.insert(latest_position, latest)
-        mock_client = _mock_graph_lookup(return_value=MagicMock(value=devices))
+        mock_client = _mock_graph_lookup(return_value=ManagedDeviceCollectionResponse(value=devices))
 
         result = await fetch_managed_device(mock_client, "80fe8ff8-2624-418e-9591-41f0491218f9")
 
@@ -515,8 +516,24 @@ class TestFetchManagedDevice:
         assert request.query_parameters.top is None
 
     @pytest.mark.asyncio
+    async def test_the_device_synced_last_can_be_on_a_later_page(self):
+        stale = ManagedDevice(id="stale", last_sync_date_time=datetime(2025, 1, 1, tzinfo=timezone.utc))
+        latest = ManagedDevice(id="latest", last_sync_date_time=datetime(2025, 4, 20, tzinfo=timezone.utc))
+        next_link = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$skiptoken=2"
+        mock_client = _mock_graph_lookup(
+            return_value=ManagedDeviceCollectionResponse(value=[stale], odata_next_link=next_link)
+        )
+        with_url = mock_client.device_management.managed_devices.with_url
+        with_url.return_value.get = AsyncMock(return_value=ManagedDeviceCollectionResponse(value=[latest]))
+
+        result = await fetch_managed_device(mock_client, "80fe8ff8-2624-418e-9591-41f0491218f9")
+
+        assert result is latest
+        with_url.assert_called_once_with(next_link)
+
+    @pytest.mark.asyncio
     async def test_not_found(self):
-        mock_client = _mock_graph_lookup(return_value=MagicMock(value=[]))
+        mock_client = _mock_graph_lookup(return_value=ManagedDeviceCollectionResponse(value=[]))
 
         result = await fetch_managed_device(mock_client, "nonexistent-id")
 
@@ -559,8 +576,7 @@ class TestGetAssets:
         mock_response.raise_for_status = Mock()
         mock_response.json.return_value = {"value": [sample_defender_machine.dict()]}
 
-        mock_graph_response = MagicMock()
-        mock_graph_response.value = [sample_managed_device]
+        mock_graph_response = ManagedDeviceCollectionResponse(value=[sample_managed_device])
 
         mock_managed_devices = MagicMock()
         mock_managed_devices.get = AsyncMock(return_value=mock_graph_response)
@@ -835,7 +851,7 @@ class TestGetAssetsIntuneLookupFailure:
     @pytest.mark.asyncio
     async def test_intune_name_used_after_recovery(self, connector, sample_managed_device):
         assets = await self._run_cycle(
-            connector, _mock_graph_lookup(return_value=MagicMock(value=[sample_managed_device]))
+            connector, _mock_graph_lookup(return_value=ManagedDeviceCollectionResponse(value=[sample_managed_device]))
         )
 
         assert [asset.device.uid for asset in assets] == ["named", "nameless"]
