@@ -40,6 +40,9 @@ class GraphApiAuthentication(AuthBase):
                 per_minute=ratelimit_per_minute,
                 max_retries=Retry(
                     total=5,
+                    allowed_methods=frozenset({"POST"}),
+                    status_forcelist=[429, 500, 502, 503, 504],
+                    raise_on_status=False,
                     backoff_factor=1,
                 ),
             ),
@@ -60,12 +63,17 @@ class GraphApiAuthentication(AuthBase):
                 "grant_type": "client_credentials",
             }
 
-            response = self.__http_session.get(url, data=body)
-            response.raise_for_status()
+            try:
+                response = self.__http_session.post(url, data=body, timeout=(10, 30))
+                response.raise_for_status()
+                api_credentials: dict = response.json()
+            except requests.RequestException as exc:
+                # The Graph operation has not been submitted yet.
+                exc.authentication_endpoint = True
+                raise
 
             credentials = MicrosoftDefenderCredentials()
 
-            api_credentials: dict = response.json()
             credentials.token_type = api_credentials["token_type"]
             credentials.access_token = api_credentials["access_token"]
             credentials.expires_at = current_dt + timedelta(seconds=int(api_credentials["expires_in"]))
