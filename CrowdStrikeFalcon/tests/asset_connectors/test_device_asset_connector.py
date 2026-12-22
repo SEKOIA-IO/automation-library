@@ -862,7 +862,9 @@ def test_map_device_fields_sends_the_serial_number_and_the_instance_id(connector
     assert model.device.uid_alt == " 5CG1234XYZ "
 
 
-@pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+@pytest.mark.parametrize(
+    "value", [None, "", "  ", "0", "00000000", "XXXXXXXX", "To Be Filled By O.E.M.", "Default string", "NONE"]
+)
 def test_map_device_fields_leaves_out_a_placeholder_identifier(connector, value):
     device = CrowdStrikeDevice(device_id="dev4", hostname="host4", serial_number=value, instance_id=value)
 

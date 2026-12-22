@@ -423,7 +423,6 @@ class CrowdstrikeDeviceAssetConnector(RateLimitedPushMixin, AssetConnector):
     # Values firmware and products put in place of an identifier they do not know
     PLACEHOLDER_IDENTIFIERS = frozenset(
         {
-            "0",
             "default string",
             "n/a",
             "none",
@@ -442,7 +441,7 @@ class CrowdstrikeDeviceAssetConnector(RateLimitedPushMixin, AssetConnector):
         Return an identifier stripped of surrounding spaces, or None when it is empty or a placeholder.
         """
         value = (value or "").strip()
-        if not value or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+        if len(set(value)) <= 1 or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
             return None
         return value
 
