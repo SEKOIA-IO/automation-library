@@ -395,7 +395,28 @@ def test_device_serial_number():
     assert device.hw_info.serial_number == "VMware-42 1a 2b"
 
 
-@pytest.mark.parametrize("value", [None, "", "  ", "0", "To Be Filled By O.E.M.", "Default string", "NONE"])
+@pytest.mark.parametrize(
+    "serial_number, expected",
+    [("SN-1", "SN-1"), (None, "NET-1"), ("", "NET-1"), ("00000000", "NET-1")],
+)
+def test_device_serial_number_falls_back_on_the_network_device_one(serial_number, expected):
+    asset = AssetInfo.model_validate(
+        {
+            "id": "asset-1",
+            "name": "switch-1",
+            "serial_number": serial_number,
+            "network_device_serial_identifier": "NET-1",
+        }
+    )
+
+    device = TenableDeviceMapper(asset).map()
+
+    assert device.hw_info.serial_number == expected
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "  ", "0", "00000000", "XXXXXXXX", "To Be Filled By O.E.M.", "Default string", "NONE"]
+)
 def test_device_placeholder_serial_number_is_left_out(value):
     asset = AssetInfo.model_validate({"id": "asset-1", "name": "host-1", "serial_number": value})
 

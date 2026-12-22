@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Send the serial number of the device in `device.hw_info.serial_number` and its cloud instance ID (AWS EC2, Azure VM or GCP instance) in `device.instance_uid`, left empty for a placeholder value (all open findings are fetched again)
+- Send the serial number of the device, or its network device serial identifier, in `device.hw_info.serial_number` and its cloud instance ID (AWS EC2, Azure VM or GCP instance) in `device.instance_uid`, left empty for a placeholder value (all open findings are fetched again)
 - Update `sekoia-automation-models` to 1.9.0
 
 ## 2026-12-12 - 1.1.4

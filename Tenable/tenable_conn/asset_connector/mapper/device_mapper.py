@@ -142,7 +142,6 @@ class TenableDeviceMapper:
     # Values firmware and products put in place of an identifier they do not know
     PLACEHOLDER_IDENTIFIERS = frozenset(
         {
-            "0",
             "default string",
             "n/a",
             "none",
@@ -159,7 +158,7 @@ class TenableDeviceMapper:
     def identifier_or_none(cls, value: str | None) -> str | None:
         """Return the identifier without surrounding spaces, None when it is empty or a placeholder."""
         value = (value or "").strip()
-        if not value or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+        if len(set(value)) <= 1 or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
             return None
         return value
 
@@ -176,7 +175,9 @@ class TenableDeviceMapper:
 
     def build_hardware_info(self) -> DeviceHardwareInfo | None:
         """The hardware information of the asset: its serial number, None when unknown, empty or a placeholder."""
-        serial_number = self.identifier_or_none(self.asset_info.serial_number)
+        serial_number = self.identifier_or_none(self.asset_info.serial_number) or self.identifier_or_none(
+            self.asset_info.network_device_serial_identifier
+        )
         return DeviceHardwareInfo(serial_number=serial_number) if serial_number else None
 
     def build_asset_network_interfaces(self) -> list[NetworkInterface] | None:
