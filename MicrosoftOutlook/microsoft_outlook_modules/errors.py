@@ -7,12 +7,15 @@ from typing import Any
 from uuid import uuid4
 
 import requests
+import sentry_sdk
 from pydantic import ValidationError
 from urllib3.exceptions import InvalidHeader as RetryHeaderError
 
 from .client.retry import retry_deadline
 
 logger = logging.getLogger(__name__)
+# Keep diagnostic references visible to the SDK even when the root logger filters INFO.
+logger.setLevel(logging.INFO)
 
 
 class ActionInputError(ValueError):
@@ -42,6 +45,9 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
     graph_code = None
     status = None
     reference = None
+    auth_endpoint = bool(getattr(exc, "authentication_endpoint", False))
+    if auth_endpoint:
+        may_modify = False
     if (
         isinstance(exc, (requests.ConnectionError, requests.exceptions.InvalidHeader))
         and retry_deadline(exc) is not None
@@ -73,7 +79,9 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
     elif isinstance(exc, requests.HTTPError):
         response = exc.response
         status = response.status_code if response is not None else None
-        auth_endpoint = response is not None and (response.url or "").startswith("https://login.microsoftonline.com/")
+        auth_endpoint = auth_endpoint or (
+            response is not None and (response.url or "").startswith("https://login.microsoftonline.com/")
+        )
         if status == 429:
             code, message, retryable = (
                 "rate_limited",
@@ -111,7 +119,7 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
                 "Microsoft rejected the request. Check the parameters and target identifiers.",
             )
         if response is not None:
-            if not auth_endpoint and status == 400:
+            if not auth_endpoint and status in {400, 403}:
                 try:
                     candidate = response.json()["error"]["code"]
                     if isinstance(candidate, str) and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]{0,79}", candidate):
@@ -159,11 +167,10 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
             frame = traceback.tb_frame
             frames.append(f"{frame.f_code.co_filename}:{traceback.tb_lineno} in {frame.f_code.co_name}")
             traceback = traceback.tb_next
-        logger.error("Diagnostic %s: %s; %s", reference, type(exc).__name__, " -> ".join(frames))
-        # Keep raw exception arguments and frame locals out of telemetry.
-        from sentry_sdk import capture_message
-
-        capture_message(f"Outlook action failure {reference}: {type(exc).__name__}", level="error")
+        # Both the SDK action handler and Sentry forward error logs. Keep the
+        # diagnostic in the action log and emit just one sanitized Sentry event.
+        logger.info("Diagnostic %s: %s; %s", reference, type(exc).__name__, " -> ".join(frames))
+        sentry_sdk.capture_message(f"Outlook action failure {reference}: {type(exc).__name__}", level="error")
         message = f"An unexpected technical error occurred. See action logs (reference {reference})."
         unknown = may_modify
     if unknown:
@@ -174,7 +181,7 @@ def describe_error(exc: Exception, *, may_modify: bool = False) -> dict[str, Any
         "retryable": retryable and not unknown,
         "outcome_unknown": unknown,
     }
-    if isinstance(exc, requests.HTTPError) and auth_endpoint:
+    if auth_endpoint:
         result["authentication_endpoint"] = True
     if graph_code:
         result["graph_error_code"] = graph_code

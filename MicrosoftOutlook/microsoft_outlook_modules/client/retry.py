@@ -18,6 +18,12 @@ class RetryDelayExceeded(InvalidHeader):
 class Retry(BaseRetry):
     """Customize retry behavior for Microsoft Graph API requests."""
 
+    def is_retry(self, method: str, status_code: int, has_retry_after: bool = False) -> bool:
+        # A throttled write was rejected before execution. Never replay ambiguous writes.
+        if status_code == 429 and has_retry_after:
+            return True
+        return super().is_retry(method, status_code, has_retry_after)
+
     @staticmethod
     def parse_ratelimit_retry_after(ratelimit_retry_after: str) -> float | None:
         """Convert an absolute retry timestamp into a positive delay."""

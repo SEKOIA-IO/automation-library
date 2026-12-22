@@ -129,7 +129,10 @@
               "type": "string"
             },
             "subject": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "received_date_time": {
               "type": "string"

@@ -3,6 +3,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from .action_base import MicrosoftGraphActionBase
+from .graph import graph_segment, user_messages_url
 from .models import GraphIdentifier
 
 
@@ -45,7 +46,7 @@ class ForwardMessageAction(MicrosoftGraphActionBase):
         }
 
         response = self.client.post(
-            f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages/{message_id}/forward",
+            f"{user_messages_url(user_id_or_principal_name)}/{graph_segment(message_id)}/forward",
             json=payload,
             timeout=60,
         )

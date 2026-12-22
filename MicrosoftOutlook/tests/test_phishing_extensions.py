@@ -22,28 +22,30 @@ from microsoft_outlook_modules.client import ApiClient
 from microsoft_outlook_modules.client.retry import Retry, retry_deadline
 from microsoft_outlook_modules.errors import AttachmentError
 from microsoft_outlook_modules.graph import MAX_ATTACHMENT_SIZE, MailGraph
-from microsoft_outlook_modules.message_ids import graph_message_id
+from microsoft_outlook_modules.message_ids import message_id_forms
 
 
 @pytest.mark.parametrize("value", ["Mixed+Case@example.com", "<Mixed+Case@example.com>", " <Mixed+Case@example.com> "])
 def test_message_id_keeps_case_and_normalizes_wrappers(value):
-    assert graph_message_id(value) == "<Mixed+Case@example.com>"
+    assert message_id_forms(value) == ("<Mixed+Case@example.com>", "Mixed+Case@example.com")
 
 
-@pytest.mark.parametrize("value", ["", " ", "<abc", "abc>", "<<abc>>", "a\nb", "<>"])
+@pytest.mark.parametrize("value", ["", " ", "a\nb"])
 def test_invalid_message_id_is_rejected(value):
     with pytest.raises(ValueError):
-        graph_message_id(value)
+        message_id_forms(value)
 
 
 @pytest.mark.parametrize("value", ["Mixed+Case@example.com", "<Mixed+Case@example.com>"])
-def test_official_search_sends_bracketed_identifier(configured_action, value):
+def test_search_checks_both_identifier_forms(configured_action, value):
     action = configured_action(SearchMessagesAction)
     action.__dict__["client"] = requests.Session()
     with requests_mock.Mocker() as mock:
         mock.get("https://graph.microsoft.com/v1.0/users/1111/messages", json={"value": []})
         result = action.run({"user": "1111", "email_message_id": value})
-        assert mock.last_request.qs["$filter"] == ["internetmessageid eq '<mixed+case@example.com>'"]
+        assert mock.last_request.qs["$filter"] == [
+            "(internetmessageid eq '<mixed+case@example.com>' or internetmessageid eq 'mixed+case@example.com')"
+        ]
         # requests_mock.qs lowercases by default; inspect the actual URL for original case.
         assert "Mixed%2BCase" in mock.last_request.url
         assert result["query_value"] == "<Mixed+Case@example.com>"
@@ -315,9 +317,7 @@ def test_new_actions_execute_through_real_sdk_and_match_result_schema(configured
 
 
 @pytest.mark.parametrize("cls", [SearchMessagesAction, ListMessagesAction])
-@pytest.mark.parametrize(
-    "identifier", ["<MixedCase@sample.invalid", "MixedCase@sample.invalid>", "<<MixedCase@sample.invalid>>", "a\nb"]
-)
+@pytest.mark.parametrize("identifier", ["a\nb", "a\rb"])
 def test_invalid_identifier_is_an_sdk_error_without_traceback_or_graph_request(configured_action, cls, identifier):
     action = configured_action(cls)
     client = Mock()
@@ -408,3 +408,52 @@ def test_forwarded_message_is_metadata_not_a_failure(configured_action):
     assert result["parsed_emails"][0]["nested_attachments"][0]["nested_email"]
     schema = json.loads((Path(__file__).parents[1] / "action_extract_email.json").read_text())
     jsonschema.validate(result, schema["results"])
+
+
+@pytest.mark.parametrize("value", ["<abc", "abc>", "<<x@example.org>>", "<a@example.org> (added by postmaster)", "<>"])
+def test_unusual_message_id_is_passed_verbatim(value):
+    from microsoft_outlook_modules.message_ids import message_id_filter
+
+    assert message_id_forms(value) == (value,)
+    assert message_id_filter(value) == f"(internetMessageId eq '{value}')"
+
+
+@pytest.mark.parametrize("user", ["g#EXT#@t.com", "g%23EXT%23@t.com"])
+def test_search_fallback_matches_unbracketed_id_for_guest_user(configured_action, user):
+    action = configured_action(SearchMessagesAction)
+    action.__dict__["client"] = requests.Session()
+    with requests_mock.Mocker() as mock:
+        mock.get(
+            "https://graph.microsoft.com/v1.0/users/g%23EXT%23@t.com/messages",
+            json={
+                "value": [{"id": "one", "internetMessageId": "abc@x"}, {"id": "two", "internetMessageId": "abcd@x"}]
+            },
+        )
+        result = action._search_messages_fallback(user, 5, False, internet_message_id="<abc@x>")
+    assert [row["id"] for row in result["value"]] == ["one"]
+
+
+@pytest.mark.parametrize("status", [404, 429])
+def test_move_verification_error_does_not_repeat_the_move(configured_action, status):
+    action = configured_action(MoveMessageAction)
+    action.__dict__["client"] = requests.Session()
+    root = "https://graph.microsoft.com/v1.0/users/u"
+    with requests_mock.Mocker() as mock:
+        mock.get(root + "/mailFolders/archive", json={"id": "archive", "displayName": "Archive"})
+        post = mock.post(root + "/messages/old/move", json={"id": "new"})
+        mock.get(root + "/messages/new", status_code=status)
+        result = action.run({"user": "u", "message_id": "old", "destination_folder": "archive"})
+    assert post.call_count == 1
+    assert result["execution_status"] == "succeeded"
+    assert result["verification_status"] == "unknown"
+    assert result["outcome"] == "partial"
+    assert not result["error_details"][0]["retryable"]
+
+
+def test_extract_skips_oversized_generic_attachment_without_downloading():
+    graph = Mock()
+    graph.attachments.return_value = [{"id": "large", "name": "generic.bin", "size": MAX_ATTACHMENT_SIZE + 1}]
+    attachments, originals, errors = collect_attachments(graph, "u", "m", embedded_only=True)
+    assert attachments[0]["skipped"] == "too_large"
+    assert not originals and not errors
+    graph.attachment_bytes.assert_not_called()

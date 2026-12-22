@@ -3,6 +3,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .action_base import MicrosoftGraphActionBase
+from .graph import graph_segment
 from .models import GraphIdentifier
 
 
@@ -76,7 +77,7 @@ class SendMessageAction(MicrosoftGraphActionBase):
         }
 
         response = self.client.post(
-            f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/sendMail",
+            f"https://graph.microsoft.com/v1.0/users/{graph_segment(user_id_or_principal_name, safe='@')}/sendMail",
             json=payload,
             timeout=60,
         )

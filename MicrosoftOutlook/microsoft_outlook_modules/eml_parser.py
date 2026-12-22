@@ -11,11 +11,11 @@ import re
 from datetime import datetime
 from email.errors import InvalidBase64CharactersDefect, InvalidBase64LengthDefect, InvalidBase64PaddingDefect
 from email.message import EmailMessage
+from functools import cached_property
 from html.parser import HTMLParser
+from types import SimpleNamespace
 from typing import Any, cast
 from urllib.parse import urlsplit
-
-from .errors import AttachmentError
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,15 @@ class BoundedEmailPolicy(email.policy.EmailPolicy):
         size = sum(len(line.encode("utf-8", "surrogateescape")) for line in sourcelines)
         total = getattr(self, "_header_bytes", 0) + size
         if size > 16 * 1024 or total > 256 * 1024:
-            raise AttachmentError("Email headers exceed the processing limit")
+            # Never feed an oversized field to the structured parser, even when folded.
+            # Reserve the remaining budget for the other headers and MIME boundaries.
+            name = sourcelines[0].partition(":")[0]
+            if not hasattr(self, "truncated"):
+                object.__setattr__(self, "truncated", [])
+            if len(self.truncated) < 8:
+                self.truncated.append({"name": name[:128], "value": sourcelines[0].partition(":")[2].strip()[:512]})
+            return name[:128], ""
+
         object.__setattr__(self, "_header_bytes", total)
         return super().header_source_parse(sourcelines)
 
@@ -189,13 +197,37 @@ def _extract_eml_parts(part: EmailMessage, result: dict[str, Any], bodies: dict[
 
 def _header_evidence(message: email.message.Message) -> dict[str, Any]:
     """Preserve ordered, decoded header values and a case-insensitive multivalue lookup."""
-    headers = [{"name": name, "value": str(value)} for name, value in message.items()]
+    headers = []
+    recovered: dict[str, Any] = {}
+    warnings = []
+    for (name, raw), (_, decoded) in zip(message.raw_items(), message.items(), strict=True):
+        field = name.lower()
+        value = str(decoded)
+        if field in {"from", "to", "cc", "reply-to", "sender"} and getattr(decoded, "defects", False):
+            # An address-like display name may conceal the actual mailbox during decoding.
+            value = raw
+            addresses = re.findall(r"<([^<>\s@]+@[^<>\s@]+)>", raw)
+            if addresses:
+                recovered[field.replace("-", "_") + "_addresses"] = list(dict.fromkeys(addresses))
+            warnings.append(
+                {"code": "malformed_address_header", "message": f"Malformed {field} header. Raw value retained."}
+            )
+        headers.append({"name": name, "value": value})
+    truncated = getattr(message.policy, "truncated", [])
+    if truncated:
+        recovered["truncated_headers"] = truncated
+        warnings.append(
+            {"code": "header_truncated", "message": "Header processing limit reached. Some fields were omitted."}
+        )
+    if warnings:
+        recovered["processing_errors"] = warnings
     lookup: dict[str, list[str]] = {}
     for header in headers:
         lookup.setdefault(header["name"].lower(), []).append(header["value"])
     authentication = str(message.get("Authentication-Results", ""))
     auth = _parse_authentication_results(authentication)
     return {
+        **recovered,
         "headers": headers,
         "headers_map": lookup,
         "headers_available": bool(headers),
@@ -242,6 +274,9 @@ def parse_eml_from_base64(content_b64: str) -> dict[str, Any]:
         "nested_attachments": [],
     }
     result.update(_header_evidence(msg))
+    for field in ("from", "to", "cc", "reply_to"):
+        if f"{field}_addresses" in result:
+            result[field] = result["headers_map"][field.replace("_", "-")][0]
     bodies: dict[str, list[str]] = {"body_plain": [], "body_html": []}
     _extract_eml_parts(cast(EmailMessage, msg), result, bodies)
     for key, sections in bodies.items():
@@ -319,26 +354,94 @@ def _decode_msg_html(raw: bytes | None, message: Any) -> tuple[str, str | None]:
     return raw.decode("utf-8", errors="replace"), warning
 
 
+def _msg_attachment(msg, directory):
+    from extract_msg.attachments import initStandardAttachment
+    from extract_msg.enums import AttachmentType
+
+    # The standard constructor opens nested messages eagerly, including their RTF.
+    if msg.exists([directory, "__substg1.0_3701000D", "__properties_version1.0"]):
+        return SimpleNamespace(
+            type=AttachmentType.MSG,
+            longFilename=msg.getStringStream([directory, "__substg1.0_3707"]),
+            shortFilename=msg.getStringStream([directory, "__substg1.0_3704"]),
+        )
+    return initStandardAttachment(msg, directory)
+
+
+def _open_msg(data: bytes) -> Any:
+    import extract_msg
+
+    class BoundedMessage(extract_msg.Message):
+        # Message.__init__ may access body immediately. Guard the stream before opening.
+        rtf_warning: str | None = None
+
+        @cached_property
+        def rtfBody(self):  # noqa: N802
+            compressed = self.compressedRtf
+            if not compressed:
+                return None
+            self.rtf_warning = "MSG RTF was invalid or exceeded the processing limit."
+            if len(compressed) > 64 * 1024:
+                return None
+            try:
+                raw = super().rtfBody
+            except Exception:
+                return None
+            if not raw or len(raw) > 128 * 1024:
+                return None
+            raw = raw.rstrip(b"\x00 \r\n\t")
+            if not raw.endswith(b"}"):
+                return None
+            self.rtf_warning = None
+            return raw
+
+        def deencapsulateBody(self, rtfBody, bodyType):  # noqa: N802, N803
+            try:
+                return super().deencapsulateBody(rtfBody, bodyType)
+            except Exception:
+                self.rtf_warning = "Could not recover the MSG RTF body."
+                return None
+
+    return BoundedMessage(io.BytesIO(data), initAttachment=_msg_attachment)
+
+
+def _msg_addresses(msg: Any, result: dict[str, Any], sender_smtp: str) -> None:
+    if "@" in sender_smtp:
+        result["from_addresses"] = [sender_smtp]
+    recipients = getattr(msg, "recipients", None) or []
+    for field in ("to", "cc"):
+        addresses = []
+        for recipient in recipients:
+            if getattr(recipient.type, "name", "") != field.upper():
+                continue
+            address = _msg_text(getattr(recipient, "smtpAddress", None)) or _msg_text(recipient.email)
+            if "@" in address and address not in addresses:
+                addresses.append(address)
+        if addresses:
+            result[field + "_addresses"] = addresses
+        result[field] = result[field].replace(";", ",")
+
+
 def parse_msg_from_base64(content_b64: str) -> dict[str, Any]:
     """Parse a base64-encoded .msg file and extract structured data."""
     try:
-        import extract_msg
+        msg = _open_msg(base64.b64decode(content_b64, validate=True))
     except ImportError:
         logger.warning("extract-msg not installed, skipping MSG parsing")
         raise RuntimeError("extract-msg is required for MSG parsing")
 
-    raw_bytes = base64.b64decode(content_b64, validate=True)
-    msg = extract_msg.Message(io.BytesIO(raw_bytes))
     try:
         # extract-msg's .header can synthesize headers from MAPI properties. Only
         # expose the transport header stream as original header evidence.
         transport = _msg_text(getattr(msg, "headerText", None))
         transport = transport.removeprefix("Microsoft Mail Internet Headers Version 2.0").lstrip()
         headers = email.message_from_string(transport, policy=BoundedEmailPolicy()) if transport else EmailMessage()
-        html, html_error = _decode_msg_html(msg.htmlBody, msg)
-        message_id = _msg_text(msg.messageId)
-        # HTML may be generated from RTF or plain text by extract-msg.
         native_html = msg.getStream("__substg1.0_10130102") if callable(getattr(msg, "getStream", None)) else None
+        plain = msg.body or ""
+        html, html_error = _decode_msg_html(
+            native_html if isinstance(native_html, bytes) and native_html else msg.htmlBody, msg
+        )
+        message_id = _msg_text(msg.messageId)
         sender_smtp = (
             _msg_text(msg.getStringStream("__substg1.0_5D01"))
             if callable(getattr(msg, "getStringStream", None))
@@ -352,20 +455,21 @@ def parse_msg_from_base64(content_b64: str) -> dict[str, Any]:
             "cc": _msg_text(msg.cc),
             "date": msg.date.isoformat() if isinstance(msg.date, datetime) else "",
             "message_id": message_id,
-            "body_plain": msg.body or "",
+            "body_plain": plain,
             "body_html": html,
             "body_html_source": ("native" if native_html else "derived") if html else "absent",
             "urls": [],
             "nested_attachments": [],
         }
         result.update(_header_evidence(headers))
-        if "@" in sender_smtp and "@" not in result["from"]:
-            result["from_addresses"] = [sender_smtp]
-        for field in ("to", "cc"):
-            # extract-msg uses semicolons even when the transport header used commas.
-            result[field] = result[field].replace(";", ",")
+        _msg_addresses(msg, result, sender_smtp)
+        rtf_error = _msg_text(getattr(msg, "rtf_warning", None))
+        if not plain and not html and getattr(msg, "compressedRtf", None):
+            rtf_error = rtf_error or "No text or HTML could be recovered from MSG RTF."
+        if rtf_error:
+            result.setdefault("processing_errors", []).append({"code": "rtf_body_unavailable", "message": rtf_error})
         if html_error:
-            result["processing_errors"] = [_warning(html_error)]
+            result.setdefault("processing_errors", []).append(_warning(html_error))
 
         for att in msg.attachments:
             att_name = (
@@ -373,12 +477,26 @@ def parse_msg_from_base64(content_b64: str) -> dict[str, Any]:
                 or _msg_text(getattr(att, "shortFilename", None))
                 or "unknown"
             )
-            att_data = getattr(att, "data", None)
-            if getattr(getattr(att, "type", None), "name", "") == "MSG":
+            kind = getattr(getattr(att, "type", None), "name", "")
+            if kind in {"MSG", "SIGNED_EMBEDDED"}:
                 result["nested_attachments"].append(
                     {"name": att_name, "size": None, "sha256": None, "nested_email": True}
                 )
                 continue
+            if kind in {"WEB", "UNSUPPORTED", "UNKNOWN"}:
+                result["nested_attachments"].append(
+                    {
+                        "name": att_name,
+                        "size": None,
+                        "sha256": None,
+                        "skipped": "reference_attachment" if kind == "WEB" else "unsupported_attachment",
+                    }
+                )
+                continue
+            try:
+                att_data = getattr(att, "data", None)
+            except NotImplementedError:
+                att_data = None
             if not isinstance(att_data, bytes):
                 result["nested_attachments"].append(
                     {

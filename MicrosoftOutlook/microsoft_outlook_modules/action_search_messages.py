@@ -1,12 +1,11 @@
 from typing import Any, cast
-from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .action_base import GraphAPIError, MicrosoftGraphActionBase
 from .errors import ActionInputError, IncompleteResultsError, describe_error
-from .graph import MailGraph
-from .message_ids import graph_message_id
+from .graph import MailGraph, user_messages_url
+from .message_ids import message_id_filter, message_id_forms
 from .models import GraphIdentifier
 
 
@@ -55,6 +54,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
     ) -> Any:
         """Run paginated client-side filtering by optional network/internet message IDs."""
 
+        forms = message_id_forms(internet_message_id) if internet_message_id else ()
         escaped_property = self._escape_odata_literal(self.NETWORK_MESSAGE_ID_EXTENDED_PROPERTY)
         initial_params: dict[str, Any] = {
             "$top": max(max_messages_to_return, self.FALLBACK_PAGE_SIZE),
@@ -67,7 +67,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
         if return_most_recent_first:
             initial_params["$orderby"] = "receivedDateTime desc"
 
-        next_url = f"https://graph.microsoft.com/v1.0/users/{quote(user_id_or_principal_name, safe='@')}/messages"
+        next_url = user_messages_url(user_id_or_principal_name)
         params: dict[str, Any] | None = initial_params
         matched_messages: list[dict[str, Any]] = []
         scanned_messages = 0
@@ -94,7 +94,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
                 message
                 for message in messages_to_scan
                 if (network_message_id is None or self._extract_network_message_id(message) == network_message_id)
-                and (internet_message_id is None or message.get("internetMessageId") == internet_message_id)
+                and (not forms or message.get("internetMessageId") in forms)
             )
 
             next_url = payload.get("@odata.nextLink")
@@ -137,7 +137,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
         internet_message_id = None
         raw_internet_id = (validated_arguments.email_message_id or "").strip()
         if raw_internet_id:
-            internet_message_id = graph_message_id(raw_internet_id)
+            internet_message_id = message_id_forms(raw_internet_id)[0]
         network_message_id = (validated_arguments.email_local_id or "").strip() or None
         max_messages_to_return = validated_arguments.max_messages_to_return
         return_most_recent_first = validated_arguments.return_most_recent_first
@@ -179,8 +179,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
             filters.append("receivedDateTime ge 1900-01-01T00:00:00Z")
 
         if internet_message_id:
-            escaped_internet_message_id = self._escape_odata_literal(internet_message_id)
-            filters.append(f"internetMessageId eq '{escaped_internet_message_id}'")
+            filters.append(message_id_filter(internet_message_id))
 
         if network_message_id:
             escaped_network_message_id = self._escape_odata_literal(network_message_id)
@@ -205,7 +204,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
 
         try:
             response = self.client.get(
-                f"https://graph.microsoft.com/v1.0/users/{quote(user_id_or_principal_name, safe='@')}/messages",
+                user_messages_url(user_id_or_principal_name),
                 params=params,
                 timeout=60,
             )

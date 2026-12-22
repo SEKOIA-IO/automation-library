@@ -6,6 +6,7 @@ import requests
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .action_base import MicrosoftGraphActionBase
+from .graph import graph_segment, user_messages_url
 from .models import GraphIdentifier
 
 
@@ -105,7 +106,7 @@ class UpdateMessageAction(MicrosoftGraphActionBase):
         )
 
         response = self.client.patch(
-            f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages/{message_id}",
+            f"{user_messages_url(user_id_or_principal_name)}/{graph_segment(message_id)}",
             json=payload,
             timeout=60,
         )

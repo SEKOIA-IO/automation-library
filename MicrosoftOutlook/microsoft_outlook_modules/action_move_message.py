@@ -71,11 +71,14 @@ class MoveMessageAction(MicrosoftGraphActionBase):
                     )
                 )
         except Exception as exc:
-            detail = describe_error(exc, may_modify=True)
             if result["execution_status"] == "succeeded":
-                detail["outcome_unknown"] = True
+                detail = describe_error(exc)
+                # Retrying the whole action would issue another move.
                 detail["retryable"] = False
+                outcome = "partial"
+            else:
+                detail = describe_error(exc, may_modify=True)
+                outcome = "unknown" if detail["outcome_unknown"] else "failed"
             details.append(detail)
-            outcome = "unknown" if detail["outcome_unknown"] else "failed"
         result["errors"] = [detail["message"] for detail in details]
         return self.report_item_errors(result, details, outcome)

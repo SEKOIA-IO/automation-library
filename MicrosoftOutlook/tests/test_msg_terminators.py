@@ -25,9 +25,7 @@ def test_msg_metadata_terminators_are_removed_without_changing_attachment_bytes(
         ],
         close=Mock(),
     )
-    library = Mock()
-    library.Message.return_value = message
-    with patch.dict("sys.modules", {"extract_msg": library}):
+    with patch("microsoft_outlook_modules.eml_parser._open_msg", return_value=message):
         result = parse_msg_from_base64(base64.b64encode(b"test msg").decode())
     assert result["subject"] == "Subject"
     assert result["from"] == "Sender <sender@example.org>"

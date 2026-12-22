@@ -12,7 +12,10 @@ from sekoia_automation.constants import EVENT_BYTES_MAX_SIZE
 
 
 def _addresses(value: str) -> list[str]:
-    return list(dict.fromkeys(address for _, address in getaddresses([value]) if "@" in address))
+    try:
+        return list(dict.fromkeys(address for _, address in getaddresses([value]) if "@" in address))
+    except RecursionError, ValueError, IndexError:
+        return []
 
 
 def _destinations(urls: list[str]) -> list[str]:
@@ -39,8 +42,10 @@ def _destinations(urls: list[str]) -> list[str]:
 def _prepare_original(original: dict[str, Any]) -> dict[str, Any]:
     result = deepcopy(original)
     for field in ("from", "to", "cc", "reply_to"):
-        result.setdefault(f"{field}_addresses", _addresses(str(result.get(field) or "")))
-    result["sender_addresses"] = _addresses(", ".join(result.get("headers_map", {}).get("sender", [])))
+        key = f"{field}_addresses"
+        if key not in result:
+            result[key] = _addresses(str(result.get(field) or ""))
+    result.setdefault("sender_addresses", _addresses(", ".join(result.get("headers_map", {}).get("sender", []))))
     date = str(result.get("date") or "")
     if date:
         try:
@@ -69,6 +74,36 @@ def _prepare_original(original: dict[str, Any]) -> dict[str, Any]:
             file["hash"] = {"sha256": attachment["sha256"]}
         result["attachment_files"].append({"file": file})
     return result
+
+
+def failed_report_event(scope: str, user: str, identifier: str, received: str) -> str:
+    """Emit a stable, minimal event even if normalization of the original failed."""
+    identity = [scope, user, identifier, None, None]
+    return json.dumps(
+        {
+            "id": identifier,
+            "collection_mailbox": user,
+            "received_datetime": received,
+            "schema_version": 2,
+            "event_type": "microsoft_graph_mail_phishing_report",
+            "report_event_id": hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
+            "reported_email_count": 0,
+            "eml_parsed_data": [],
+            "extraction_status": "failed",
+            "processing_errors": [{"code": "event_processing_failed", "message": "Could not normalize this report."}],
+        }
+    )
+
+
+def _limit_urls(values: list[str]) -> list[str]:
+    remaining = EVENT_BYTES_MAX_SIZE // 8
+    kept = []
+    for value in values:
+        size = len(json.dumps(value)) + 2
+        if size <= remaining:
+            kept.append(value)
+            remaining -= size
+    return kept
 
 
 def build_evidence_events(report: dict[str, Any], *, scope: str) -> list[str]:
@@ -156,6 +191,12 @@ def build_evidence_events(report: dict[str, Any], *, scope: str) -> list[str]:
             if len(encoded.encode()) > EVENT_BYTES_MAX_SIZE:
                 for parsed in event["eml_parsed_data"]:
                     parsed.pop("headers", None)
+                encoded = json.dumps(event)
+            if len(encoded.encode()) > EVENT_BYTES_MAX_SIZE:
+                for parsed in event["eml_parsed_data"]:
+                    for field in ("urls", "destination_urls"):
+                        if field in parsed:
+                            parsed[field] = _limit_urls(parsed[field])
                 encoded = json.dumps(event)
             if len(encoded.encode()) > EVENT_BYTES_MAX_SIZE:
                 keep = (

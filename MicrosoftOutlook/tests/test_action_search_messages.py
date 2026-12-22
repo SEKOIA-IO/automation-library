@@ -45,7 +45,10 @@ def test_search_messages_by_internet_message_id(configured_action, get_message_1
 
         request = mock.request_history[1]
         decoded_query = unquote_plus(request.url.split("?", maxsplit=1)[1])
-        assert "$filter=internetMessageId eq '<sample-message-id@example.com>'" in decoded_query
+        assert (
+            "$filter=(internetMessageId eq '<sample-message-id@example.com>' or "
+            "internetMessageId eq 'sample-message-id@example.com')" in decoded_query
+        )
         assert "$top=5" in decoded_query
 
 

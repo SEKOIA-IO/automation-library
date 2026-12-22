@@ -76,7 +76,7 @@
             },
             "skipped": {
               "type": "string",
-              "description": "reference_attachment indicates a linked cloud file with no downloaded bytes."
+              "description": "reference_attachment indicates a cloud link. too_large indicates a generic file above the extraction limit."
             }
           }
         }
@@ -229,6 +229,21 @@
                 }
               }
             },
+            "truncated_headers": {
+              "description": "Bounded samples of headers excluded from structured decoding.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
             "headers_available": {
               "type": "boolean",
               "description": "Whether transport headers were available in the source. MSG headers synthesized from MAPI properties are excluded."
@@ -366,6 +381,9 @@
                       "null"
                     ]
                   },
+                  "skipped": {
+                    "type": "string"
+                  },
                   "nested_email": {
                     "type": "boolean"
                   },
@@ -376,6 +394,30 @@
                     "type": "boolean"
                   }
                 }
+              }
+            },
+            "to_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cc_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "reply_to_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sender_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
             }
           }

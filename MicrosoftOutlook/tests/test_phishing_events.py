@@ -183,3 +183,27 @@ def test_unparsed_sibling_error_remains_available_as_metadata():
     assert event["processing_errors"] == []
     assert event["attachments"][0]["processing_errors"] == raw["processing_errors"]
     assert all("processing_errors" not in item for item in event["attachments"][1:])
+
+
+def test_url_heavy_report_preserves_subject_and_whole_urls():
+    raw = report()
+    original = raw["eml_parsed_data"][0]
+    original["urls"] = ["https://example.org/" + str(i) + "/" + "a" * 450 for i in range(600)]
+    encoded = build_evidence_events(raw, scope="tenant")[0]
+    assert len(encoded.encode()) <= EVENT_BYTES_MAX_SIZE
+    event = json.loads(encoded)
+    parsed = event["eml_parsed_data"][0]
+    assert event["content_truncated"] and event["extraction_status"] == "partial"
+    assert parsed["subject"] == original["subject"] and parsed["from"] == original["from"]
+    assert 0 < len(parsed["urls"]) < 600
+    assert parsed["urls"] == original["urls"][: len(parsed["urls"])]
+
+
+def test_address_failure_preserves_raw_evidence():
+    from unittest.mock import patch
+
+    raw = report()
+    with patch("microsoft_outlook_modules.phishing_events.getaddresses", side_effect=RecursionError):
+        parsed = json.loads(build_evidence_events(raw, scope="tenant")[0])["eml_parsed_data"][0]
+    assert parsed["from"] == raw["eml_parsed_data"][0]["from"]
+    assert parsed["from_addresses"] == []

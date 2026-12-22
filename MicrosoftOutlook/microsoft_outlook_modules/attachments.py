@@ -1,18 +1,16 @@
 """Shared attachment download, evidence metadata and embedded-message parsing."""
 
 import base64
-import email.errors
 import hashlib
 from email.parser import BytesHeaderParser
 from typing import Any
 from uuid import uuid4
 
-from extract_msg.exceptions import ExMsgBaseException
 from s3path import S3Path
 
 from .eml_parser import parse_eml_from_base64, parse_msg_from_base64
 from .errors import AttachmentError, describe_error
-from .graph import MailGraph
+from .graph import MAX_ATTACHMENT_SIZE, MailGraph
 
 MAX_ATTACHMENT_ATTEMPTS = 3
 
@@ -23,7 +21,6 @@ def defer_collection(detail: dict[str, Any]) -> bool:
         "rate_limited",
         "retry_delay_exceeded",
         "authentication_failed",
-        "unexpected_error",
     }
 
 
@@ -62,16 +59,8 @@ def parse_embedded(raw: bytes, *, detected_format: str | None = None) -> dict[st
         return parse_eml_from_base64(content)
     except AttachmentError:
         raise
-    except (
-        ExMsgBaseException,
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        RecursionError,
-        OSError,
-        email.errors.MessageError,
-    ) as exc:
+    except Exception as exc:
+        # Some extract-msg decoders raise bare Exception for corrupt streams.
         raise AttachmentError("Invalid or truncated embedded email") from exc
 
 
@@ -136,6 +125,10 @@ def collect_attachments(
                 continue
             explicit_email = is_embedded_message(item)
             probe_email = (item.get("contentType") or "").lower() in {"application/octet-stream", ""}
+            if embedded_only and not explicit_email and info["size"] > MAX_ATTACHMENT_SIZE:
+                info["skipped"] = "too_large"
+                attachments.append(info)
+                continue
             if embedded_only and not explicit_email and not probe_email:
                 attachments.append(info)
                 continue

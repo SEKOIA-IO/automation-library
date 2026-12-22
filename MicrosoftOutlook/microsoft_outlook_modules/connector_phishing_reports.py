@@ -23,7 +23,7 @@ from .client.retry import retry_deadline
 from .errors import describe_error
 from .graph import MailGraph
 from .models import GraphIdentifier
-from .phishing_events import build_evidence_events
+from .phishing_events import build_evidence_events, failed_report_event
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +213,7 @@ class PhishingReportsConnector(Connector):
             state = json.loads(self.checkpoint_path.read_text())
             datetime.fromisoformat(state["cursor"].replace("Z", "+00:00"))
             return state
-        cursor = datetime.now(UTC) - timedelta(hours=self.configuration.offset_hours)
+        cursor = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=self.configuration.offset_hours)
         state = {"cursor": cursor.isoformat(), "seen_received": {}}
         # Anchor the initial window before any external call, without acknowledging messages.
         self.save_checkpoint(state)
@@ -224,6 +224,55 @@ class PhishingReportsConnector(Connector):
         temporary.write_text(json.dumps(state))
         temporary.replace(self.checkpoint_path)
 
+    _batch_failure: Exception | None = None
+
+    def next_run(self) -> None:
+        # Let the SDK publish its metrics for acknowledged events before surfacing a later failure.
+        self._batch_failure = None
+        super().next_run()
+        if self._batch_failure is not None:
+            failure, self._batch_failure = self._batch_failure, None
+            raise failure
+
+    def _next_page(
+        self, root: str, query: dict[str, Any], seen: dict[str, str]
+    ) -> tuple[list[dict[str, Any]], bool] | None:
+        """Seek past acknowledged pages, reserving Graph offsets for timestamp ties."""
+        url = root
+        params: dict[str, Any] | None = query
+        visited: set[str] = set()
+        tied_at = None
+        while self.running:
+            payload = self.graph.page(url, params)
+            messages = payload.get("value", [])
+            continuation = payload.get("@odata.nextLink")
+            if tied_at is not None:
+                # A moving folder can shift an offset past unseen later messages.
+                # Re-query those timestamps even if Graph reports the end of the folder.
+                tied = [item for item in messages if item["receivedDateTime"] == tied_at]
+                crossed_boundary = len(tied) != len(messages)
+                if any(item["id"] not in seen for item in tied):
+                    return tied, crossed_boundary or bool(continuation)
+                if crossed_boundary or not continuation:
+                    url, params = root, query | {"$filter": f"receivedDateTime gt {tied_at}"}
+                    tied_at = None
+                    continue
+            if not continuation or any(m["id"] not in seen for m in messages):
+                return messages, bool(continuation)
+            if messages and messages[0]["receivedDateTime"] != messages[-1]["receivedDateTime"]:
+                last = messages[-1]["receivedDateTime"]
+                url, params = root, query | {"$filter": f"receivedDateTime ge {last}"}
+                continuation_key = params["$filter"]
+            else:
+                if messages:
+                    tied_at = messages[-1]["receivedDateTime"]
+                url, params = continuation, None
+                continuation_key = url
+            if continuation_key in visited:
+                raise RuntimeError("Graph returned a repeated continuation")
+            visited.add(continuation_key)
+        return None
+
     def iterate(self) -> Generator[tuple[list[EventType], datetime | None]]:
         state = self.load_checkpoint()
         user = self.configuration.user
@@ -233,7 +282,7 @@ class PhishingReportsConnector(Connector):
         lower_bound = cursor - timedelta(seconds=self.configuration.overlap_seconds) if seen else cursor
         folder = self.graph.folder(user, self.configuration.folder)
         url = f"{self.graph.user_path(user)}/mailFolders/{quote(folder['id'], safe='')}/messages"
-        params: dict[str, Any] | None = {
+        query: dict[str, Any] = {
             "$filter": f"receivedDateTime ge {lower_bound.isoformat()}",
             "$orderby": "receivedDateTime asc",
             "$top": self.configuration.page_size,
@@ -242,28 +291,17 @@ class PhishingReportsConnector(Connector):
             "importance,internetMessageId,internetMessageHeaders,webLink,"
             "conversationId,parentFolderId,flag",
         }
-        # Restart from the acknowledged time range. Offsets become stale when
-        # messages move. Only page past already acknowledged records in this run.
-        visited: set[str] = set()
-        while self.running:
-            payload = self.graph.page(url, params)
-            messages = payload.get("value", [])
-            continuation = payload.get("@odata.nextLink")
-            if not continuation or any(m["id"] not in seen for m in messages):
-                break
-            if continuation in visited:
-                raise RuntimeError("Graph returned a repeated continuation")
-            visited.add(continuation)
-            url, params = continuation, None
-        else:
+        page = self._next_page(url, query, seen)
+        if page is None:
             return
-
+        messages, has_more = page
         failure = None
         logger.info("Fetched %s messages from Microsoft Graph", len(messages))
         events: list[EventType] = []
         page_activity = dict.fromkeys(
             ("submissions", "originals", "complete", "partial", "failed", "no_embedded_email"), 0
         )
+        deferred = False
         pending_read = []
         skipped = 0
         for message in messages:
@@ -273,32 +311,38 @@ class PhishingReportsConnector(Connector):
             if received < lower_bound or message["id"] in seen:
                 skipped += 1
                 continue
-            event = self.build_event(message)
             identifier = message["id"]
             attachments: list[dict[str, Any]] = []
             parsed: list[dict[str, Any]] = []
             errors: list[dict[str, Any]] = []
-            if message.get("hasAttachments") is not False:
-                count = attempts.get(identifier, 0) + 1
-                try:
-                    attachments, parsed, errors = collect_attachments(
-                        self.graph, user, identifier, embedded_only=True, collection_attempt=count
-                    )
-                except Exception as exc:
-                    detail = describe_error(exc)
-                    if defer_collection(detail):
-                        raise
-                    if detail["retryable"] and count < MAX_ATTACHMENT_ATTEMPTS:
-                        # Commit only the preceding reports after the intake acknowledges them.
-                        attempts = {identifier: count}
-                        failure = exc
-                        break
-                    errors = [{"message_id": identifier, **detail}]
+            # Inline-only attachments are omitted from Graph's hasAttachments flag.
+            count = attempts.get(identifier, 0) + 1
+            try:
+                attachments, parsed, errors = collect_attachments(
+                    self.graph, user, identifier, embedded_only=True, collection_attempt=count
+                )
+            except Exception as exc:
+                detail = describe_error(exc)
+                if defer_collection(detail):
+                    deferred = True
+                    failure = exc
+                    break
+                if detail["retryable"] and count < MAX_ATTACHMENT_ATTEMPTS:
+                    attempts[identifier] = count
+                    failure = exc
+                    break
+                errors = [{"message_id": identifier, **detail}]
             attempts.pop(identifier, None)
-            event.update(
-                attachments=attachments, eml_parsed_data=parsed, processing_errors=errors, collection_mailbox=user
-            )
-            report_events = build_evidence_events(event, scope=self.module.configuration.tenant_id)
+            scope = self.module.configuration.tenant_id
+            try:
+                event = self.build_event(message)
+                event.update(
+                    attachments=attachments, eml_parsed_data=parsed, processing_errors=errors, collection_mailbox=user
+                )
+                report_events = build_evidence_events(event, scope=scope)
+            except Exception as exc:
+                logger.warning("Could not normalize a phishing report (%s)", type(exc).__name__)
+                report_events = [failed_report_event(scope, user, identifier, message["receivedDateTime"])]
             events.extend(report_events)
             page_activity["submissions"] += 1
             page_activity["originals"] += len(parsed)
@@ -311,6 +355,8 @@ class PhishingReportsConnector(Connector):
         logger.info(
             "Prepared %s new email events; skipped %s previously collected or older messages", len(events), skipped
         )
+        if deferred and not events and failure is not None:
+            raise failure
         if events:
             logger.info("Forwarding %s email events to intake", len(events))
             yield events, cursor.astimezone(UTC).replace(tzinfo=None)
@@ -334,8 +380,10 @@ class PhishingReportsConnector(Connector):
         # Failed or abandoned pages are retried and must not inflate extraction totals.
         for key, count in page_activity.items():
             self._activity[key] += count
-        self._has_more = bool(payload.get("@odata.nextLink"))
+        self._has_more = has_more
         logger.info("Checkpoint saved; more pages: %s", self._has_more)
+        if deferred:
+            pending_read.clear()
         for message_id in pending_read:
             try:
                 self.graph.json("PATCH", self.graph.message_url(user, message_id), json={"isRead": True})
@@ -349,7 +397,9 @@ class PhishingReportsConnector(Connector):
                     break
 
         if failure is not None:
-            raise failure
+            if not events:
+                raise failure
+            self._batch_failure = failure
 
     @staticmethod
     def build_event(msg: dict) -> dict[str, Any]:

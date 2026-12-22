@@ -1,9 +1,9 @@
 from typing import Any
-from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict
 
 from .action_base import MicrosoftGraphActionBase
+from .graph import graph_segment, user_messages_url
 from .models import GraphIdentifier
 
 
@@ -30,8 +30,7 @@ class GetMessageAction(MicrosoftGraphActionBase):
         )
 
         response = self.client.get(
-            f"https://graph.microsoft.com/v1.0/users/{quote(user_id_or_principal_name, safe='@')}"
-            f"/messages/{quote(message_id, safe='')}",
+            f"{user_messages_url(user_id_or_principal_name)}/{graph_segment(message_id)}",
             timeout=60,
         )
         self.handle_response(response)

@@ -151,10 +151,8 @@ class TestExtractURLs:
         msg.body = "[https://example.com/image.png]"
         msg.htmlBody = b'<img src="https://example.com/image.png"><a href="https://example.com/?a=1&amp;b=2">Link</a>'
         msg.attachments = []
-        library = MagicMock()
-        library.Message.return_value = msg
 
-        with patch.dict("sys.modules", {"extract_msg": library}):
+        with patch("microsoft_outlook_modules.eml_parser._open_msg", return_value=msg):
             result = parse_msg_from_base64(base64.b64encode(b"msg").decode())
 
         assert result["urls"] == ["https://example.com/image.png", "https://example.com/?a=1&b=2"]
@@ -225,9 +223,7 @@ class TestParseMsgClose:
 
     def test_close_called_on_success(self):
         mock_msg = self._make_mock_msg()
-        mock_lib = MagicMock()
-        mock_lib.Message.return_value = mock_msg
-        with patch.dict("sys.modules", {"extract_msg": mock_lib}):
+        with patch("microsoft_outlook_modules.eml_parser._open_msg", return_value=mock_msg):
             parse_msg_from_base64(self._fake_b64())
         mock_msg.close.assert_called_once()
 
@@ -235,9 +231,7 @@ class TestParseMsgClose:
         mock_msg = self._make_mock_msg()
         # Simulate a parsing error mid-way through result construction
         type(mock_msg).body = PropertyMock(side_effect=RuntimeError("unexpected parse error"))
-        mock_lib = MagicMock()
-        mock_lib.Message.return_value = mock_msg
-        with patch.dict("sys.modules", {"extract_msg": mock_lib}):
+        with patch("microsoft_outlook_modules.eml_parser._open_msg", return_value=mock_msg):
             with pytest.raises(RuntimeError, match="unexpected parse error"):
                 parse_msg_from_base64(self._fake_b64())
         mock_msg.close.assert_called_once()
@@ -268,9 +262,7 @@ def test_msg_uses_real_library_message_id_property_and_serializes_date():
         ],
         close=MagicMock(),
     )
-    library = MagicMock()
-    library.Message.return_value = msg
-    with patch.dict("sys.modules", {"extract_msg": library}):
+    with patch("microsoft_outlook_modules.eml_parser._open_msg", return_value=msg):
         result = parse_msg_from_base64(base64.b64encode(b"msg").decode())
     assert result["message_id"] == "<ActualProperty@example.com>"
     assert result["reply_to"] == "reply@example.com"

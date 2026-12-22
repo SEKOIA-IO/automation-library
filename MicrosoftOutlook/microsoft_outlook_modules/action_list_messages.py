@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .action_base import MicrosoftGraphActionBase
 from .graph import MailGraph, odata_escape
-from .message_ids import graph_message_id
+from .message_ids import message_id_filter
 from .models import GraphIdentifier
 
 
@@ -29,7 +29,7 @@ class ListMessagesAction(MicrosoftGraphActionBase):
         args = ListMessagesArguments.model_validate(arguments)
         internet_message_id = None
         if args.email_message_id:
-            internet_message_id = graph_message_id(args.email_message_id)
+            internet_message_id = message_id_filter(args.email_message_id)
         graph = MailGraph(self.client)
         folder = graph.folder(args.user, args.folder)
         cutoff = "1900-01-01T00:00:00Z"
@@ -41,7 +41,7 @@ class ListMessagesAction(MicrosoftGraphActionBase):
         if args.sender_filter:
             filters.append(f"from/emailAddress/address eq '{odata_escape(args.sender_filter)}'")
         if internet_message_id:
-            filters.append(f"internetMessageId eq '{odata_escape(internet_message_id)}'")
+            filters.append(internet_message_id)
         if args.only_unread:
             filters.append("isRead eq false")
         payload = graph.page(

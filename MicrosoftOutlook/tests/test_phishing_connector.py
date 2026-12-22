@@ -772,6 +772,11 @@ def test_folder_changes_and_tied_timestamps_across_pages(connector, requests_moc
     folder = "https://graph.microsoft.com/v1.0/users/report%40example.com/mailFolders/inbox"
     url = folder + "/messages"
     requests_mock.get(folder, json={"id": "inbox", "displayName": "Inbox"})
+    for key in "abcde":
+        requests_mock.get(
+            f"https://graph.microsoft.com/v1.0/users/report%40example.com/messages/{key}/attachments",
+            json={"value": []},
+        )
     a, b, c, d, e = [message(key) | {"hasAttachments": False} for key in "abcde"]
     pages = requests_mock.get(
         url,
@@ -806,14 +811,22 @@ def test_persistent_attachment_503_defers_only_affected_report(connector, stage)
     response.status_code = 503
     connector.graph.attachments.return_value = [{"id": "a", "name": "original.eml"}]
     operation = connector.graph.attachments if stage == "list" else connector.graph.attachment_bytes
-    operation.side_effect = requests.HTTPError(response=response)
+    if stage == "list":
+        operation.side_effect = [[], *[requests.HTTPError(response=response) for _ in range(3)], []]
+    else:
+        connector.graph.attachments.side_effect = lambda _, key: (
+            [{"id": "a", "name": "original.eml"}] if key == "bad" else []
+        )
+        operation.side_effect = requests.HTTPError(response=response)
     for count in (1, 2):
-        iterator = connector.iterate()
-        if count == 1:
-            assert json.loads(next(iterator)[0][0])["id"] == "first"
-            assert not connector.load_checkpoint()["seen_received"]
-        with pytest.raises(requests.HTTPError):
-            list(iterator)
+        with patch.object(Connector, "push_events_to_intakes", return_value=["ack"]) as push:
+            with pytest.raises(requests.HTTPError):
+                connector.next_run()
+            if count == 1:
+                assert json.loads(push.call_args.args[0][0])["id"] == "first"
+                assert sorted(connector.load_checkpoint()["seen_received"]) == ["first"]
+            else:
+                push.assert_not_called()
         assert connector.load_checkpoint()["attachment_attempts"] == {"bad": count}
     [(batch, _)] = list(connector.iterate())
     bad, last = map(json.loads, batch)
@@ -821,7 +834,7 @@ def test_persistent_attachment_503_defers_only_affected_report(connector, stage)
     assert bad["processing_errors"][0]["http_status"] == 503
     assert last["id"] == "last"
     assert not connector.load_checkpoint()["attachment_attempts"]
-    assert operation.call_count == 3
+    assert operation.call_count == (5 if stage == "list" else 3)
 
 
 def test_access_denied_on_one_attachment_list_does_not_block_page(connector):
@@ -834,3 +847,128 @@ def test_access_denied_on_one_attachment_list_does_not_block_page(connector):
     assert bad["extraction_status"] == "failed"
     assert bad["processing_errors"][0]["code"] == "access_denied"
     assert following["id"] == "next"
+
+
+def test_first_checkpoint_uses_whole_seconds(connector):
+    connector.checkpoint_path.unlink()
+    with patch("microsoft_outlook_modules.connector_phishing_reports.datetime") as clock:
+        clock.now.return_value = datetime(2026, 11, 12, 12, 30, 20, 123456, tzinfo=UTC)
+        assert connector.load_checkpoint()["cursor"] == "2026-11-11T12:30:20+00:00"
+
+
+@pytest.mark.parametrize("tied", [False, True])
+def test_seen_reports_moving_during_pagination_do_not_skip_later_reports(connector, tied):
+    old = [message("a"), message("b", "2026-11-10T08:01:00Z" if tied else "2026-11-10T08:02:00Z")]
+    new = [message("c", "2026-11-10T08:03:00Z"), message("d", "2026-11-10T08:14:00Z")]
+    connector.save_checkpoint(
+        {"cursor": old[-1]["receivedDateTime"], "seen_received": {m["id"]: m["receivedDateTime"] for m in old}}
+    )
+    connector.configuration.page_size = 2
+    pages = [{"value": old, "@odata.nextLink": "https://graph.microsoft.com/v1.0/messages?$skip=2"}]
+    if tied:
+        # The old messages left the folder. The offset now points beyond both later messages.
+        pages.append({"value": []})
+    pages.append({"value": new})
+    connector.graph.page.side_effect = pages
+    [(batch, _)] = list(connector.iterate())
+    assert [json.loads(e)["id"] for e in batch] == ["c", "d"]
+    operator = "gt" if tied else "ge"
+    assert (
+        connector.graph.page.call_args.args[1]["$filter"]
+        == f"receivedDateTime {operator} {old[-1]['receivedDateTime']}"
+    )
+
+
+@pytest.mark.parametrize("stage", ["parsing", "normalization"])
+def test_one_bad_report_does_not_block_its_neighbours(connector, stage):
+    from microsoft_outlook_modules.phishing_events import build_evidence_events
+
+    connector.graph.page.return_value = {"value": [message(key) for key in ("first", "bad", "last")]}
+    connector.graph.attachments.side_effect = (
+        [[], [{"id": "a", "name": "original.msg"}], []] if stage == "parsing" else [[], [], []]
+    )
+    connector.graph.attachment_bytes.return_value = bytes.fromhex("d0cf11e0a1b11ae1")
+
+    def normalize(event, *, scope):
+        if event["id"] == "bad" and stage == "normalization":
+            raise RecursionError("private diagnostic")
+        return build_evidence_events(event, scope=scope)
+
+    with (
+        patch(
+            "microsoft_outlook_modules.attachments.parse_msg_from_base64", side_effect=Exception("private diagnostic")
+        ),
+        patch("microsoft_outlook_modules.connector_phishing_reports.build_evidence_events", side_effect=normalize),
+    ):
+        [(batch, _)] = list(connector.iterate())
+    assert [json.loads(item)["id"] for item in batch] == ["first", "bad", "last"]
+    assert json.loads(batch[1])["extraction_status"] == "failed"
+    assert "private diagnostic" not in batch[1]
+    assert set(connector.load_checkpoint()["seen_received"]) == {"first", "bad", "last"}
+
+
+def test_inline_only_report_still_extracts_original(connector, sample_eml_b64):
+    import base64
+
+    connector.graph.page.return_value = {"value": [message() | {"hasAttachments": False}]}
+    connector.graph.attachments.return_value = [{"id": "inline", "name": "report.eml", "isInline": True}]
+    connector.graph.attachment_bytes.return_value = base64.b64decode(sample_eml_b64)
+    [(batch, _)] = list(connector.iterate())
+    assert json.loads(batch[0])["eml_parsed_data"][0]["source_attachment_id"] == "inline"
+
+
+def test_throttling_commits_only_acknowledged_preceding_reports_with_metrics(connector):
+    connector.configuration.mark_as_read = True
+    connector.graph.page.return_value = {"value": [message("first"), message("pending")]}
+    response = requests.Response()
+    response.status_code = 429
+    connector.graph.attachments.side_effect = [[], requests.HTTPError(response=response), []]
+    with (
+        patch.object(Connector, "push_events_to_intakes", return_value=["ack"]) as push,
+        patch.object(connector, "put_forwarded_events") as counters,
+    ):
+        with pytest.raises(requests.HTTPError):
+            connector.next_run()
+        assert counters.call_args.kwargs["count"] == 1
+        assert list(connector.load_checkpoint()["seen_received"]) == ["first"]
+        assert connector.load_checkpoint()["attachment_attempts"] == {}
+        connector.graph.json.assert_not_called()
+        connector.next_run()
+        assert [json.loads(c.args[0][0])["id"] for c in push.call_args_list] == ["first", "pending"]
+
+
+def test_tied_continuation_does_not_skip_the_next_timestamp(connector):
+    first, second, third = [message(key) for key in ("first", "second", "third")]
+    later = message("later", "2026-11-10T08:02:00Z")
+    page = {"value": [first, second], "@odata.nextLink": "https://graph.microsoft.com/v1.0/messages?$skip=2"}
+    connector.graph.page.side_effect = [
+        page,
+        page,
+        {"value": [third, later]},
+        page,
+        {"value": [third, later]},
+        {"value": [later]},
+    ]
+    for expected in (["first", "second"], ["third"], ["later"]):
+        [(batch, _)] = list(connector.iterate())
+        assert [json.loads(e)["id"] for e in batch] == expected
+        assert connector._has_more == (expected != ["later"])
+    assert connector.graph.page.call_args.args[1]["$filter"] == "receivedDateTime gt 2026-11-10T08:01:00Z"
+
+
+def test_oversized_recipient_header_keeps_sender_subject_and_url(connector):
+    connector.graph.page.return_value = {"value": [message()]}
+    connector.graph.attachments.return_value = [{"id": "a", "name": "original.eml"}]
+    connector.graph.attachment_bytes.return_value = (
+        b"To: "
+        + b"Recipient <recipient@example.org>, " * 600
+        + b"\r\nFrom: sender@example.org\r\nSubject: Invoice\r\n\r\nhttps://example.org/invoice"
+    )
+    [(batch, _)] = list(connector.iterate())
+    event = json.loads(batch[0])
+    assert event["extraction_status"] == "partial"
+    assert event["processing_errors"][0]["code"] == "header_truncated"
+    original = event["eml_parsed_data"][0]
+    assert original["from_addresses"] == ["sender@example.org"]
+    assert original["subject"] == "Invoice"
+    assert original["urls"] == ["https://example.org/invoice"]

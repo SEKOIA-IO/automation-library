@@ -1,12 +1,15 @@
 """Validate analyst-visible errors and reliable playbook outcomes through the SDK."""
 
 import json
+import logging
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import jsonschema
 import pytest
 import requests
+import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from microsoft_outlook_modules.action_delete_message import DeleteMessageAction
 from microsoft_outlook_modules.action_download_attachments import DownloadAttachmentsAction
@@ -232,8 +235,8 @@ def test_oauth_bad_request_is_authentication_failure():
     [
         ("verified", "succeeded"),
         ("mismatch", "partial"),
-        ("verification_timeout", "unknown"),
-        ("missing_id", "unknown"),
+        ("verification_timeout", "partial"),
+        ("missing_id", "partial"),
         ("move_timeout", "unknown"),
         ("move_forbidden", "failed"),
     ],
@@ -362,3 +365,73 @@ def test_pre_execution_rejections_are_retryable_for_writes(status, host):
     response.url = f"https://{host}/"
     detail = describe_error(requests.HTTPError(response=response), may_modify=True)
     assert detail["retryable"] and not detail["outcome_unknown"]
+
+
+@pytest.mark.parametrize("user", ["guest#EXT#@tenant.test", "guest%23EXT%23@tenant.test"])
+@pytest.mark.parametrize(
+    "cls,method,path",
+    [
+        (GetMessageAction, "GET", "messages/m"),
+        (SearchMessagesAction, "GET", "messages"),
+        (DeleteMessageAction, "DELETE", "messages/m"),
+        (ForwardMessageAction, "POST", "messages/m/forward"),
+        (UpdateMessageAction, "PATCH", "messages/m"),
+        (SendMessageAction, "POST", "sendMail"),
+    ],
+)
+def test_graph_actions_encode_guest_mailbox_once(configured_action, requests_mock, cls, method, path, user):
+    action = configured_action(cls)
+    action.__dict__["client"] = requests.Session()
+    args = next(args for action_cls, _, args in CASES if action_cls is cls)
+    url = f"https://graph.microsoft.com/v1.0/users/guest%23EXT%23@tenant.test/{path}"
+    body = {"value": [{"id": "m"}]} if cls is SearchMessagesAction else {"id": "m"}
+    request = requests_mock.register_uri(method, url, json=body)
+    payload = execute(action, {"user": user, **args})
+    assert payload["results"]["outcome"] == "succeeded"
+    assert request.call_count == 1
+    assert request.last_request.url.partition("?")[0] == url
+
+
+def test_unexpected_error_emits_one_sentry_event(configured_action):
+    events = []
+
+    def collect_event(event, _hint):
+        events.append(event)
+        return None  # Drop the event before transport.
+
+    # Other tests call run() directly, leaving SDK action handlers on the root logger.
+    # Exercise one full SDK lifecycle with just its own handler.
+    with patch.object(logging.getLogger(), "handlers", [logging.NullHandler()]), sentry_sdk.new_scope() as scope:
+        action = configured_action(GetMessageAction)
+        action.__dict__["client"] = failing_client(RuntimeError("private-unexpected-marker"))
+        client = sentry_sdk.Client(
+            dsn="",
+            default_integrations=False,
+            integrations=[LoggingIntegration()],
+            before_send=collect_event,
+        )
+        scope.set_client(client)
+        try:
+            payload = execute(action, {"user": "u", "message_id": "m"})
+            detail = payload["results"]["error_details"][0]
+        finally:
+            client.close()
+    assert detail["diagnostic_reference"] in payload["logs"]
+    assert len(events) == 1
+    assert events[0]["level"] == "error"
+    assert detail["diagnostic_reference"] in events[0]["message"]
+    assert "private-unexpected-marker" not in events[0]["message"]
+
+
+def test_list_messages_nullable_subject_matches_schema(configured_action, requests_mock):
+    action = configured_action(ListMessagesAction)
+    action.__dict__["client"] = requests.Session()
+    folder = "https://graph.microsoft.com/v1.0/users/u/mailFolders/inbox"
+    requests_mock.get(folder, json={"id": "inbox", "displayName": "Inbox"})
+    requests_mock.get(folder + "/messages", json={"value": [{"id": "m", "subject": None}]})
+    payload = execute(action, {"user": "u"})
+    result = payload["results"]
+    assert result["outcome"] == "succeeded"
+    assert result["messages"][0]["subject"] is None
+    descriptor = json.loads((Path(__file__).parents[1] / "action_list_messages.json").read_text())
+    jsonschema.validate(result, descriptor["results"])

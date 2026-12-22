@@ -31,6 +31,7 @@ class ApiClient(requests.Session):
                 per_minute=ratelimit_per_minute,
                 max_retries=Retry(
                     total=nb_retries,
+                    raise_on_status=False,
                     backoff_factor=1,
                     status_forcelist=[429, 500, 502, 503, 504],
                     allowed_methods=frozenset({"GET", "HEAD", "OPTIONS"}),

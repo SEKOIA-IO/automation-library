@@ -11,17 +11,23 @@ from microsoft_outlook_modules.errors import AttachmentError
 from microsoft_outlook_modules.phishing_events import build_evidence_events
 
 
-def make_msg(embedded=False, headers="To: a@one.test, b@two.test\r\nCc: c@three.test, d@four.test\r\n"):
+def make_msg(
+    embedded=False, *, rtf=None, body="Body", headers="To: a@one.test, b@two.test\r\nCc: c@three.test, d@four.test\r\n"
+):
     """Build a real, synthetic Outlook compound file with a single MAPI attachment."""
     writer = OleWriter()
     writer.addEntry("__properties_version1.0", bytes(32))
+    if rtf is not None:
+        writer.addEntry("__substg1.0_10090102", rtf)
     for tag, text in {
         "0037": "Subject",
         "001A": "IPM.Note",
-        "1000": "Body",
+        "1000": body,
         "007D": headers,
         "5D01": "author@one.test",
     }.items():
+        if text is None:
+            continue
         writer.addEntry("__substg1.0_" + tag + "001E", text.encode("ascii"))
     root = "__attach_version1.0_#00000000/"
     writer.addEntry(root.rstrip("/"), storage=True)
@@ -76,13 +82,31 @@ def test_real_msg_recipient_and_attachment_evidence(embedded):
     ],
 )
 @pytest.mark.parametrize("kind", ["eml", "msg"])
-def test_large_headers_rejected_before_structured_decoding(headers, kind):
-    raw = make_msg(headers=headers) if kind == "msg" else headers.encode()
-    with pytest.raises(AttachmentError, match="headers exceed"):
-        parse_embedded(raw, detected_format=kind)
+def test_oversized_headers_preserve_the_original(headers, kind):
+    raw = make_msg(headers=headers) if kind == "msg" else (headers + "\r\n\r\nBody").encode()
+    original = parse_embedded(raw, detected_format=kind)
+    assert original["processing_errors"][0]["code"] == "header_truncated"
+    assert len(original["truncated_headers"][0]["value"]) <= 512
+    assert "Body" in original["body_plain"]
 
 
 @pytest.mark.parametrize("suffix", [bytes(32), bytes(2000)])
 def test_corrupt_ole_is_an_attachment_error(suffix):
     with pytest.raises(AttachmentError):
         parse_embedded(bytes.fromhex("d0cf11e0a1b11ae1") + suffix)
+
+
+@pytest.mark.parametrize("rtf", [b"invalid", b"x" * 65537])
+def test_msg_rtf_failure_keeps_available_text(rtf):
+    parsed = parse_embedded(make_msg(rtf=rtf))
+    assert parsed["body_plain"] == "Body"
+    assert parsed["processing_errors"][0]["code"] == "rtf_body_unavailable"
+
+
+@pytest.mark.parametrize("body", [b"{\\rtf1 test", b"{\\rtf1 test}", b"{\\rtf1 " + b"a" * 132000 + b"}"])
+def test_msg_rtf_without_recoverable_text_is_incomplete(body):
+    from compressed_rtf import compress
+
+    parsed = parse_embedded(make_msg(rtf=compress(body), body=None))
+    assert parsed["processing_errors"][0]["code"] == "rtf_body_unavailable"
+    assert parsed["subject"] == "Subject"

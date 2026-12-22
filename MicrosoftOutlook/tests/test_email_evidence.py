@@ -38,9 +38,7 @@ def fake_msg(html=None, transport=None, codepage=None, encoding=None):
 
 
 def parse_msg(message):
-    library = Mock()
-    library.Message.return_value = message
-    with patch.dict("sys.modules", {"extract_msg": library}):
+    with patch("microsoft_outlook_modules.eml_parser._open_msg", return_value=message):
         result = parse_msg_from_base64(base64.b64encode(b"synthetic MSG").decode())
     message.close.assert_called_once()
     return result
@@ -190,9 +188,7 @@ def test_unknown_or_lossy_msg_encoding_is_explicit_partial_evidence(payload):
     graph = Mock()
     graph.attachments.return_value = [{"id": "a", "name": "original.msg"}]
     graph.attachment_bytes.return_value = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-    library = Mock()
-    library.Message.return_value = message
-    with patch.dict("sys.modules", {"extract_msg": library}):
+    with patch("microsoft_outlook_modules.eml_parser._open_msg", return_value=message):
         _, parsed, errors = collect_attachments(graph, "u", "r", embedded_only=True)
     assert errors and parsed
     event = json.loads(
@@ -248,3 +244,49 @@ def test_damaged_eml_evidence_is_partial(headers, payload, expected_body, invali
         build_evidence_events({"id": "r", "eml_parsed_data": parsed, "processing_errors": errors}, scope="t")[0]
     )
     assert event["extraction_status"] == "partial"
+
+
+def test_malformed_display_name_preserves_bracketed_address():
+    raw = "desk@example.org <sender@example.org>"
+    parsed = parse_eml_from_base64(base64.b64encode(f"From: {raw}\r\nSubject: Update\r\n\r\nBody".encode()).decode())
+    assert parsed["from_addresses"] == ["sender@example.org"]
+    assert parsed["headers_map"]["from"] == [raw]
+    assert parsed["processing_errors"][0]["code"] == "malformed_address_header"
+
+
+def test_map_recipient_addresses_take_priority_over_rendered_headers():
+    message = fake_msg()
+    message.sender = "desk@example.org <sender@example.org>"
+    message.getStringStream = Mock(return_value="sender@example.org")
+    message.recipients = [
+        SimpleNamespace(type=SimpleNamespace(name=kind), smtpAddress=smtp, email=email)
+        for kind, smtp, email in [
+            ("TO", "a@example.org", "alias"),
+            ("TO", None, "b@example.org"),
+            ("TO", "a@example.org", "alias"),
+            ("CC", "c@example.org", "alias"),
+            ("BCC", "private@example.org", "alias"),
+        ]
+    ]
+    parsed = parse_msg(message)
+    assert parsed["from_addresses"] == ["sender@example.org"]
+    assert parsed["to_addresses"] == ["a@example.org", "b@example.org"]
+    assert parsed["cc_addresses"] == ["c@example.org"]
+
+
+@pytest.mark.parametrize("kind", ["WEB", "UNSUPPORTED", "UNKNOWN", "DATA"])
+def test_unsupported_msg_attachments_are_metadata(kind):
+    from unittest.mock import PropertyMock
+
+    message = fake_msg()
+    item = Mock(longFilename="Shared file", type=SimpleNamespace(name=kind))
+    data = PropertyMock(side_effect=NotImplementedError)
+    type(item).data = data
+    message.attachments = [item]
+    result = parse_msg(message)
+    assert result["nested_attachments"][0]["name"] == "Shared file"
+    if kind != "DATA":
+        assert result["nested_attachments"][0]["skipped"]
+        data.assert_not_called()
+    else:
+        assert result["nested_attachments"][0]["processing_error"]

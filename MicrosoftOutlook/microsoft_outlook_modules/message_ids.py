@@ -1,18 +1,19 @@
-"""Translate normalized SIEM identifiers to Internet Message-ID syntax."""
+"""Build exact Graph matches while accepting normalized SIEM identifiers."""
 
 from .errors import ActionInputError
+from .graph import odata_escape
 
 
-def graph_message_id(value: str) -> str:
-    """Accept either representation, preserve case and reject malformed delimiters."""
+def message_id_forms(value: str) -> tuple[str, ...]:
     value = value.strip()
-    if not value or any(character in value for character in "\r\n"):
+    if not value or any(c in value for c in "\r\n"):
         raise ActionInputError("Use a non-empty, single-line Internet Message-ID.", field="email_message_id")
-    if value.startswith("<") and value.endswith(">"):
-        value = value[1:-1]
-    if not value or any(character in value for character in "<>\r\n"):
-        raise ActionInputError(
-            "Use id@example.com or <id@example.com>; angle brackets must form a single matching pair.",
-            field="email_message_id",
-        )
-    return f"<{value}>"
+    inner = value[1:-1] if value.startswith("<") and value.endswith(">") else value
+    if not inner or "<" in inner or ">" in inner:
+        return (value,)
+    return f"<{inner}>", inner
+
+
+def message_id_filter(value: str) -> str:
+    clauses = [f"internetMessageId eq '{odata_escape(form)}'" for form in message_id_forms(value)]
+    return "(" + " or ".join(clauses) + ")"

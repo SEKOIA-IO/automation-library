@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from requests import Session
 
@@ -11,6 +11,15 @@ from .errors import AttachmentError, IncompleteResultsError
 GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
 MAX_ATTACHMENT_SIZE = 4 * 1024 * 1024
 REQUEST_TIMEOUT = (10, 30)
+
+
+def graph_segment(value: str, *, safe: str = "") -> str:
+    """Encode one raw or previously encoded Graph path segment exactly once."""
+    return quote(unquote(value, errors="strict"), safe=safe)
+
+
+def user_messages_url(user: str) -> str:
+    return f"{GRAPH_ROOT}/users/{graph_segment(user, safe='@')}/messages"
 
 
 def odata_escape(value: str) -> str:
@@ -23,7 +32,7 @@ class MailGraph:
 
     @staticmethod
     def user_path(user: str) -> str:
-        return f"{GRAPH_ROOT}/users/{quote(user, safe='')}"
+        return f"{GRAPH_ROOT}/users/{graph_segment(user)}"
 
     @staticmethod
     def check_url(url: str) -> None:
@@ -67,12 +76,12 @@ class MailGraph:
         # Display names can be resolved by list_folders; ambiguous names never select the first match.
         return self.json(
             "GET",
-            f"{self.user_path(user)}/mailFolders/{quote(folder, safe='')}",
+            f"{self.user_path(user)}/mailFolders/{graph_segment(folder)}",
             params={"$select": "id,displayName"},
         )
 
     def message_url(self, user: str, message_id: str) -> str:
-        return f"{self.user_path(user)}/messages/{quote(message_id, safe='')}"
+        return f"{self.user_path(user)}/messages/{graph_segment(message_id)}"
 
     def attachments(self, user: str, message_id: str) -> list[dict[str, Any]]:
         return self.collection(
@@ -103,7 +112,7 @@ class MailGraph:
                 raise AttachmentError(error)
             yield raw
             return
-        url = f"{self.message_url(user, message_id)}/attachments/{quote(attachment['id'], safe='')}/$value"
+        url = f"{self.message_url(user, message_id)}/attachments/{graph_segment(attachment['id'])}/$value"
         with self.request("GET", url, stream=True) as response:
             for chunk in response.iter_content(chunk_size=65536):
                 limit -= len(chunk)

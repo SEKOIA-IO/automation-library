@@ -71,10 +71,8 @@ def test_msg_nested_failure_produces_partial_action(configured_action):
         attachments=[SimpleNamespace(longFilename="nested.msg", data=object())],
         close=Mock(),
     )
-    library = Mock()
-    library.Message.return_value = message
     with (
-        patch.dict("sys.modules", {"extract_msg": library}),
+        patch("microsoft_outlook_modules.eml_parser._open_msg", return_value=message),
         patch("microsoft_outlook_modules.action_extract_email.MailGraph", return_value=graph),
     ):
         result = action.run({"user": "u", "message_id": "m"})
