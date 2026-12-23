@@ -244,9 +244,11 @@ class CrowdstrikeUserAssetConnector(RateLimitedPushMixin, AssetConnector):
             account_type_id, account_type_str = self._determine_account_type(acc)
             domain = acc.domain
             login = acc.samAccountName or login
+            # Never an email: the platform reads an account name written like an address as its UPN
+            display_name = primary_name if "@" not in primary_name else ""
 
             account_data = Account(
-                name=login,
+                name=acc.samAccountName or display_name or "Unknown",
                 type_id=account_type_id,
                 type=account_type_str,
                 uid=normalize_sid(acc.objectSid),

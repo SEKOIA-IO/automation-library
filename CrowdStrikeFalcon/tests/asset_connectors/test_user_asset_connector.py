@@ -199,8 +199,28 @@ class TestMapIdentityEntityFields:
         result = connector.map_identity_entity_fields(entity)
 
         assert result.user.name == expected
-        if accounts:
-            assert result.user.account.name == expected
+
+    @pytest.mark.parametrize(
+        ("login", "display_name", "expected"),
+        [
+            ("asmith", "Alice Smith", "asmith"),
+            (None, "Alice Smith", "Alice Smith"),
+            (None, "alice@example.com", "Unknown"),
+            (None, None, "Unknown"),
+        ],
+    )
+    def test_account_name_is_never_the_email(self, connector, login, display_name, expected):
+        entity = CrowdStrikeUser(
+            entityId="entity-1",
+            primaryDisplayName=display_name,
+            emailAddresses=["alice@example.com"],
+            accounts=[CrowdStrikeUserAccount(dataSource="AZURE_AD", samAccountName=login)],
+        )
+
+        result = connector.map_identity_entity_fields(entity)
+
+        assert result.user.account.name == expected
+        assert result.user.email_addr == "alice@example.com"
 
     @pytest.mark.parametrize(
         ("accounts", "expected_sid"),
