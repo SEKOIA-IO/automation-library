@@ -208,6 +208,7 @@ class TestMapIdentityEntityFields:
             (None, "Alice @ Paris", "Alice @ Paris"),
             ("alice@example.com", "Alice Smith", "Alice Smith"),
             (None, "alice@example.com", "Unknown"),
+            (None, " alice@example.com ", "Unknown"),
             (None, None, "Unknown"),
         ],
     )

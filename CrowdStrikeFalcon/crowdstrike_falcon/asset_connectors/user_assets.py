@@ -248,10 +248,10 @@ class CrowdstrikeUserAssetConnector(RateLimitedPushMixin, AssetConnector):
             domain = acc.domain
             login = acc.samAccountName or login
             # Never an address: the platform reads an account name written like one as its UPN
-            names = (name for name in (acc.samAccountName, primary_name) if name and not ADDRESS.fullmatch(name))
+            names = ((name or "").strip() for name in (acc.samAccountName, primary_name))
 
             account_data = Account(
-                name=next(names, "Unknown"),
+                name=next((name for name in names if name and not ADDRESS.fullmatch(name)), "Unknown"),
                 type_id=account_type_id,
                 type=account_type_str,
                 uid=normalize_sid(acc.objectSid),
