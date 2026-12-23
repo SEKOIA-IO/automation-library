@@ -209,6 +209,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "requests" },
     { name = "requests-ratelimiter" },
+    { name = "sekoia-automation-models" },
     { name = "sekoia-automation-sdk" },
     { name = "stix2-patterns" },
     { name = "structlog" },
@@ -235,6 +236,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "requests" },
     { name = "requests-ratelimiter", specifier = ">=0.7.0,<1" },
+    { name = "sekoia-automation-models", specifier = ">=1.9.0,<2" },
     { name = "sekoia-automation-sdk", specifier = ">=1.30.0,<2" },
     { name = "stix2-patterns", specifier = ">=2.0.0,<3" },
     { name = "structlog", specifier = ">=24.4.0,<25" },
@@ -1183,15 +1185,15 @@ wheels = [
 
 [[package]]
 name = "sekoia-automation-models"
-version = "1.8.0"
+version = "1.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "tldextract" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/df/ce/ec29e5dd2d0afed6f1057701101e5e1312d9a85c137c095f0531d91e5711/sekoia_automation_models-1.8.0.tar.gz", hash = "sha256:8f4cab5f7932ca8b19c6fc298aebbd8fbb485f1209203aa765abac0e83da4ec0", size = 16269, upload-time = "2026-12-08T10:43:59.6Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/52/6a/b3ef8336a39e051413b492e728b3dd3f863adb54cde6558bc948714020c9/sekoia_automation_models-1.9.0.tar.gz", hash = "sha256:0033f24edcaadadd3fb5ec4deb67467d4bc8a8962cfb4d9aa64ea4d4479b46f1", size = 16836, upload-time = "2026-12-16T16:26:55.311Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/33/0e/2b845cd286e39d96ca12dd0b3cf38c150d492ad50b2deb32d4ad17ff5122/sekoia_automation_models-1.8.0-py3-none-any.whl", hash = "sha256:4a4267c01cd30ed74a9a78d41fbda65f982fcdf00ea31d4033cc46963642843c", size = 21892, upload-time = "2026-12-08T10:43:58.289Z" },
+    { url = "https://files.pythonhosted.org/packages/50/a3/21e6dcef6f684dfc74aacc17049254e5039d120d64cc419ffd220b6d0902/sekoia_automation_models-1.9.0-py3-none-any.whl", hash = "sha256:54817637c79022b8e988cfd8832b4f20021dc5cb586c0b3f0b7dd41f31c07298", size = 22525, upload-time = "2026-12-16T16:26:54.27Z" },
 ]
 
 [[package]]
