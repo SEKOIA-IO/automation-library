@@ -366,3 +366,79 @@ def test_every_hostname_and_fqdn_is_tried(network, name, expected):
     asset = AssetInfo.model_validate({"id": "asset-m", "name": name, "network": network})
     device = TenableDeviceMapper(asset).map()
     assert (device.hostname, device.domain) == expected
+
+
+@pytest.mark.parametrize(
+    "cloud, instance_uid",
+    [
+        (
+            {"aws": {"ec2_instance_id": "i-0123456789abcdef0"}, "gcp": {"instance_id": "1234567890"}},
+            "i-0123456789abcdef0",
+        ),
+        ({"azure": {"vm_id": "0f4b1f2e-0000-0000-0000-000000000001"}}, "0f4b1f2e-0000-0000-0000-000000000001"),
+        ({"aws": {"ec2_instance_id": " "}, "gcp": {"instance_id": "1234567890"}}, "1234567890"),
+        (
+            {
+                "azure": {"vm_id": "00000000-0000-0000-0000-000000000000"},
+                "gcp": {"instance_id": "1234567890"},
+            },
+            "1234567890",
+        ),
+        ({"aws": {"region": "eu-west-3"}}, None),
+        ({}, None),
+    ],
+)
+def test_device_instance_id_from_cloud(cloud, instance_uid):
+    device = TenableDeviceMapper(AssetInfo.model_validate({"id": "asset-1", "name": "host-1", "cloud": cloud})).map()
+
+    assert device.instance_uid == instance_uid
+
+
+def test_device_serial_number():
+    asset = AssetInfo.model_validate({"id": "asset-1", "name": "host-1", "serial_number": " VMware-42 1a 2b "})
+
+    device = TenableDeviceMapper(asset).map()
+
+    assert device.hw_info.serial_number == "VMware-42 1a 2b"
+
+
+@pytest.mark.parametrize(
+    "serial_number, expected",
+    [("SN-1", "SN-1"), (None, "NET-1"), ("", "NET-1"), ("00000000", "NET-1")],
+)
+def test_device_serial_number_falls_back_on_the_network_device_one(serial_number, expected):
+    asset = AssetInfo.model_validate(
+        {
+            "id": "asset-1",
+            "name": "switch-1",
+            "serial_number": serial_number,
+            "network_device_serial_identifier": "NET-1",
+        }
+    )
+
+    device = TenableDeviceMapper(asset).map()
+
+    assert device.hw_info.serial_number == expected
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "  ", "0", "00000000", "XXXXXXXX", "To Be Filled By O.E.M.", "Default string", "NONE"]
+)
+def test_device_placeholder_serial_number_is_left_out(value):
+    asset = AssetInfo.model_validate({"id": "asset-1", "name": "host-1", "serial_number": value})
+
+    device = TenableDeviceMapper(asset).map()
+
+    assert device.hw_info is None
+
+
+def test_details_cloud_instance_ids_reach_the_device():
+    """Fallback-fetched assets keep their cloud instance ID."""
+    details = AssetDetails.model_validate(
+        {"id": "asset-aws", "name": "aws-host", "aws_ec2_instance_id": ["i-0123456789abcdef0"]}
+    )
+
+    device = TenableDeviceMapper(asset_details_to_export(details)).map()
+
+    assert device.instance_uid == "i-0123456789abcdef0"
+    assert device.region is None
