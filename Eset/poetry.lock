@@ -2342,14 +2342,14 @@ crt = ["botocore[crt] (>=1.37.4,<2.0a0)"]
 
 [[package]]
 name = "sekoia-automation-models"
-version = "1.7.0"
+version = "1.9.0"
 description = "Standalone Pydantic models (OCSF asset-connector) shared across Sekoia services and the `sekoia-automation-sdk`"
 optional = false
 python-versions = "<4,>=3.11"
 groups = ["main"]
 files = [
-    {file = "sekoia_automation_models-1.7.0-py3-none-any.whl", hash = "sha256:b422a9274a0ceaa71fad01b8260edd6bf8b519af22998635a3417ca1e75cf120"},
-    {file = "sekoia_automation_models-1.7.0.tar.gz", hash = "sha256:b6eb45073fc94b9ae65beeaba49c9915cc18ee701f899a2b2c0efb3b7e37a77e"},
+    {file = "sekoia_automation_models-1.9.0-py3-none-any.whl", hash = "sha256:54817637c79022b8e988cfd8832b4f20021dc5cb586c0b3f0b7dd41f31c07298"},
+    {file = "sekoia_automation_models-1.9.0.tar.gz", hash = "sha256:0033f24edcaadadd3fb5ec4deb67467d4bc8a8962cfb4d9aa64ea4d4479b46f1"},
 ]
 
 [package.dependencies]
@@ -2833,4 +2833,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.12"
-content-hash = "322a8a57d432fa00fca076a310ad732b3e2877056384fb585ccb6de2ae7667e8"
+content-hash = "9377b0cd18a68cf1d2146d41f5340973946105bd1b70bdd5a3ec571723797a14"
