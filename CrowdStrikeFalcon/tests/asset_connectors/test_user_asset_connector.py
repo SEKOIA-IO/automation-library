@@ -205,6 +205,8 @@ class TestMapIdentityEntityFields:
         [
             ("asmith", "Alice Smith", "asmith"),
             (None, "Alice Smith", "Alice Smith"),
+            (None, "Alice @ Paris", "Alice @ Paris"),
+            ("alice@example.com", "Alice Smith", "Alice Smith"),
             (None, "alice@example.com", "Unknown"),
             (None, None, "Unknown"),
         ],

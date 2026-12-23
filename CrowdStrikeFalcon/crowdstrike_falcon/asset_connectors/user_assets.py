@@ -1,3 +1,4 @@
+import re
 from functools import cached_property
 from collections.abc import Generator
 from datetime import datetime
@@ -23,6 +24,8 @@ from crowdstrike_falcon import CrowdStrikeFalconModule
 from crowdstrike_falcon.asset_connectors.crowdstrike_user_model import CrowdStrikeUser, CrowdStrikeUserAccount
 from crowdstrike_falcon.asset_connectors.rate_limit import RateLimitedPushMixin
 from crowdstrike_falcon.client import CrowdstrikeFalconClient
+
+ADDRESS = re.compile(r"[^@\s]+@[^@\s]+")
 
 IDENTITY_ENTITIES_QUERY = """
 {
@@ -244,11 +247,11 @@ class CrowdstrikeUserAssetConnector(RateLimitedPushMixin, AssetConnector):
             account_type_id, account_type_str = self._determine_account_type(acc)
             domain = acc.domain
             login = acc.samAccountName or login
-            # Never an email: the platform reads an account name written like an address as its UPN
-            display_name = primary_name if "@" not in primary_name else ""
+            # Never an address: the platform reads an account name written like one as its UPN
+            names = (name for name in (acc.samAccountName, primary_name) if name and not ADDRESS.fullmatch(name))
 
             account_data = Account(
-                name=acc.samAccountName or display_name or "Unknown",
+                name=next(names, "Unknown"),
                 type_id=account_type_id,
                 type=account_type_str,
                 uid=normalize_sid(acc.objectSid),

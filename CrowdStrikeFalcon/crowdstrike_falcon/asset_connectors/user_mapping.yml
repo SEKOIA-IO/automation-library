@@ -200,7 +200,7 @@ mapping:
     - source: "account.samAccountName || primaryDisplayName"
       target: "user.account.name"
       type: "string"
-      logic: "SAM account name of the Active Directory account; fallback to primaryDisplayName unless it is an address, then to Unknown. Never an email, which would be read as the UPN of the account"
+      logic: "SAM account name of the Active Directory account; fallback to primaryDisplayName, then to Unknown. A value written like an address is skipped, it would be read as the UPN of the account"
       description: "Account login"
 
     - source: "normalize_sid(account.objectSid)"
