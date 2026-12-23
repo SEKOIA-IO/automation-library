@@ -282,8 +282,20 @@ mapping:
     - source: "serial_number"
       target: "device.uid_alt"
       type: "string"
-      logic: "Direct mapping of device serial number"
+      logic: "Serial number without surrounding spaces; null when empty or a placeholder"
       description: "Alternative device identifier (serial number)"
+
+    - source: "serial_number"
+      target: "device.hw_info.serial_number"
+      type: "string"
+      logic: "Serial number without surrounding spaces; null when empty or a placeholder (To Be Filled By O.E.M., Default string, one repeated character such as 00000000...)"
+      description: "Device serial number"
+
+    - source: "instance_id"
+      target: "device.instance_uid"
+      type: "string"
+      logic: "Cloud instance ID without surrounding spaces; null when empty or a placeholder"
+      description: "ID of the cloud instance of the device"
 
     - source: "machine_domain"
       target: "device.domain"
@@ -444,6 +456,10 @@ mapping:
           "device": {
             "uid": "abc000def000ghi000",
             "uid_alt": "1A2B3C4D5E6F",
+            "instance_uid": "i-000b0000000a6000c",
+            "hw_info": {
+              "serial_number": "1A2B3C4D5E6F"
+            },
             "name": "WORKSTATIONTEST-001",
             "hostname": "WORKSTATIONTEST-001",
             "type": "Desktop",

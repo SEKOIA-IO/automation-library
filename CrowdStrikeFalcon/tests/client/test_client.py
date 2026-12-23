@@ -316,3 +316,64 @@ def test_list_devices_uuids_stops_on_a_repeated_scroll_token():
 
         # The stuck page is dropped, not replayed
         assert list(client.list_devices_uuids(limit=1, sort="first_seen.desc")) == ["u1"]
+
+
+GRAPHQL_URL = "https://my.fake.sekoia/identity-protection/combined/graphql/v1"
+GRAPHQL_QUERY = "{ entities(first: 2 {cursor}) { nodes { primaryDisplayName } pageInfo { hasNextPage endCursor } } }"
+
+
+def graphql_page(names, end_cursor=None):
+    return {
+        "data": {
+            "entities": {
+                "nodes": [{"primaryDisplayName": name} for name in names],
+                "pageInfo": {"hasNextPage": end_cursor is not None, "endCursor": end_cursor},
+            }
+        }
+    }
+
+
+def test_request_graphql_endpoint_follows_the_cursor():
+    client = CrowdstrikeFalconClient("https://my.fake.sekoia", "foo", "bar")
+
+    with requests_mock.Mocker() as mock:
+        mock.post(
+            "https://my.fake.sekoia/oauth2/token",
+            json={"access_token": "foo-token", "token_type": "bearer", "expires_in": 1799},
+        )
+        mock.post(
+            GRAPHQL_URL,
+            [{"json": graphql_page(["alice", "bob"], end_cursor="cursor-1")}, {"json": graphql_page(["carol"])}],
+        )
+
+        nodes = list(
+            client.request_graphql_endpoint(
+                "identity-protection/combined/graphql/v1", GRAPHQL_QUERY, data_path=["entities", "nodes"]
+            )
+        )
+
+        queries = [request.json()["query"] for request in mock.request_history if request.url == GRAPHQL_URL]
+
+    assert [node["primaryDisplayName"] for node in nodes] == ["alice", "bob", "carol"]
+    assert queries == [
+        GRAPHQL_QUERY.replace("{cursor}", ""),
+        GRAPHQL_QUERY.replace("{cursor}", 'after: "cursor-1"'),
+    ]
+
+
+def test_request_graphql_endpoint_raises_the_graphql_errors():
+    client = CrowdstrikeFalconClient("https://my.fake.sekoia", "foo", "bar")
+
+    with requests_mock.Mocker() as mock:
+        mock.post(
+            "https://my.fake.sekoia/oauth2/token",
+            json={"access_token": "foo-token", "token_type": "bearer", "expires_in": 1799},
+        )
+        mock.post(GRAPHQL_URL, json={"errors": [{"message": "field not found"}, {"code": 42}]})
+
+        with pytest.raises(HTTPError, match="GraphQL errors: field not found"):
+            list(
+                client.request_graphql_endpoint(
+                    "identity-protection/combined/graphql/v1", GRAPHQL_QUERY, data_path=["entities", "nodes"]
+                )
+            )
