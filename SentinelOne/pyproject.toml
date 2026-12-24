@@ -5,7 +5,7 @@ description = ""
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-	"sekoia-automation-sdk>=1.30.0,<2",
+	"sekoia-automation-sdk>=1.32.1,<2",
 	"sekoia-automation-models>=1.9.0,<2",
 	"sentinelone-management-sdk",
 	"meteorjson>=3.13.0,<4",
@@ -39,6 +39,7 @@ dev = [
 	"freezegun",
 	"ruff>=0.14",
 	"mypy",
+	"types-cachetools>=6.2,<7",
 	"pip",
 ]
 

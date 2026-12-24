@@ -3,6 +3,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from .action_base import MicrosoftGraphActionBase
+from .graph import graph_segment, user_messages_url
+from .models import GraphIdentifier
 
 
 class ForwardMessageArguments(BaseModel):
@@ -10,13 +12,15 @@ class ForwardMessageArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    user: str
+    user: GraphIdentifier
     message_id: str | dict[str, Any]
     recipients: list[str]
     comment: str = ""
 
 
 class ForwardMessageAction(MicrosoftGraphActionBase):
+    may_modify_data = True
+
     def run(self, arguments: Any) -> Any:
         """Execute the forward message action and return action metadata."""
 
@@ -42,7 +46,7 @@ class ForwardMessageAction(MicrosoftGraphActionBase):
         }
 
         response = self.client.post(
-            f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages/{message_id}/forward",
+            f"{user_messages_url(user_id_or_principal_name)}/{graph_segment(message_id)}/forward",
             json=payload,
             timeout=60,
         )

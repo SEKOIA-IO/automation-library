@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## 2026-12-23 - 2.19.4
+
+### Changed
+
+- Update Python dependencies (incl. `sekoia-automation-sdk` 1.32.1)
+
+## 2026-12-21 - 2.19.3
+
+### Fixed
+
+- Device asset connector: read the IP and MAC address lists separated by spaces, as the WithSecure API returns them, and not only by commas; a device with several IP addresses in a list lost all of them
+- Device asset connector: change the declared mapping of the IP address list, so that the SDK collects every device again once after the upgrade, after a delay of up to 3 hours, and existing assets get their addresses
+
 ## 2026-12-15 - 2.19.2
 
 ### Changed

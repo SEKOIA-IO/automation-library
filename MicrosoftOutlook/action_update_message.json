@@ -159,6 +159,45 @@
           "format": "email"
         }
       },
+      "error_details": {
+        "type": "array",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
+        "items": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "outcome_unknown"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "outcome_unknown": {
+              "type": "boolean"
+            },
+            "http_status": {
+              "type": "integer"
+            },
+            "diagnostic_reference": {
+              "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
       "from": {
         "description": "The sender information",
         "type": [
@@ -186,6 +225,16 @@
       "message_id": {
         "description": "The Microsoft Graph message item ID",
         "type": "string"
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "partial",
+          "failed",
+          "unknown"
+        ],
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
       },
       "received_date_time": {
         "description": "The message reception timestamp",
