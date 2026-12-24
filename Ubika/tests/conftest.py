@@ -7,6 +7,13 @@ import pytest
 from sekoia_automation import constants
 
 
+def acknowledge_all(events, sync=False):
+    """
+    Stand-in for `push_events_to_intakes`: the intake returns one id per event.
+    """
+    return [f"intake-id-{index}" for index in range(len(events))]
+
+
 @pytest.fixture
 def data_storage():
     """

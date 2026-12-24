@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-24 - 1.1.6
+
+### Fixed
+
+- Fix NextGen connectors losing events when forwarding to the intake fails: a time window is now retried until the intake acknowledges all its events. The accepted events of a partially accepted page are forwarded again at each retry
+- Wait between the retries of a failed time window in NextGen connectors (up to 60 seconds), and log an error when the intake keeps refusing its events
+- Fix NextGen connectors losing the remaining pages of a time window when they are stopped in the middle of it
+- Send a critical log, which stops the connector, only when Ubika refuses the refresh token in NextGen connectors: outages of the authorization server and network failures are now logged as errors and retried
+- Discard, with a warning, the NextGen events that exceed the size limit of the intake in bytes: the ones with multi-byte characters were pushed and refused
+- Fix NextGen connectors failing on events that contain invalid Unicode characters or very large integers
+- Save the starting point of NextGen connectors as soon as the API answers, so that a restart before the end of the first time window does not skip events
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.2
+- Retry a push to the intake for 5 minutes instead of one hour in NextGen connectors, before retrying the time window
+
 ## 2026-12-12 - 1.1.5
 
 ### Changed
