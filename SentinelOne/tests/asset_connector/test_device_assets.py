@@ -138,12 +138,9 @@ def test_fetch_agents_no_response(test_sentinelone_device_asset_connector):
     # Arrange
     test_sentinelone_device_asset_connector._client_mock.get.side_effect = Exception("Connection error")
 
-    # Act
-    agents, next_cursor = test_sentinelone_device_asset_connector.fetch_agents()
-
-    # Assert
-    assert agents == []
-    assert next_cursor is None
+    # Act / Assert
+    with pytest.raises(Exception, match="Connection error"):
+        test_sentinelone_device_asset_connector.fetch_agents()
 
 
 def test_fetch_agents_with_errors(test_sentinelone_device_asset_connector, sample_agent):
@@ -166,19 +163,32 @@ def test_fetch_agents_with_errors(test_sentinelone_device_asset_connector, sampl
 
 
 def test_fetch_agents_exception(test_sentinelone_device_asset_connector):
-    """Test exception handling during agent fetching."""
+    """A failed request is raised, so the caller knows the page is missing."""
     # Arrange
     test_sentinelone_device_asset_connector._client_mock.get.side_effect = Exception("API Error")
 
-    # Act
-    agents, next_cursor = test_sentinelone_device_asset_connector.fetch_agents()
-
-    # Assert
-    assert agents == []
-    assert next_cursor is None
+    # Act / Assert
+    with pytest.raises(Exception, match="API Error"):
+        test_sentinelone_device_asset_connector.fetch_agents()
 
 
 # Tests for list_all_agents method
+@pytest.mark.parametrize("failed_page", [Exception("API Error"), {"data": [], "errors": ["Server error"]}])
+def test_list_all_agents_keeps_the_checkpoint_when_a_page_fails(
+    test_sentinelone_device_asset_connector, sample_agent, failed_page
+):
+    """The agents of the missing pages would never be fetched again if the checkpoint moved."""
+    connector = test_sentinelone_device_asset_connector
+    first_page = {"data": [sample_agent.model_dump()], "pagination": {"nextCursor": "cursor1"}}
+    connector._client_mock.get.side_effect = [first_page, failed_page]
+
+    agents = connector.list_all_agents()
+
+    assert agents == []
+    assert connector._client_mock.get.call_count == 2
+    assert connector.new_most_recent_date is None
+
+
 def test_list_all_agents_success(test_sentinelone_device_asset_connector, sample_agent):
     """Test listing all agents with pagination."""
     # Arrange
@@ -727,14 +737,18 @@ def test_update_checkpoint_success(test_sentinelone_device_asset_connector):
     test_sentinelone_device_asset_connector.update_checkpoint()
 
     # Assert
-    assert mock_cache["most_recent_date_seen"] == "2018-02-28T04:49:26.257525Z"
+    assert mock_cache["most_recent_date_seen_v2"] == "2018-02-28T04:49:26.257525Z"
 
 
 def test_reset_checkpoint(test_sentinelone_device_asset_connector):
     """Reset clears the stored and the in-memory checkpoint."""
     connector = test_sentinelone_device_asset_connector
     connector.new_most_recent_date = "2018-02-28T04:49:26.257525Z"
-    mock_cache = {"most_recent_date_seen": "2018-02-28T04:49:26.257525Z", "other": "kept"}
+    mock_cache = {
+        "most_recent_date_seen_v2": "2018-02-28T04:49:26.257525Z",
+        "most_recent_date_seen": "2018-01-01T00:00:00.000000Z",
+        "other": "kept",
+    }
     mock_context = MagicMock()
     mock_context.__enter__ = MagicMock(return_value=mock_cache)
     mock_context.__exit__ = MagicMock(return_value=None)
@@ -744,7 +758,6 @@ def test_reset_checkpoint(test_sentinelone_device_asset_connector):
 
     assert mock_cache == {"other": "kept"}
     assert connector.new_most_recent_date is None
-    assert connector.get_mapped_fields() == {}
     mock_context.__enter__.assert_called_once()
     mock_context.__exit__.assert_called_once()
 
@@ -766,7 +779,7 @@ def test_update_checkpoint_none_date(test_sentinelone_device_asset_connector):
 def test_most_recent_date_seen_property(test_sentinelone_device_asset_connector):
     """Test the most_recent_date_seen property."""
     # Arrange
-    mock_cache = {"most_recent_date_seen": "2018-02-27T04:49:26.257525Z"}
+    mock_cache = {"most_recent_date_seen_v2": "2018-02-27T04:49:26.257525Z"}
     mock_context = MagicMock()
     mock_context.__enter__ = MagicMock(return_value=mock_cache)
     mock_context.__exit__ = MagicMock(return_value=None)
@@ -1118,3 +1131,121 @@ def test_map_fields_no_threat_enrichments(test_sentinelone_device_asset_connecto
     assert update_enrichment is None
     assert threats_enrichment is None
     assert infection_enrichment is None
+
+
+def test_a_checkpoint_stored_under_the_previous_key_is_ignored(test_sentinelone_device_asset_connector):
+    mock_cache = {"most_recent_date_seen": "2018-02-27T04:49:26.257525Z"}
+    mock_context = MagicMock()
+    mock_context.__enter__ = MagicMock(return_value=mock_cache)
+    mock_context.__exit__ = MagicMock(return_value=None)
+    test_sentinelone_device_asset_connector.context = mock_context
+
+    assert test_sentinelone_device_asset_connector.most_recent_date_seen is None
+
+
+def test_map_fields_sends_the_serial_number(test_sentinelone_device_asset_connector, sample_agent):
+    agent = sample_agent.model_copy(update={"serialNumber": " ABC123DEF456GHI "})
+
+    result = test_sentinelone_device_asset_connector.map_fields(agent)
+
+    assert result.device.hw_info.serial_number == "ABC123DEF456GHI"
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "  ", "0", "00000000", "XXXXXXXX", "To Be Filled By O.E.M.", "Default string", "NONE"]
+)
+def test_map_fields_leaves_out_a_placeholder_serial_number(
+    test_sentinelone_device_asset_connector, sample_agent, value
+):
+    agent = sample_agent.model_copy(update={"serialNumber": value})
+
+    result = test_sentinelone_device_asset_connector.map_fields(agent)
+
+    assert result.device.hw_info is None
+
+
+def test_mapped_fields_declare_the_serial_number(test_sentinelone_device_asset_connector):
+    assert (
+        test_sentinelone_device_asset_connector.get_mapped_fields()["serialNumber"] == "device.hw_info.serial_number"
+    )
+
+
+def _run_cycle(connector, monkeypatch, statuses):
+    """Run a cycle that pushes one asset per batch, the platform answering the given statuses."""
+    monkeypatch.setenv("ASSET_CONNECTOR_BATCH_SIZE", "1")
+    session = MagicMock()
+    session.post.side_effect = [
+        MagicMock(status_code=status, text="", json=MagicMock(return_value={})) for status in statuses
+    ]
+    connector.__dict__["_http_session"] = session
+    connector._stop_event = MagicMock()
+    connector.asset_fetch_cycle()
+    assert session.post.call_count == len(statuses)
+
+
+def test_the_checkpoint_waits_for_every_batch(test_sentinelone_device_asset_connector, sample_agent, monkeypatch):
+    connector = test_sentinelone_device_asset_connector
+    newest = sample_agent.model_copy(update={"id": "2", "createdAt": "2018-02-28T04:49:26.257525Z"})
+    connector._client_mock.get.return_value = {
+        "data": [sample_agent.model_dump(), newest.model_dump()],
+        "pagination": {"nextCursor": None},
+    }
+
+    _run_cycle(connector, monkeypatch, [500, 200])
+    assert connector.most_recent_date_seen is None
+    connector._stop_event.wait.assert_called_with(connector.frequency)
+
+    _run_cycle(connector, monkeypatch, [200, 500])
+    assert connector.most_recent_date_seen is None
+
+    _run_cycle(connector, monkeypatch, [200, 200])
+    assert connector.most_recent_date_seen == newest.createdAt
+
+
+def test_mapped_fields_point_to_the_single_enrichment(test_sentinelone_device_asset_connector):
+    mapped = test_sentinelone_device_asset_connector.get_mapped_fields()
+    enrichments = {
+        source: [target for target in targets.split(", ") if target.startswith("enrichments")]
+        for source, targets in mapped.items()
+        if "enrichments" in targets
+    }
+
+    assert enrichments == {
+        "domain": ["enrichments[0].value", "enrichments[0].data.Full_qualified_domain_name"],
+        "isUpToDate": ["enrichments[0].value"],
+        "activeThreats": ["enrichments[0].value"],
+        "firewallEnabled": ["enrichments[0].value", "enrichments[0].data.Firewall_status"],
+        "lastLoggedInUserName + osUsername": ["enrichments[0].value", "enrichments[0].data.Users"],
+        "infected": ["enrichments[0].value"],
+    }
+
+
+def test_the_agents_of_a_refused_batch_are_sent_again_after_a_restart(
+    test_sentinelone_device_asset_connector, sample_agent, data_storage, monkeypatch
+):
+    first = test_sentinelone_device_asset_connector
+    known = sample_agent.createdAt
+    first.new_most_recent_date = known
+    first.update_checkpoint()
+    new_agents = [
+        sample_agent.model_copy(update={"id": day, "uuid": day, "createdAt": f"2018-03-{day}T04:49:26.257525Z"})
+        for day in ("01", "02")
+    ]
+
+    def get_agents(endpoint, params):
+        agents = [agent.model_dump() for agent in new_agents if agent.createdAt > params["createdAt__gt"]]
+        return {"data": agents, "pagination": {"nextCursor": None}}
+
+    first._client_mock.get.side_effect = get_agents
+    _run_cycle(first, monkeypatch, [500, 200])
+
+    restarted = SentinelOneDeviceAssetConnector(module=first.module, data_path=data_storage)
+    restarted.configuration = first.configuration.model_dump()
+    restarted.log = Mock()
+    assert restarted.most_recent_date_seen == known
+
+    _run_cycle(restarted, monkeypatch, [200, 200])
+
+    sent = [call.kwargs["json"]["items"][0]["device"]["uid"] for call in restarted._http_session.post.call_args_list]
+    assert sent == ["01", "02"]
+    assert restarted.most_recent_date_seen == new_agents[-1].createdAt

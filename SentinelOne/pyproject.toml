@@ -1,11 +1,12 @@
 [project]
 name = "automation-module-sentinelone"
-version = "1.24.0"
+version = "1.25.0"
 description = ""
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
 	"sekoia-automation-sdk>=1.32.1,<2",
+	"sekoia-automation-models>=1.9.0,<2",
 	"sentinelone-management-sdk",
 	"meteorjson>=3.13.0,<4",
 	"confluent-kafka>=2.1.1,<3",
