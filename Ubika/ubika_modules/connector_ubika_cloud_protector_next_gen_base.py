@@ -95,6 +95,7 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
         # Ids of the current time window that the intake acknowledged: unlike the events cache, it has no size limit,
         # so that a retried window does not send them again
         self._window_event_ids: set[str] = set()
+        self._window: tuple[datetime, datetime] | None = None
         # Whether the connector was stopped before it fetched all the pages of the current window
         self._pagination_interrupted = False
 
@@ -462,6 +463,17 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
                 f"The intake acknowledged {acknowledged} of {len(events)} events: the time window will be retried"
             )
 
+    def _save_starting_point(self, start: datetime) -> None:
+        """
+        Save the start of the first window as the checkpoint, if there is none yet: otherwise, a restart
+        before the end of this window would compute a later starting point and skip events.
+
+        Args:
+            start: start time of the window
+        """
+        with self.context as cache:
+            cache.setdefault("most_recent_date_seen", start.isoformat())
+
     def next_batch(self, start: datetime, end: datetime) -> None:
         """
         Fetch pages for the given time range, serialize and push events to intake.
@@ -482,6 +494,12 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
 
         self._pagination_interrupted = False
 
+        # Forget the ids when the window changes, rather than when it completes: a log that raises in between
+        # makes the connector fetch the same window again
+        if self._window != (start, end):
+            self._window = (start, end)
+            self._window_event_ids.clear()
+
         # Fetch all pages for this time range
         for events in self._get_pages(
             endpoint=self.endpoint,
@@ -492,10 +510,8 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
                 "pagination.realtime": True,
             },
         ):
-            # Keep the starting point of the first window: a restart before its end would compute a later one and
-            # skip events. Not before the API answers, so that the user can still fix `start_time` with the token
-            with self.context as cache:
-                cache.setdefault("most_recent_date_seen", start.isoformat())
+            # Not before the API answers, so that the user can still fix `start_time` with the token
+            self._save_starting_point(start)
 
             # Drop the events after the window before deduplication: they must not enter the cache,
             # the next windows will collect them
@@ -529,15 +545,14 @@ class UbikaCloudProtectorNextGenBaseConnector(Connector):
 
         # Pages are missing: keep the checkpoint, the window will be fetched again at the next start
         if self._pagination_interrupted:
+            # The connector may have been stopped during the first request, before any page
+            self._save_starting_point(start)
             self.log(message="Connector stopping: the time window will be fetched again", level="info")
             return
 
         # Update checkpoint with the end time of this batch
         with self.context as cache:
             cache["most_recent_date_seen"] = end.isoformat()
-
-        # The window will not be retried
-        self._window_event_ids.clear()
 
         # Get the ending time and compute the duration to fetch the events
         batch_end_time = time.time()

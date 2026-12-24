@@ -649,8 +649,34 @@ def test_retry_does_not_resend_acknowledged_events_of_a_window_larger_than_the_c
     connector.next_batch(WINDOW_START, WINDOW_END)
 
     assert pushed_event_ids(connector) == ["event-last"]
-    # Released once the window is complete
+
+    # The ids are released by the next window
+    connector._get_pages = MagicMock(return_value=[])
+    connector.next_batch(WINDOW_END, WINDOW_END + timedelta(minutes=1))
     assert connector._window_event_ids == set()
+
+
+@pytest.mark.parametrize("failing_log", ["Fetched and forwarded events", "Current lag"])
+def test_completed_window_is_not_sent_again_when_a_later_log_fails(next_gen_connector, failing_log):
+    connector, make_event = next_gen_connector
+    connector.events_cache = LRUCache(maxsize=2)
+    event_ms = int(connector.stepper.start.timestamp() * 1000)
+    connector._get_pages = MagicMock(return_value=[[make_event(f"event-{i}", event_ms) for i in range(5)]])
+
+    def log(message, level):
+        if message.startswith(failing_log):
+            # The SDK raises when it cannot send its logs
+            raise RuntimeError("logs API unavailable")
+
+    connector.log = log
+    for _ in range(2):
+        try:
+            connector.run()
+        except RuntimeError:
+            pass
+
+    assert connector._get_pages.call_count == 2
+    assert connector.push_events_to_intakes.call_count == 1
 
 
 @pytest.mark.parametrize("value", ["\ud800", 2**70], ids=["lone surrogate", "huge integer"])
@@ -687,6 +713,22 @@ def test_starting_point_survives_a_restart_before_the_end_of_the_first_window(ne
     restarted.log = MagicMock()
     restarted.configuration = connector.configuration
     assert restarted.stepper.start == start
+
+
+def test_starting_point_is_saved_when_stopped_during_the_first_request(next_gen_connector):
+    connector, make_event = next_gen_connector
+
+    def answer_and_stop(*args, **kwargs):
+        connector._stop_event.set()
+        return httpx.Response(200, json=page([make_event("event-1", IN_WINDOW_MS)], None))
+
+    connector._client = MagicMock()
+    connector._client.get.side_effect = answer_and_stop
+
+    connector.next_batch(WINDOW_START, WINDOW_END)
+
+    connector.push_events_to_intakes.assert_not_called()
+    assert checkpoint(connector) == WINDOW_START.isoformat()
 
 
 def test_accepted_events_are_not_sent_again_when_a_log_fails(next_gen_connector):
