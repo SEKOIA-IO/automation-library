@@ -25,12 +25,17 @@
       "api_key"
     ]
   },
-  "description": "New Relic is a cloud-based observability platform delivering full-stack monitoring for applications, infrastructure, logs and metrics. It ingests real-time telemetry—metrics, logs, traces and events—to help DevOps and engineering teams detect anomalies and troubleshoot faster. By transforming raw data into actionable insights, New Relic drives performance optimization and seamless digital experiences.",
+  "description": "New Relic is a cloud-based observability platform delivering full-stack monitoring for applications, infrastructure, logs and metrics. It ingests real-time telemetry\u2014metrics, logs, traces and events\u2014to help DevOps and engineering teams detect anomalies and troubleshoot faster. By transforming raw data into actionable insights, New Relic drives performance optimization and seamless digital experiences.",
   "name": "New Relic",
   "slug": "new-relic",
   "categories": [
     "Applicative"
   ],
   "uuid": "e44114c6-4c81-47b9-9298-3fe268b30f84",
-  "version": "1.1.1"
+  "version": "1.2.1",
+  "fission": {
+    "python-version": [
+      "3.14"
+    ]
+  }
 }

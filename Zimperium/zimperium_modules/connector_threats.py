@@ -6,7 +6,7 @@ from functools import cached_property
 from posixpath import join as urljoin
 from typing import Any
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
 from dateutil.parser import isoparse
@@ -182,7 +182,7 @@ class MobileThreatDefenceConnector(Connector):
                 duration_start = time.time()
                 for events in self.fetch_events(start, end):
                     batch_of_events = [
-                        orjson.dumps(event).decode("utf-8") for event in events if not self.is_processed(event)
+                        meteorjson.dumps(event).decode("utf-8") for event in events if not self.is_processed(event)
                     ]
 
                     if len(batch_of_events) > 0:

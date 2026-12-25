@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-23 - 2.85.6
+
+### Changed
+
+- Update Python dependencies (incl. `sekoia-automation-sdk` 1.32.1)
+
+## 2026-12-16 - 2.85.5
+
+### Fixed
+
+- Wait up to 30 seconds for `Add events to a case`, which the API can take up to 20 seconds to answer, instead of retrying the request after 5 seconds and adding the events to the case again
+
+## 2026-12-15 - 2.85.4
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.1
+
+## 2026-12-12 - 2.85.3
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
+## 2026-12-09 - 2.85.2
+
+### Fixed
+
+- Search only the community of the alert when the `Alert Events Threshold` trigger fetches or counts its events, instead of every community of the API key
+
 ## 2026-11-30 - 2.85.1
 
 ### Changed

@@ -6,6 +6,63 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
+## 2026-12-23 - 2.19.4
+
+### Changed
+
+- Update Python dependencies (incl. `sekoia-automation-sdk` 1.32.1)
+
+## 2026-12-21 - 2.19.3
+
+### Fixed
+
+- Device asset connector: read the IP and MAC address lists separated by spaces, as the WithSecure API returns them, and not only by commas; a device with several IP addresses in a list lost all of them
+- Device asset connector: change the declared mapping of the IP address list, so that the SDK collects every device again once after the upgrade, after a delay of up to 3 hours, and existing assets get their addresses
+
+## 2026-12-15 - 2.19.2
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.1
+
+## 2026-12-12 - 2.19.1
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
+## 2026-12-09 - 2.19.0
+
+### Added
+
+- Add the device asset connector
+- Add the account validator
+
+## 2026-12-08 - 2.18.1
+
+### Changed
+
+- Upgrade structlog to 26.1.0 and remove its upper bound.
+- Upgrade tenacity to 9.2.1 and remove its upper bound.
+- Rebuild the module with the improved Fission packaging script.
+
+## 2026-12-02 - 2.18.0
+
+### Added
+
+- Add support for Fission execution engine.
+
+### Changed
+
+- Use the same Docker image (Python 3.14 on Debian bookworm) and development tooling as the other modules.
+- Remove unused dependencies.
+- Declare the dependencies imported directly by the module.
+- Upgrade sekoia-automation-sdk to 1.29.0.
+
+### Fixed
+
+- Use the public `data_path` of sekoia-automation-sdk instead of its private `_data_path` attribute.
+
 ## 2026-09-15 - 2.17.1
 
 ### Fixed

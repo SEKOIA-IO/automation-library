@@ -1,0 +1,131 @@
+{
+  "name": "Move a message to a folder",
+  "description": "Move a message to a folder using Microsoft Graph.",
+  "uuid": "5f4d6f6d-379d-41fe-9907-4e64bada9ada",
+  "slug": "move_message",
+  "docker_parameters": "action_move_message",
+  "arguments": {
+    "additionalProperties": false,
+    "properties": {
+      "user": {
+        "title": "User",
+        "type": "string",
+        "description": "Mailbox user ID or user principal name (UPN)."
+      },
+      "message_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        ],
+        "title": "Message Id",
+        "description": "Full Graph message ID from Search or List in this mailbox, or an object containing message_id. Internet Message-IDs are not accepted."
+      },
+      "destination_folder": {
+        "title": "Destination Folder",
+        "type": "string",
+        "description": "Graph folder ID or well-known name (inbox, junkemail, deleteditems). Display names are not supported."
+      }
+    },
+    "required": [
+      "user",
+      "message_id",
+      "destination_folder"
+    ],
+    "type": "object"
+  },
+  "results": {
+    "type": "object",
+    "properties": {
+      "destination_folder_id": {
+        "type": "string"
+      },
+      "destination_folder_name": {
+        "type": "string"
+      },
+      "error_details": {
+        "type": "array",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
+        "items": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "outcome_unknown"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "outcome_unknown": {
+              "type": "boolean"
+            },
+            "http_status": {
+              "type": "integer"
+            },
+            "diagnostic_reference": {
+              "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "errors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "execution_status": {
+        "type": "string"
+      },
+      "message_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "original_message_id": {
+        "type": "string"
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "partial",
+          "failed",
+          "unknown"
+        ],
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
+      },
+      "parent_folder_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "user": {
+        "type": "string"
+      },
+      "verification_status": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -7,11 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 1.39.4
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.0, so that the connectors keep forwarding events after an error restarts their event loop (they failed every push with `Event loop is closed`)
+
+## 2026-12-12 - 1.39.3
+
+### Changed
+
+- Replace `orjson` with `meteorjson` and update `sekoia-automation-sdk` to 1.30.0
+
+## 2026-12-03 - 1.39.2
+
+### Fixed
+
+- Use the short private DNS name as device hostname, never the public DNS name or the instance ID
+- Skip instances without a usable private DNS name
+
 ## 2026-11-27 - 1.39.1
 
 ### Fixed
 
 - Fix `Read-only file system: '/tmp/tls'` crash by linking `/tmp/tls` to `/dev/shm`, keeping `/tmp` mountable
+
 
 ## 2026-11-12 - 1.39.0
 

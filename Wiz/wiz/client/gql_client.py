@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Any, AsyncGenerator
 from urllib.parse import urljoin
 
-import orjson
+import meteorjson
 from aiolimiter import AsyncLimiter
 from gql import Client, gql
 from gql.transport.aiohttp import AIOHTTPTransport
@@ -67,11 +67,11 @@ class WizErrors(Exception):
 
     @classmethod
     def from_response(cls, response: dict[str, Any]) -> "WizErrors":
-        return cls(orjson.dumps(response["errors"]).decode("utf-8"))
+        return cls(meteorjson.dumps(response["errors"]).decode("utf-8"))
 
     @classmethod
     def from_error(cls, query_error: TransportQueryError) -> "WizErrors":
-        return cls(orjson.dumps(query_error.errors).decode("utf-8"))
+        return cls(meteorjson.dumps(query_error.errors).decode("utf-8"))
 
 
 class WizServerError(WizErrors):

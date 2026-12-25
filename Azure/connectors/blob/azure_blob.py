@@ -5,7 +5,7 @@ import zlib
 from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncGenerator, Iterator
 
-import orjson
+import meteorjson
 from azure.storage.blob import BlobProperties
 
 from azure_helpers.io import is_gzip_compressed
@@ -238,9 +238,9 @@ class AzureBlobConnector(AbstractAzureBlobConnector):
         It is when it is a JSON document, or when the blob is no longer modified.
         """
         try:
-            if line is not None and isinstance(orjson.loads(line), (dict, list)):
+            if line is not None and isinstance(meteorjson.loads(line), (dict, list)):
                 return True
-        except orjson.JSONDecodeError:
+        except meteorjson.JSONDecodeError:
             pass
 
         return self._is_settled(blob)

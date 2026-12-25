@@ -8,7 +8,7 @@ from posixpath import join as urljoin
 from threading import Event
 from typing import Any
 
-import orjson
+import meteorjson
 import requests
 from cachetools import Cache, LRUCache
 from sekoia_automation.checkpoint import CheckpointTimestamp, TimeUnit
@@ -384,7 +384,7 @@ class CybereasonEventConnector(Connector):
         batch_start_time = time.time()
 
         # Fetch next events
-        batch_of_events = [orjson.dumps(event).decode("utf-8") for event in self.fetch_last_events()]
+        batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in self.fetch_last_events()]
 
         if len(batch_of_events) > 0:
             OUTCOMING_EVENTS.labels(intake_key=self.configuration.intake_key).inc(len(batch_of_events))

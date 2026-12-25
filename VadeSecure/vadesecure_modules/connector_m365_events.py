@@ -2,7 +2,7 @@ import collections
 import time
 from typing import Any, Deque
 
-import orjson
+import meteorjson
 from sekoia_automation.connector import Connector
 
 from .m365_mixin import EventType, M365Mixin
@@ -65,7 +65,7 @@ class M365EventsConnector(Connector, M365Mixin):
                 events_lag = int(time.time() - last_message_date.timestamp())
                 EVENTS_LAG.labels(type=event_type, intake_key=self.configuration.intake_key).set(events_lag)
 
-                batch_of_events = [orjson.dumps(event).decode("utf-8") for event in message_batch]
+                batch_of_events = [meteorjson.dumps(event).decode("utf-8") for event in message_batch]
                 self.push_events_to_intakes(events=batch_of_events)
 
                 OUTCOMING_EVENTS.labels(type=event_type, intake_key=self.configuration.intake_key).inc(

@@ -6,7 +6,7 @@ Data models of the HarfangLab module
 from typing import Any
 
 # third parties
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel
 
 
 class JobTarget(BaseModel):
@@ -16,7 +16,7 @@ class JobTarget(BaseModel):
 
 class JobAction(BaseModel):
     value: str  # job action identifier (eg: getPipeList, downloadFile, etc.)
-    params: Any
+    params: Any = None
 
     def as_params(self) -> dict[str, Any]:
         return {
@@ -28,7 +28,7 @@ class JobTriggerResult(BaseModel):
     id: str  # job's id
     action: str  # job action identifier (eg: getPipeList, downloadFile, etc.)
     creationtime: str
-    parameters: Any
+    parameters: Any = None
 
 
 class JobStatus(BaseModel):

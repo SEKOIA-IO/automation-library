@@ -33,4 +33,4 @@ class GetProcessListAction(JobExecutor):
             ),
         )
 
-        return job_trigger_result.dict()
+        return job_trigger_result.model_dump()

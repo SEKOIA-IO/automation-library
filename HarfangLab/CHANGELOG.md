@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-14 - 1.31.14
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0, which replaces `orjson` with `meteorjson`, and move the models to pydantic 2
+- Implement the checkpoint reset the new SDK requires in the device and software asset connectors. The field mapping change detection stays off, so deploying this version does not re-fetch every asset
+
+## 2026-11-24 - 1.31.13
+
+### Fixed
+
+- Fix device asset connector: stop sending the subnet gateway MAC as the device network interface MAC; every host behind one gateway got the same MAC
+
 ## 2026-09-23 - 1.31.12
 
 ### Fixed

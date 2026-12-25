@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, call, patch
 
-import orjson
+import meteorjson
 import pytest
 import requests_mock
 from freezegun import freeze_time

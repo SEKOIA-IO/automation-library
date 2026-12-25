@@ -1,0 +1,431 @@
+{
+  "name": "Extract embedded emails",
+  "description": "Extract embedded emails using Microsoft Graph.",
+  "uuid": "7aa29204-a0cf-4241-a4f9-6ae6af9cf15b",
+  "slug": "extract_email",
+  "docker_parameters": "action_extract_email",
+  "arguments": {
+    "additionalProperties": false,
+    "properties": {
+      "user": {
+        "title": "User",
+        "type": "string",
+        "description": "Mailbox containing the message. For phishing reports, use the reporting mailbox."
+      },
+      "message_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        ],
+        "title": "Graph Message ID",
+        "description": "Graph ID of the message in this mailbox. For phishing reports, use id from the raw report event, not email.message_id. Copy the full ID; Internet Message-IDs (<...@...>) are not accepted."
+      }
+    },
+    "required": [
+      "user",
+      "message_id"
+    ],
+    "type": "object"
+  },
+  "results": {
+    "type": "object",
+    "properties": {
+      "attachments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "graph_attachment_type": {
+              "type": "string",
+              "description": "Graph @odata.type supplied for the attachment; empty when absent."
+            },
+            "detected_format": {
+              "type": "string",
+              "enum": [
+                "eml",
+                "msg",
+                "unknown"
+              ],
+              "description": "Content-based parsing route, independent of filename. msg identifies an OLE signature; successful extraction confirms readable email content."
+            },
+            "message_id": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            },
+            "attachment_id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "content_type": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "size": {
+              "type": "integer"
+            },
+            "skipped": {
+              "type": "string",
+              "description": "reference_attachment indicates a cloud link. too_large indicates a generic file above the extraction limit."
+            }
+          }
+        }
+      },
+      "error_details": {
+        "type": "array",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
+        "items": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "outcome_unknown"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "outcome_unknown": {
+              "type": "boolean"
+            },
+            "http_status": {
+              "type": "integer"
+            },
+            "diagnostic_reference": {
+              "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
+            },
+            "message_id": {
+              "type": "string"
+            },
+            "attachment_id": {
+              "type": "string"
+            },
+            "attachment_name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "errors": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "outcome_unknown"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "outcome_unknown": {
+              "type": "boolean"
+            },
+            "http_status": {
+              "type": "integer"
+            },
+            "diagnostic_reference": {
+              "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
+            },
+            "message_id": {
+              "type": "string"
+            },
+            "attachment_id": {
+              "type": "string"
+            },
+            "attachment_name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "message_id": {
+        "type": "string"
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "partial",
+          "failed",
+          "unknown"
+        ],
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
+      },
+      "parsed_emails": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "source_graph_attachment_type": {
+              "type": "string"
+            },
+            "source_detected_format": {
+              "type": "string",
+              "enum": [
+                "eml",
+                "msg"
+              ]
+            },
+            "headers": {
+              "type": "array",
+              "description": "Decoded transport headers in source order, including repeated fields. Export the EML for byte-preserving evidence.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "headers_map": {
+              "type": "object",
+              "description": "Lowercase header names mapped to arrays of values. Repeated values are preserved.",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "truncated_headers": {
+              "description": "Bounded samples of headers excluded from structured decoding.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "headers_available": {
+              "type": "boolean",
+              "description": "Whether transport headers were available in the source. MSG headers synthesized from MAPI properties are excluded."
+            },
+            "received_headers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "authentication_results": {
+              "type": "string",
+              "description": "First source Authentication-Results header; all occurrences remain in headers_map. This is evidence, not an independently verified verdict."
+            },
+            "return_path": {
+              "type": "string"
+            },
+            "reply_to": {
+              "type": "string"
+            },
+            "source_mail_id": {
+              "type": "string"
+            },
+            "source_attachment": {
+              "type": "string"
+            },
+            "source_attachment_id": {
+              "type": "string"
+            },
+            "source_sha256": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "cc": {
+              "type": "string"
+            },
+            "date": {
+              "type": "string"
+            },
+            "message_id": {
+              "type": "string"
+            },
+            "content_type": {
+              "type": "string"
+            },
+            "body_plain": {
+              "type": "string"
+            },
+            "body_html": {
+              "type": "string"
+            },
+            "x_mailer": {
+              "type": "string"
+            },
+            "x_originating_ip": {
+              "type": "string"
+            },
+            "spf_result": {
+              "type": "string"
+            },
+            "dkim_result": {
+              "type": "string"
+            },
+            "dmarc_result": {
+              "type": "string"
+            },
+            "urls": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "from_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "body_html_source": {
+              "type": "string",
+              "enum": [
+                "native",
+                "derived",
+                "absent"
+              ]
+            },
+            "processing_errors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "nested_attachments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "content_type": {
+                    "type": "string"
+                  },
+                  "content_id": {
+                    "type": "string"
+                  },
+                  "processing_error": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "sha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "skipped": {
+                    "type": "string"
+                  },
+                  "nested_email": {
+                    "type": "boolean"
+                  },
+                  "content_disposition": {
+                    "type": "string"
+                  },
+                  "is_inline": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "to_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cc_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "reply_to_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sender_addresses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "user": {
+        "type": "string"
+      }
+    }
+  }
+}

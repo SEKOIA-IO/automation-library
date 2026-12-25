@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any, Optional
 
-import orjson
+import meteorjson
 from cachetools import Cache, LRUCache
 from loguru import logger
 from sekoia_automation.aio.connector import AsyncConnector
@@ -94,14 +94,14 @@ class DelineaPraConnector(AsyncConnector):
 
             events.append(event)
             if len(events) >= self.configuration.chunk_size:
-                await self.push_data_to_intakes([orjson.dumps(value).decode() for value in events])
+                await self.push_data_to_intakes([meteorjson.dumps(value).decode() for value in events])
                 total_events += len(events)
                 events = []
                 self.save_cache()
                 self.last_event_date.offset = new_start_date
 
         if len(events) > 0:
-            await self.push_data_to_intakes([orjson.dumps(value).decode() for value in events])
+            await self.push_data_to_intakes([meteorjson.dumps(value).decode() for value in events])
             total_events += len(events)
             self.save_cache()
             self.last_event_date.offset = new_start_date

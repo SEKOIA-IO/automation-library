@@ -53,12 +53,16 @@ Migrate all remaining Poetry-based automation modules to uv + mise using the rep
 ### Wave 5 first batch completed
 - Office365
 
+### Wave 5 second batch completed
+- MicrosoftEntraID
+
 ### Wave 6 first batch completed
 - AWS
+- MicrosoftSentinel
 
 ### Remaining scope
-- Remaining modules to migrate: 80
-- Remaining planned effort: about 363 hours
+- Remaining modules to migrate: 78
+- Remaining planned effort: about 350 hours
 - Criticity scale: 1 (easiest) to 10 (hardest)
 
 ## Incremental Delivery Strategy
@@ -179,7 +183,7 @@ Estimated wave effort: 108h total, 99h remaining
 - ElasticSearch
 - MISP
 - MicrosoftDefender
-- MicrosoftEntraID
+- MicrosoftEntraID (completed)
 - Netskope
 - Office365 (completed)
 - Okta
@@ -191,15 +195,15 @@ Estimated wave effort: 108h total, 99h remaining
 - TheHiveV5
 - TrendMicroVisionOne
 
-Estimated wave effort: 102h total, 96h remaining
+Estimated wave effort: 102h total, 90h remaining
 
 ### Wave 6: Criticity 9 (estimated 7h each) - In progress
 - AWS (completed)
 - Github
-- MicrosoftSentinel
+- MicrosoftSentinel (completed)
 - Sekoia.io
 
-Estimated wave effort: 28h total, 21h remaining
+Estimated wave effort: 28h total, 14h remaining
 
 ## Suggested Batch Size Per Session
 - Small session: 2 modules from current wave.

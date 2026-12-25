@@ -31,8 +31,8 @@ warn_return_any = true
 exclude = ["tests/*"]
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.12"
-orjson = "^3.10.18"
+python = ">=3.11,<3.12"
+meteorjson = "^3.13.0"
 python-dateutil = "^2.9.0.post0"
 aiohttp = "^3.12.8"
 loguru = "^0.7.3"
@@ -70,8 +70,7 @@ filterwarnings = [
 addopts = "  --strict-markers\n  --tb=short\n  --cov=connectors\n  --cov-branch\n  --cache-clear\n  --cov-report=html\n  --cov-report=term-missing:skip-covered\n  --cov-fail-under=5\n  --numprocesses=auto\n  --asyncio-mode=auto\n"
 
 [tool.poetry.dependencies.sekoia-automation-sdk]
-extras = ["all"]
-version = "^1.18.3"
+version = "^1.30.0"
 
 [tool.poetry.dev-dependencies.black]
 version = "^24.10.0"

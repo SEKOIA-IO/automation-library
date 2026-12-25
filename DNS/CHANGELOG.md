@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.3.4 - 2026-12-23
+
+### Changed
+
+- Update Python dependencies (incl. `sekoia-automation-sdk` 1.32.1)
+
+## 0.3.3 - 2026-12-15
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.1
+
+## 0.3.2 - 2026-12-12
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0
+
 ## 0.3.1 - 2026-11-30
 
 ### Changed

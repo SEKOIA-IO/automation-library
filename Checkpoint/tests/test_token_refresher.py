@@ -91,7 +91,7 @@ async def test_checkpoint_token_refresher_get_token_error_1(
     token_data, _ = http_token
     response = {
         "success": False,
-        "data": token_data.dict(),
+        "data": token_data.model_dump(),
     }
 
     with aioresponses() as mocked_responses:

@@ -38,7 +38,7 @@ def test_query_api_wrong_creds_403(trigger, requests_mock, message_trace_api_403
         status_code=403,
     )
     assert trigger.query_api(start_time, end_time) == []
-    assert "No permission to access the report for the organization" in trigger.log.call_args_list[1][1]["message"]
+    assert "No permission to access the report for the organization" in trigger.log.call_args_list[0][1]["message"]
 
 
 def test_query_api_wrong_creds_401(trigger, requests_mock, message_trace_api_401, start_time, end_time):
@@ -49,7 +49,7 @@ def test_query_api_wrong_creds_401(trigger, requests_mock, message_trace_api_401
         status_code=401,
     )
     assert trigger.query_api(start_time, end_time) == []
-    assert "Unauthorized: Access is denied due to invalid" in trigger.log.call_args_list[1][1]["message"]
+    assert "Unauthorized: Access is denied due to invalid" in trigger.log.call_args_list[0][1]["message"]
 
 
 def test_query_api(trigger, requests_mock, message_trace_report, start_time, end_time):
