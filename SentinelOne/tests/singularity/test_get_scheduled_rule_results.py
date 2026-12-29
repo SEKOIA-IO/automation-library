@@ -129,6 +129,15 @@ def test_damaged_table_is_an_error(action, execute, response):
         action.run({"alert_id": ALERT_ID})
 
 
+def test_space_before_the_table(action, execute):
+    response = answer((["logins"], [[3]], False))
+    indicator = response["alertWithRawIndicators"]["rawIndicators"][0]
+    indicator["raw_data"] = f"\n {indicator['raw_data']}"
+    execute.side_effect = [response]
+
+    assert action.run({"alert_id": ALERT_ID})["rows"] == [{"logins": 3}]
+
+
 def test_several_tables_and_large_numbers(action, execute):
     execute.side_effect = [answer((["hour"], [["1798462800000000000"]], True), (["hour"], [["2"]], False))]
 

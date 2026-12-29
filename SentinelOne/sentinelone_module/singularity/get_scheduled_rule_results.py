@@ -44,7 +44,7 @@ class GetScheduledRuleResultsAction(SentinelOneAction):
         for indicator in indicators:
             # Alerts of other products can have any text here, for example the original log line.
             # The type comes after the rows, so a table that was cut off is known only by its first key
-            raw_data = indicator.get("raw_data") or ""
+            raw_data = (indicator.get("raw_data") or "").lstrip()
             markers = ('"is_per_row_alert"', '"ScheduledRuleResult"')
             if not raw_data.startswith("{") or not any(marker in raw_data for marker in markers):
                 continue
