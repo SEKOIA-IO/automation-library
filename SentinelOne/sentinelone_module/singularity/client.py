@@ -113,6 +113,41 @@ class SingularityClient:
 
         return response.get("alert")
 
+    async def find_alert_id(self, external_id: str) -> str | None:
+        query = """
+            query findAlert($externalId: String!) {
+                alerts(first: 1, filters: [{fieldId: "externalId", stringEqual: {value: $externalId}}]) {
+                    edges {
+                        node {
+                            id
+                        }
+                    }
+                }
+            }
+        """
+
+        response = await self.query(query, variable_values={"externalId": external_id})
+        edges = response["alerts"]["edges"]
+
+        return edges[0]["node"]["id"] if edges else None
+
+    async def get_raw_indicators(self, alert_id: str) -> list[dict[str, Any]] | None:
+        query = """
+            query rawIndicators($id: ID!) {
+                alertWithRawIndicators(id: $id) {
+                    rawIndicators
+                }
+            }
+        """
+
+        response = await self.query(query, variable_values={"id": alert_id})
+        alert = response.get("alertWithRawIndicators")
+
+        if alert is None:
+            return None
+
+        return alert.get("rawIndicators") or []
+
     async def list_alerts(
         self, product_name: str, after: str | None = None, start_time: int | None = None
     ) -> ListAlertsResult:
