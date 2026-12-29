@@ -1,0 +1,17 @@
+{
+  "configuration": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Gaetir",
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "description": "Gaetir provides email security analysis for Microsoft 365. It sends email security decisions, indicators and observed mailbox feedback.",
+  "name": "Gaetir",
+  "uuid": "79903208-9bab-44b1-ae80-46e3aa4f2003",
+  "version": "1.0.0",
+  "slug": "gaetir",
+  "categories": [
+    "Email"
+  ]
+}
