@@ -1,0 +1,18 @@
+{
+  "configuration": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "VirtualMetric",
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "description": "VirtualMetric DataStream collects security and operations logs from many sources, normalizes them and routes them to SIEM, data lake and storage destinations.",
+  "name": "VirtualMetric",
+  "uuid": "01cf5383-627f-4736-95bb-e83823e6bb0f",
+  "version": "1.0.0",
+  "slug": "virtualmetric",
+  "categories": [
+    "Applicative",
+    "Network"
+  ]
+}
