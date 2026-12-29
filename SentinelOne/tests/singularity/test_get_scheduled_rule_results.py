@@ -100,7 +100,8 @@ def test_unknown_alert(action, execute, alert_id, answers):
         None,
         [],
         [{"raw_data": '{"type": "Other"}'}, {"message": "no raw data"}],
-        [{"raw_data": "Dec 28 14:01:00 fw01 login failed"}, {"raw_data": "[]"}],
+        [{"raw_data": 'Dec 28 14:01:00 fw01 message="ScheduledRuleResult"'}],
+        [{"raw_data": '["ScheduledRuleResult"]'}],
         [{"raw_data": '{"type": "Other", "message": "ScheduledRuleResult"}'}],
     ],
 )
