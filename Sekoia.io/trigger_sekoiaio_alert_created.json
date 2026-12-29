@@ -10,7 +10,7 @@
           "url": "/api/v1/sic/conf/rules-catalog/multi-tenant/rules",
           "search_key": "match[search]",
           "label_path": "items.name",
-          "value_path": "items.uuid"
+          "value_path": "items.name"
         }
       },
       "rule_names_filter": {
