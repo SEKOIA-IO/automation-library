@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
@@ -150,3 +151,11 @@ def test_refused_or_failed_request(action, execute, failure, text):
 
     assert action.run({"alert_id": ALERT_ID}) is None
     assert text in action.error_message
+
+
+def test_descriptor_keeps_the_number_as_text():
+    descriptor = json.loads((Path(__file__).parents[2] / "action_get_scheduled_rule_results.json").read_text())
+
+    assert descriptor["docker_parameters"] == "sentinelone_singularity_get_scheduled_rule_results"
+    # With any other type the playbook would turn the digits into a number
+    assert descriptor["arguments"]["properties"]["alert_id"]["type"] == "string"

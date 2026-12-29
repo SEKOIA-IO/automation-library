@@ -22,7 +22,7 @@ class GetScheduledRuleResultsResults(BaseModel):
 
 class GetScheduledRuleResultsAction(SentinelOneAction):
     name = "Get scheduled rule results"
-    description = "Get the rows returned by the query of the scheduled rule that raised an alert"
+    description = "Get the rows returned by the scheduled (PowerQuery) rule that raised an alert"
     results_model = GetScheduledRuleResultsResults
 
     def run(self, arguments: GetScheduledRuleResultsArguments) -> dict[str, Any] | None:

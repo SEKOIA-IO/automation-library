@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-29 - 1.25.0
+
+### Added
+
+- Add the action `Get scheduled rule results`: from the number or the identifier of an alert, it returns the rows of the result table of the scheduled rule that raised it.
+
 ## 2026-12-23 - 1.24.1
 
 ### Changed
