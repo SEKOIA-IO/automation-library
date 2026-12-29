@@ -84,7 +84,7 @@ class WithSecureDevice(WithSecureModel):
     lastUser: str | None = None
     userPrincipalName: str | None = None
     email: str | None = None
-    # comma-separated lists
+    # lists separated by commas and/or whitespace
     ipAddresses: str | None = None
     ipv6Addresses: str | None = None
     macAddresses: str | None = None
