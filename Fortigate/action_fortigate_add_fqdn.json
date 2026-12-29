@@ -29,7 +29,52 @@
   "description": "Add a new FQDN object to a Fortigate Firewall",
   "docker_parameters": "fortigate_add_fqdn",
   "name": "Post Fortigate FQDN Address",
-  "results": {},
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+      "json": {
+        "description": "The FQDN address object sent to the firewalls.",
+        "type": "object"
+      },
+      "firewalls": {
+        "description": "The outcome of the action on each firewall. The action fails when it failed on all of them.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "firewall": {
+              "description": "The address and port of the firewall.",
+              "type": "string"
+            },
+            "vdom": {
+              "description": "The VDOM of the firewall.",
+              "type": "string"
+            },
+            "success": {
+              "description": "Whether the action succeeded on the firewall.",
+              "type": "boolean"
+            },
+            "error": {
+              "description": "The category of the error, if the action failed on the firewall (e.g. not_found, authentication, permission, timeout, connection_error).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status_code": {
+              "description": "The HTTP status code returned by the firewall, if the action failed with an HTTP error.",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "title": "Results",
+    "type": "object"
+  },
   "uuid": "288a52f2-6994-419f-884c-d15f81a31cfc",
   "slug": "post_fqdn_address"
 }

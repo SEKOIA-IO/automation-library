@@ -55,8 +55,8 @@ def test_sekoianotificationbasetrigger_liveapi_url_other(base_trigger):
 
 
 def test_sekoianotificationbasetrigger_liveapi_url_other_generated(base_trigger):
-    base_trigger.module.configuration["base_url"] = "https://fra2.app.sekoia.io"
-    assert base_trigger.liveapi_url == "wss://fra2.app.sekoia.io/live/"
+    base_trigger.module.configuration["base_url"] = "https://app.fra2.sekoia.io"
+    assert base_trigger.liveapi_url == "wss://app.fra2.sekoia.io/live/"
 
 
 def test_on_error(base_trigger):

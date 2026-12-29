@@ -5,7 +5,7 @@ mapping:
 
   samples:
     - name: "HarfangLab Software Inventory Sample"
-      description: "Agent data sample for harfanglab api response (used to build the device context)."
+      description: "Agent data sample from the HarfangLab API response (used to build the device context)."
       data: |
         {
           "id": "3891597d-8696-4fc4-a260-b04880bdbd68",
@@ -220,7 +220,7 @@ mapping:
 
   ocsf_samples:
     - name: "Software Inventory Info: Collect"
-      description: "Transformed HarfangLab api response to OCSF Software Inventory Info event"
+      description: "Transformed HarfangLab API response to an OCSF Software Inventory Info event"
       data: |
         {
           "activity_id": 2,

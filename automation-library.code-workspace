@@ -171,6 +171,18 @@
 		{
 			"name": "SentinelOne",
 			"path": "SentinelOne"
+		},
+		{
+			"name": "ElasticSearch",
+			"path": "ElasticSearch"
+    },
+    {
+			"name": "NewRelic",
+			"path": "NewRelic"
+		},
+		{
+			"name": "MicrosoftSentinel",
+			"path": "MicrosoftSentinel"
 		}
 	],
 	"settings": {

@@ -16,7 +16,52 @@
   "description": "Disable a local user account of a Fortigate Firewall",
   "docker_parameters": "fortigate_disable_local_user",
   "name": "Disable Fortigate local user account",
-  "results": {},
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+      "name": {
+        "description": "The name of the local user account.",
+        "type": "string"
+      },
+      "firewalls": {
+        "description": "The outcome of the action on each firewall. The action fails when it failed on all of them.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "firewall": {
+              "description": "The address and port of the firewall.",
+              "type": "string"
+            },
+            "vdom": {
+              "description": "The VDOM of the firewall.",
+              "type": "string"
+            },
+            "success": {
+              "description": "Whether the action succeeded on the firewall.",
+              "type": "boolean"
+            },
+            "error": {
+              "description": "The category of the error, if the action failed on the firewall (e.g. not_found, authentication, permission, timeout, connection_error).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status_code": {
+              "description": "The HTTP status code returned by the firewall, if the action failed with an HTTP error.",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "title": "Results",
+    "type": "object"
+  },
   "uuid": "83ffd9c7-ed8e-4e14-950f-3d2fada0a4a3",
   "slug": "disable_local_user_account"
 }

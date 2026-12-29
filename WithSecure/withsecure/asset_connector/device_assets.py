@@ -1,4 +1,5 @@
 import ipaddress
+import re
 import time
 from collections import Counter
 from collections.abc import Generator
@@ -35,6 +36,8 @@ from withsecure.constants import API_LIST_DEVICES_PAGE_SIZE, API_LIST_DEVICES_UR
 from withsecure.helpers import human_readable_api_exception
 
 IPInterface = ipaddress.IPv4Interface | ipaddress.IPv6Interface
+# The API documents comma-separated lists but returns space-separated ones
+LIST_SEPARATOR = re.compile(r"[,\s]+")
 
 
 class WithSecureDeviceAssetConnector(AssetConnector):
@@ -137,7 +140,7 @@ class WithSecureDeviceAssetConnector(AssetConnector):
 
     @staticmethod
     def _split(value: str | None) -> list[str]:
-        return [item.strip() for item in (value or "").split(",") if item.strip()]
+        return [item for item in LIST_SEPARATOR.split(value or "") if item]
 
     @staticmethod
     def _normalize_mac(mac: str) -> str:
@@ -354,7 +357,9 @@ class WithSecureDeviceAssetConnector(AssetConnector):
             "subscription.productVariant": "device.type_id",
             "os.name": "device.os.name",
             "os.version": "device.os.name",
-            "ipAddresses": "device.ip",
+            # "device.ip" until 2.19.2: the change makes the SDK collect every device again once, so that the devices
+            # collected before get their addresses. Changing it back would trigger another full collection.
+            "ipAddresses": "device.network_interfaces",
             "ipv6Addresses": "device.network_interfaces",
             "macAddresses": "device.network_interfaces",
             "computerModel": "device.model",

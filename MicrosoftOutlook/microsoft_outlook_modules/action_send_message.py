@@ -3,6 +3,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .action_base import MicrosoftGraphActionBase
+from .graph import graph_segment
+from .models import GraphIdentifier
 
 
 class SendMessageArguments(BaseModel):
@@ -10,7 +12,7 @@ class SendMessageArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    user: str
+    user: GraphIdentifier
     content: str
     content_type: Literal["text", "html"] = "text"
     bcc: list[str] | None = None
@@ -24,6 +26,8 @@ class SendMessageArguments(BaseModel):
 
 
 class SendMessageAction(MicrosoftGraphActionBase):
+    may_modify_data = True
+
     def run(self, arguments: Any) -> Any:
         """Execute the send message action and return normalized results."""
 
@@ -73,7 +77,7 @@ class SendMessageAction(MicrosoftGraphActionBase):
         }
 
         response = self.client.post(
-            f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/sendMail",
+            f"https://graph.microsoft.com/v1.0/users/{graph_segment(user_id_or_principal_name, safe='@')}/sendMail",
             json=payload,
             timeout=60,
         )

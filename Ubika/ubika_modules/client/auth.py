@@ -8,8 +8,17 @@ class AuthorizationError(Exception):
     pass
 
 
+class InvalidRefreshTokenError(AuthorizationError):
+    """Ubika refused the refresh token: only the user can fix it, by changing the configuration."""
+
+
 class AuthorizationTimeoutError(Exception):
     pass
+
+
+# OAuth error codes (RFC 6749, section 5.2) of a missing, invalid, expired or revoked refresh token.
+# The refresh token is the only part of the request that comes from the configuration.
+INVALID_REFRESH_TOKEN_ERRORS = frozenset({"invalid_grant", "invalid_request"})
 
 
 class ApiKeyAuthentication(Auth):
@@ -73,8 +82,7 @@ class UbikaCloudProtectorNextGenAuthentication(Auth):
                     raise AuthorizationError(
                         "no_response", "No response received when requesting a new access token."
                     ) from e
-                raw = response.json()
-                raise AuthorizationError(raw["error"], raw["error_description"]) from e
+                raise self._get_authorization_error(response) from e
 
             except httpx.RequestError as e:
                 raise AuthorizationError(
@@ -90,6 +98,27 @@ class UbikaCloudProtectorNextGenAuthentication(Auth):
             self.__api_credentials = credentials
 
         return self.__api_credentials
+
+    @staticmethod
+    def _get_authorization_error(response: Response) -> AuthorizationError:
+        """
+        Tell a refused refresh token from any other failure of the authorization server, such as an outage.
+        """
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
+            # e.g. the HTML error page of a proxy
+            payload = {}
+
+        code = str(payload.get("error", f"http_{response.status_code}"))
+        description = str(payload.get("error_description", f"HTTP {response.status_code}"))
+
+        if response.is_client_error and code in INVALID_REFRESH_TOKEN_ERRORS:
+            return InvalidRefreshTokenError(code, description)
+
+        return AuthorizationError(code, description)
 
     def auth_flow(self, request: Request):
         request.headers["Authorization"] = self.get_credentials().authorization

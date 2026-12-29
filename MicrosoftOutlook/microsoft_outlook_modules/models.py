@@ -1,4 +1,8 @@
-from pydantic import BaseModel, Field, SecretStr
+from typing import Annotated
+
+from pydantic import BaseModel, Field, SecretStr, StringConstraints
+
+GraphIdentifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class MicrosoftOutlookModuleConfiguration(BaseModel):

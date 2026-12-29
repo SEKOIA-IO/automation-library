@@ -338,6 +338,9 @@ AddEventsToACase = type(
         "verb": "post",
         "endpoint": base_url + "cases/{uuid}/events",
         "query_parameters": [],
+        # The API answers once the events are searchable, which can take up to 20 seconds. A shorter timeout makes
+        # the action retry a request still in progress, and each retry adds the events to the case again
+        "timeout": 30,
     },
 )
 

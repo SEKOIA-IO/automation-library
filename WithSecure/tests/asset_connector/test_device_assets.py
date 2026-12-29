@@ -279,6 +279,53 @@ def test_map_minimal_device(connector):
     assert asset.time > 0
 
 
+def test_space_separated_ipv4_addresses(connector):
+    asset = map_device(connector, {"id": "x", "ipAddresses": "192.0.2.10/24 198.51.100.4/24"})
+
+    assert asset.device.ip == "192.0.2.10"
+    assert asset.device.subnet == "192.0.2.0/24"
+    assert [i.ip for i in asset.device.network_interfaces] == ["192.0.2.10", "198.51.100.4"]
+
+
+def test_space_separated_ipv6_addresses_without_ipv4(connector):
+    asset = map_device(connector, {"id": "x", "ipv6Addresses": "2001:db8::1/64 2001:db8::2/128"})
+
+    assert asset.device.ip == "2001:db8::1"
+    assert asset.device.subnet is None
+    assert [i.ip for i in asset.device.network_interfaces] == ["2001:db8::1", "2001:db8::2"]
+
+
+def test_mixed_separators_keep_valid_addresses(connector):
+    asset = map_device(
+        connector,
+        {
+            "id": "x",
+            "ipAddresses": "192.0.2.10, not-an-ip  198.51.100.4/24,",
+            "ipv6Addresses": "fe80::1\t2001:db8::1/64",
+        },
+    )
+
+    assert asset.device.ip == "192.0.2.10"
+    assert asset.device.subnet == "198.51.100.0/24"  # first IPv4 given with a prefix
+    assert [i.ip for i in asset.device.network_interfaces] == ["192.0.2.10", "198.51.100.4", "2001:db8::1"]
+    invalid = [c for c in connector.log.call_args_list if "ignoring invalid IP address" in c.args[0]]
+    assert [c.args[0] for c in invalid] == ["Device x: ignoring invalid IP address 'not-an-ip'"]
+
+
+def test_blank_address_lists(connector):
+    asset = map_device(connector, {"id": "x", "ipAddresses": " ", "ipv6Addresses": ",", "macAddresses": " , "})
+
+    assert asset.device.ip is None
+    assert asset.device.network_interfaces is None
+    assert not any("ignoring invalid IP address" in c.args[0] for c in connector.log.call_args_list)
+
+
+def test_space_separated_mac_addresses(connector):
+    asset = map_device(connector, {"id": "x", "macAddresses": "00-00-5E-00-53-11 00-00-5E-00-53-12"})
+
+    assert [i.mac for i in asset.device.network_interfaces] == ["00:00:5E:00:53:11", "00:00:5E:00:53:12"]
+
+
 @pytest.mark.parametrize(
     "os_name,expected",
     [
@@ -437,6 +484,18 @@ def test_get_mapped_fields_mirrors_mapping_doc(connector):
 
     assert set(fields.items()) <= documented
     assert set(fields) == {source for source, _ in documented}
+
+
+def test_upgrade_from_the_previous_mapping_resets_the_checkpoint(connector, mocker):
+    connector._save_schema({**connector.get_mapped_fields(), "ipAddresses": "device.ip"})
+    with connector.context as cache:
+        cache["most_recent_date_seen"] = "2023-05-21T10:00:00+00:00"
+    jitter = mocker.patch.object(connector, "_schedule_reset_jitter")
+
+    connector._check_schema_and_reset_if_needed()
+
+    assert connector.most_recent_date_seen is None
+    jitter.assert_called_once()
 
 
 def test_get_assets_skips_unmappable_device(connector, api, mocker):

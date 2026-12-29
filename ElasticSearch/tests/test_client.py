@@ -19,10 +19,9 @@ async def test_execute_query_simple_1(elasticsearch_client):
     with (
         patch.object(elasticsearch_client, "_query") as mock_query,
         patch.object(elasticsearch_client, "_wait_for_result") as mock_wait,
-        patch.object(elasticsearch_client, "_get_query_result") as mock_get,
+        patch.object(elasticsearch_client, "_get_query_result"),
         patch.object(elasticsearch_client, "_delete_query_result") as mock_delete,
     ):
-
         mock_query.return_value.body = {
             "id": "fake-id",
             "is_running": False,
@@ -43,10 +42,9 @@ async def test_execute_query_simple_2(elasticsearch_client):
     with (
         patch.object(elasticsearch_client, "_query") as mock_query,
         patch.object(elasticsearch_client, "_wait_for_result") as mock_wait,
-        patch.object(elasticsearch_client, "_get_query_result") as mock_get,
+        patch.object(elasticsearch_client, "_get_query_result"),
         patch.object(elasticsearch_client, "_delete_query_result") as mock_delete,
     ):
-
         mock_query.return_value.body = {"is_running": False, "columns": [{"name": "field1"}], "values": [["value1"]]}
 
         result = elasticsearch_client.execute_esql_query("SELECT 123 FROM index")
@@ -61,11 +59,10 @@ async def test_execute_query_simple_2(elasticsearch_client):
 async def test_execute_query_no_id(elasticsearch_client):
     with (
         patch.object(elasticsearch_client, "_query") as mock_query,
-        patch.object(elasticsearch_client, "_wait_for_result") as mock_wait,
-        patch.object(elasticsearch_client, "_get_query_result") as mock_get,
-        patch.object(elasticsearch_client, "_delete_query_result") as mock_delete,
+        patch.object(elasticsearch_client, "_wait_for_result"),
+        patch.object(elasticsearch_client, "_get_query_result"),
+        patch.object(elasticsearch_client, "_delete_query_result"),
     ):
-
         mock_query.return_value.body = {
             "is_running": True,
         }
@@ -79,9 +76,8 @@ async def test_execute_query_error(elasticsearch_client):
     with (
         patch.object(elasticsearch_client, "_query") as mock_query,
         patch.object(elasticsearch_client, "_get_query_result") as mock_get,
-        patch.object(elasticsearch_client, "_delete_query_result") as mock_delete,
+        patch.object(elasticsearch_client, "_delete_query_result"),
     ):
-
         mock_query.return_value.body = {
             "id": "fake-id",
             "is_running": True,
@@ -104,7 +100,6 @@ async def test_execute_query_full(elasticsearch_client):
         patch.object(elasticsearch_client, "_get_query_result") as mock_get,
         patch.object(elasticsearch_client, "_delete_query_result") as mock_delete,
     ):
-
         mock_query.return_value.body = {"id": "fake-id", "is_running": True}
 
         mock_get.return_value.body = {"columns": [{"name": "field1"}], "values": [["value1"]]}

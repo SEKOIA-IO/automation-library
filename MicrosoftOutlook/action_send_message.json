@@ -89,13 +89,6 @@
   "results": {
     "title": "SendMessageResults",
     "type": "object",
-    "required": [
-      "action",
-      "recipients",
-      "status",
-      "target_message_id",
-      "user"
-    ],
     "properties": {
       "action": {
         "description": "The action technical identifier",
@@ -131,6 +124,45 @@
           "html"
         ]
       },
+      "error_details": {
+        "type": "array",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
+        "items": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "outcome_unknown"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "outcome_unknown": {
+              "type": "boolean"
+            },
+            "http_status": {
+              "type": "integer"
+            },
+            "diagnostic_reference": {
+              "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
       "from": {
         "description": "The mailbox owner email address used in the From header",
         "type": "string",
@@ -148,6 +180,16 @@
           "High",
           null
         ]
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "partial",
+          "failed",
+          "unknown"
+        ],
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
       },
       "recipients": {
         "description": "The recipient email addresses used by the action",
@@ -185,6 +227,25 @@
         "description": "The echo of the user identifier used for this action",
         "type": "string"
       }
+    },
+    "if": {
+      "properties": {
+        "outcome": {
+          "const": "succeeded"
+        }
+      },
+      "required": [
+        "outcome"
+      ]
+    },
+    "then": {
+      "required": [
+        "action",
+        "recipients",
+        "status",
+        "target_message_id",
+        "user"
+      ]
     }
   },
   "slug": "send_message"

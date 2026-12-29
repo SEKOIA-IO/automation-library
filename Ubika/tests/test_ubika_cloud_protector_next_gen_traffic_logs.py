@@ -13,6 +13,8 @@ from ubika_modules.connector_ubika_cloud_protector_next_gen_traffic_logs import 
     UbikaCloudProtectorNextGenTrafficLogsConnector,
 )
 
+from .conftest import acknowledge_all
+
 
 @pytest.fixture
 def trigger(data_storage):
@@ -20,7 +22,8 @@ def trigger(data_storage):
     trigger = UbikaCloudProtectorNextGenTrafficLogsConnector(module=module, data_path=data_storage)
     trigger.log = MagicMock()
     trigger.log_exception = MagicMock()
-    trigger.push_events_to_intakes = MagicMock()
+    trigger.push_events_to_intakes = MagicMock(side_effect=acknowledge_all)
+    trigger._stop_event.wait = MagicMock()
     trigger.configuration = UbikaCloudProtectorNextGenBaseConnectorConfiguration(
         base_url="https://api.ubika.io/",
         namespace="sekoia",

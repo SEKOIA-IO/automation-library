@@ -3,6 +3,10 @@ from typing import Any, cast
 from pydantic import BaseModel, ConfigDict, Field
 
 from .action_base import GraphAPIError, MicrosoftGraphActionBase
+from .errors import ActionInputError, IncompleteResultsError, describe_error
+from .graph import MailGraph, user_messages_url
+from .message_ids import message_id_filter, message_id_forms
+from .models import GraphIdentifier
 
 
 class SearchMessagesArguments(BaseModel):
@@ -10,7 +14,7 @@ class SearchMessagesArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    user: str
+    user: GraphIdentifier
     email_message_id: str | None = None
     email_local_id: str | None = None
     max_messages_to_return: int = Field(default=10, ge=1, le=100)
@@ -50,10 +54,11 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
     ) -> Any:
         """Run paginated client-side filtering by optional network/internet message IDs."""
 
+        forms = message_id_forms(internet_message_id) if internet_message_id else ()
         escaped_property = self._escape_odata_literal(self.NETWORK_MESSAGE_ID_EXTENDED_PROPERTY)
         initial_params: dict[str, Any] = {
             "$top": max(max_messages_to_return, self.FALLBACK_PAGE_SIZE),
-            "$select": "id,internetMessageId,subject,receivedDateTime,from,toRecipients",
+            "$select": "id,internetMessageId,parentFolderId,subject,receivedDateTime,from,toRecipients",
         }
 
         if network_message_id:
@@ -62,7 +67,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
         if return_most_recent_first:
             initial_params["$orderby"] = "receivedDateTime desc"
 
-        next_url = f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages"
+        next_url = user_messages_url(user_id_or_principal_name)
         params: dict[str, Any] | None = initial_params
         matched_messages: list[dict[str, Any]] = []
         scanned_messages = 0
@@ -73,6 +78,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
             and len(matched_messages) < max_messages_to_return
             and scanned_messages < self.FALLBACK_MAX_MESSAGES_SCANNED
         ):
+            MailGraph.check_url(next_url)
             response = self.client.get(next_url, params=params, timeout=60)
             self.handle_response(response)
 
@@ -88,7 +94,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
                 message
                 for message in messages_to_scan
                 if (network_message_id is None or self._extract_network_message_id(message) == network_message_id)
-                and (internet_message_id is None or message.get("internetMessageId") == internet_message_id)
+                and (not forms or message.get("internetMessageId") in forms)
             )
 
             next_url = payload.get("@odata.nextLink")
@@ -118,22 +124,29 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
             "scan_limit_reached": scan_limit_reached,
         }
 
+    def _complete_search(self, result: dict[str, Any]) -> dict[str, Any]:
+        if result["scan_limit_reached"]:
+            return self.report_item_errors(result, [describe_error(IncompleteResultsError())], "partial")
+        return result
+
     def run(self, arguments: Any) -> Any:
         """Execute the search messages action and return normalized results."""
 
         validated_arguments = SearchMessagesArguments.model_validate(arguments)
         user_id_or_principal_name = validated_arguments.user
-        internet_message_id = validated_arguments.email_message_id or None
-        network_message_id = validated_arguments.email_local_id or None
+        internet_message_id = None
+        raw_internet_id = (validated_arguments.email_message_id or "").strip()
+        if raw_internet_id:
+            internet_message_id = message_id_forms(raw_internet_id)[0]
+        network_message_id = (validated_arguments.email_local_id or "").strip() or None
         max_messages_to_return = validated_arguments.max_messages_to_return
         return_most_recent_first = validated_arguments.return_most_recent_first
 
         if not internet_message_id and not network_message_id:
-            self.log(
-                message=(f"Detected invalid search message arguments user={user_id_or_principal_name!r}"),
-                level="error",
+            raise ActionInputError(
+                "Either email_message_id or email_local_id must be provided. "
+                "To find messages without an identifier, use List messages in a folder."
             )
-            raise ValueError("Either email_message_id or email_local_id must be provided")
 
         if internet_message_id and network_message_id:
             query_type = "combined"
@@ -166,8 +179,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
             filters.append("receivedDateTime ge 1900-01-01T00:00:00Z")
 
         if internet_message_id:
-            escaped_internet_message_id = self._escape_odata_literal(internet_message_id)
-            filters.append(f"internetMessageId eq '{escaped_internet_message_id}'")
+            filters.append(message_id_filter(internet_message_id))
 
         if network_message_id:
             escaped_network_message_id = self._escape_odata_literal(network_message_id)
@@ -180,7 +192,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
         params: dict[str, Any] = {
             "$filter": " and ".join(filters),
             "$top": max_messages_to_return,
-            "$select": "id,internetMessageId,subject,receivedDateTime,from,toRecipients",
+            "$select": "id,internetMessageId,parentFolderId,subject,receivedDateTime,from,toRecipients",
         }
 
         if return_most_recent_first:
@@ -192,7 +204,7 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
 
         try:
             response = self.client.get(
-                f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages",
+                user_messages_url(user_id_or_principal_name),
                 params=params,
                 timeout=60,
             )
@@ -272,17 +284,19 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
                 ),
                 level="debug",
             )
-            return {
-                "user": user_id_or_principal_name,
-                "query_type": query_type,
-                "query_value": query_value,
-                "message_ids": [],
-                "messages": [],
-                "total_results": 0,
-                "returned_count": 0,
-                "has_more": has_more,
-                "scan_limit_reached": scan_limit_reached,
-            }
+            return self._complete_search(
+                {
+                    "user": user_id_or_principal_name,
+                    "query_type": query_type,
+                    "query_value": query_value,
+                    "message_ids": [],
+                    "messages": [],
+                    "total_results": 0,
+                    "returned_count": 0,
+                    "has_more": has_more,
+                    "scan_limit_reached": scan_limit_reached,
+                }
+            )
 
         self.log(
             message=(
@@ -296,14 +310,16 @@ class SearchMessagesAction(MicrosoftGraphActionBase):
             ),
             level="debug",
         )
-        return {
-            "user": user_id_or_principal_name,
-            "query_type": query_type,
-            "query_value": query_value,
-            "message_ids": message_ids,
-            "messages": normalized_messages,
-            "total_results": total_results,
-            "returned_count": total_results,
-            "has_more": has_more,
-            "scan_limit_reached": scan_limit_reached,
-        }
+        return self._complete_search(
+            {
+                "user": user_id_or_principal_name,
+                "query_type": query_type,
+                "query_value": query_value,
+                "message_ids": message_ids,
+                "messages": normalized_messages,
+                "total_results": total_results,
+                "returned_count": total_results,
+                "has_more": has_more,
+                "scan_limit_reached": scan_limit_reached,
+            }
+        )
