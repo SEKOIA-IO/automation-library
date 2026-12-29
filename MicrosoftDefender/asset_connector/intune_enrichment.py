@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from azure.identity.aio import ClientSecretCredential
 from kiota_abstractions.api_error import APIError
@@ -31,21 +32,31 @@ async def graph_client(
 
 
 async def fetch_managed_device(client: GraphServiceClient, aad_device_id: str) -> ManagedDevice | None:
-    """Fetch the Intune managed device of an Azure AD device id. Raises when the Graph call fails."""
+    """Fetch the Intune managed device of an Azure AD device id. Raises when the Graph call fails.
+
+    A device enrolled again can have several managed devices: the one synced last is returned.
+    """
     query_params = ManagedDevicesRequestBuilder.ManagedDevicesRequestBuilderGetQueryParameters(
         filter=f"azureADDeviceId eq '{aad_device_id}'",
-        top=1,
     )
     request_config = RequestConfiguration(
         query_parameters=query_params,
     )
 
-    response = await client.device_management.managed_devices.get(
-        request_configuration=request_config,
+    managed_devices = client.device_management.managed_devices
+    devices: list[ManagedDevice] = []
+    response = await managed_devices.get(request_configuration=request_config)
+    while response:
+        devices.extend(response.value or [])
+        if not response.odata_next_link:
+            break
+        response = await managed_devices.with_url(response.odata_next_link).get()
+
+    return max(
+        devices,
+        key=lambda device: device.last_sync_date_time or datetime.min.replace(tzinfo=UTC),
+        default=None,
     )
-    if response and response.value:
-        return response.value[0]
-    return None
 
 
 def is_transient_graph_error(error: Exception) -> bool:

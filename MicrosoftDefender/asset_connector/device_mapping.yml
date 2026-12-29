@@ -51,6 +51,7 @@ mapping:
           "osVersion": "10.0.22631.3880",
           "model": "Surface Pro 9",
           "manufacturer": "Microsoft Corporation",
+          "serialNumber": "012345678901",
           "wiFiMacAddress": "AA:BB:CC:DD:EE:FF",
           "ethernetMacAddress": "11:22:33:44:55:66",
           "complianceState": "compliant",
@@ -155,6 +156,12 @@ mapping:
       type: "string"
       logic: "From Intune if machine has aadDeviceId"
       description: "Device manufacturer"
+
+    - source: "managedDevice.serial_number"
+      target: "device.hw_info.serial_number"
+      type: "string"
+      logic: "From Intune if machine has aadDeviceId, without surrounding spaces; null when empty or a placeholder (To Be Filled By O.E.M., Default string, one repeated character such as 00000000...)"
+      description: "Device serial number"
 
     # Timestamps — from Defender
     - source: "machine.firstSeen"
@@ -289,6 +296,9 @@ mapping:
             },
             "model": "Surface Pro 9",
             "vendor_name": "Microsoft Corporation",
+            "hw_info": {
+              "serial_number": "012345678901"
+            },
             "first_seen_time": 1533221703.0,
             "last_seen_time": 1733047200.0,
             "risk_level": "Low",
