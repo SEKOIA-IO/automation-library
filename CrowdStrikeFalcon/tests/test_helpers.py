@@ -4,8 +4,10 @@ from crowdstrike_falcon.helpers import (
     VerticleID,
     compute_refresh_interval,
     get_detection_id,
+    get_epp_detection_composite_id,
     get_extended_verticle_type,
     group_edges_by_verticle_type,
+    stix_to_indicators,
 )
 
 
@@ -112,3 +114,41 @@ def test_get_detection_id():
 @pytest.mark.parametrize("interval,expected_result", [(1800, 1500), (60, 50), (30, 30), (3600, 3300)])
 def test_compute_refresh_interval(interval, expected_result):
     assert compute_refresh_interval(interval) == expected_result
+
+
+def test_group_edges_by_verticle_type_skips_the_edges_without_a_known_verticle():
+    edges = [{}, {"id": "invalid_verticle_id"}, {"id": "invalid:835449907c99453085a924a16e967be5:google.fr"}]
+
+    assert list(group_edges_by_verticle_type(edges, 10)) == []
+
+
+def test_get_epp_detection_composite_id():
+    event = {"metadata": {"eventType": "EppDetectionSummaryEvent"}, "event": {"CompositeId": "abc:ind:123"}}
+
+    assert get_epp_detection_composite_id(event) == "abc:ind:123"
+    assert get_epp_detection_composite_id({"metadata": {"eventType": "DetectionSummaryEvent"}}) is None
+
+
+SUPPORTED_TYPES = {"ipv4-addr": {"value": "ipv4"}, "file": {"hashes.SHA-256": "sha256"}}
+
+
+@pytest.mark.parametrize(
+    "stix_object",
+    [
+        {"type": "malware", "pattern": "[ipv4-addr:value = '1.2.3.4']"},
+        {"type": "indicator", "pattern_type": "sigma", "pattern": "title: x"},
+        {"type": "indicator", "pattern": "[domain-name:value = 'example.com']"},
+        {"type": "indicator", "pattern": "[ipv4-addr:resolves_to_refs[*].value = '1.2.3.4']"},
+        {"type": "indicator", "pattern": "[file:name = 'evil.exe']"},
+        {"type": "indicator", "pattern": "[ipv4-addr:value != '1.2.3.4']"},
+    ],
+    ids=["not an indicator", "not stix", "unsupported type", "wildcard path", "unsupported path", "not an equality"],
+)
+def test_stix_to_indicators_skips_what_crowdstrike_does_not_support(stix_object):
+    assert stix_to_indicators(stix_object, SUPPORTED_TYPES) == []
+
+
+def test_stix_to_indicators():
+    stix_object = {"type": "indicator", "pattern_type": "stix", "pattern": "[ipv4-addr:value = '1.2.3.4']"}
+
+    assert stix_to_indicators(stix_object, SUPPORTED_TYPES) == [{"type": "ipv4", "value": "1.2.3.4"}]

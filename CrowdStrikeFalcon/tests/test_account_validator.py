@@ -83,3 +83,19 @@ def test_check_unexpected_error(crowdstrike_account_validator, requests_mock):
     )
 
     assert crowdstrike_account_validator.validate() is False
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [
+        Mock(return_value=None),
+        Mock(side_effect=requests.HTTPError("401 Client Error")),
+        Mock(side_effect=requests.ConnectionError("unreachable")),
+    ],
+    ids=["no token", "http error", "network error"],
+)
+def test_validate_fails_when_no_credentials_come_back(crowdstrike_account_validator, credentials):
+    crowdstrike_account_validator.__dict__["auth_client"] = Mock(get_credentials=credentials)
+    crowdstrike_account_validator.error = Mock()
+
+    assert crowdstrike_account_validator.validate() is False
