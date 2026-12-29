@@ -49,6 +49,9 @@ class GetScheduledRuleResultsAction(SentinelOneAction):
                 continue
 
             result = meteorjson.loads(raw_data)
+            if result.get("type") != "ScheduledRuleResult":
+                continue
+
             columns = result["table"]["columns"]
             rows.extend(dict(zip(columns, row, strict=True)) for row in result["table"]["rows"])
             is_truncated = is_truncated or result["is_truncated"]
