@@ -1,11 +1,11 @@
 [project]
 name = "automation-module-secuserve"
-version = "1.0.0"
+version = "1.0.1"
 description = ""
 authors = []
 requires-python = ">=3.14,<4"
 dependencies = [
-	"sekoia-automation-sdk>=1.23.1,<2",
+	"sekoia-automation-sdk>=1.32.1,<2",
 	"requests>=2.32.5,<3",
 	"prometheus-client>=0.16",
 ]
