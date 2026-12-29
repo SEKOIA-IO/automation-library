@@ -197,10 +197,10 @@ mapping:
       description: "OCSF risk level ID"
 
     # ACCOUNT INFORMATION
-    - source: "account.samAccountName || emailAddresses[0] || primaryDisplayName"
+    - source: "account.samAccountName || primaryDisplayName"
       target: "user.account.name"
       type: "string"
-      logic: "Same value as user.name"
+      logic: "SAM account name of the Active Directory account; fallback to primaryDisplayName, then to Unknown. A value written like an address is skipped, it would be read as the UPN of the account"
       description: "Account login"
 
     - source: "normalize_sid(account.objectSid)"
