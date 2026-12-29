@@ -192,6 +192,12 @@ mapping:
       logic: "Model taken from the first hardware profile if present"
       description: "Device hardware model"
 
+    - source: "hardwareProfiles[0].bios.serialNumber"
+      target: "device.hw_info.serial_number"
+      type: "string"
+      logic: "BIOS serial number of the first hardware profile, without surrounding spaces; null when empty or a placeholder (To Be Filled By O.E.M., Default string, one repeated character such as 00000000...)"
+      description: "Device serial number"
+
     - source: "parentGroupUuid → deviceGroups"
       target: "device.groups"
       type: "list[Group]"
