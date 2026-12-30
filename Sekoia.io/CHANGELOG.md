@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-29 - 2.85.7
+
+### Fixed
+
+- Alert Created: save the name of the rule selected in `rule_filter` instead of the UUID of its definition, which never matches the rule UUID of the alerts
+
 ## 2026-12-23 - 2.85.6
 
 ### Changed
