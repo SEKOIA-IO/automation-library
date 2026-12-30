@@ -24,15 +24,45 @@ SECURITY_CHECK_DATAEXPORTS: list[tuple[NetskopeEventType, NetskopeAlertType | No
     (NetskopeEventType.ALERT, NetskopeAlertType.DLP),
 ]
 
+# Client errors with which Netskope rejects the requested timestamp (out of the 72-hour retention window or in the
+# future). Other client errors (authentication, missing endpoint, timeout, conflict, rate limiting) are not related to
+# the timestamp: the seek is kept pending and retried
+SEEK_REJECTED_STATUS_CODES = frozenset({400, 410, 416, 422})
+
+EMPTY_BODY = "empty body"
+
+# Fields of the Netskope Data Export payloads: a JSON object with none of them is not a Netskope response
+NETSKOPE_PAYLOAD_FIELDS = frozenset({"ok", "result", "wait_time", "timestamp_hwm"})
+
+
+def is_seek_rejected(status_code: int) -> bool:
+    """
+    Return True if the status code means that Netskope rejected the requested timestamp
+    (out of the 72-hour retention window or in the future)
+    """
+    return status_code in SEEK_REJECTED_STATUS_CODES
+
 
 class NetskopeEventConnectorConfiguration(DefaultConnectorConfiguration):
     api_token: str = Field(..., description="The API token")
     consumer_group: str | None = Field(
-        None, description="A unique name to track events consumption. Must not be shared with another connector"
+        None,
+        description=(
+            "A unique name to track event consumption. It must not be shared with another connector. A "
+            "dedicated index is derived from it for each event type (default empty for auto-generated one). "
+            "Netskope may limit the number of indexes per event type: to resume from the existing indexes "
+            "when recreating the intake, set the same consumer group explicitly and leave the starting "
+            "timestamp empty"
+        ),
     )
     start_timestamp: int | None = Field(
         None,
-        description="Epoch timestamp (in seconds) from which to start the collection, applied once per value",
+        description=(
+            "Epoch timestamp (in seconds) from which to start the collection. It must be within the last 72 "
+            "hours, the Netskope retention window; if Netskope rejects it, the collection continues from the "
+            "current position of the index. It is applied once; changing it restarts the collection from the "
+            "new timestamp. Without it, Netskope starts a new consumer group from the oldest available events"
+        ),
     )
     security_check_only: bool = Field(False, description="Collect only security-check alerts (malware, malsite, DLP)")
 
@@ -60,6 +90,48 @@ class NetskopeEventConsumer(Thread):
     @property
     def running(self):
         return not self._stop_event.is_set()
+
+    def _mark_start_timestamp_as_applied(self) -> None:
+        """
+        Remember that the starting timestamp was processed, so the next calls continue from the index position
+        """
+        if self.index_name is not None and self.start_timestamp is not None:
+            self.connector.mark_index_as_initialized(self.index_name, self.start_timestamp)
+        self.start_timestamp = None
+
+    @staticmethod
+    def _decode_content(response) -> tuple[dict | None, str | None]:
+        """
+        Return the JSON object of a response and, if the body of a successful response is not a valid
+        Netskope payload, None with the reason. The reason never includes the events.
+        """
+        if response.status_code != 200:
+            return {}, None
+
+        if not response.content.strip():
+            return None, EMPTY_BODY
+
+        try:
+            content = response.json()
+        except JSONDecodeError as error:
+            return None, f"invalid JSON ({error.msg} at position {error.pos})"
+
+        if not isinstance(content, dict):
+            return None, f"unexpected JSON {type(content).__name__}"
+
+        if NETSKOPE_PAYLOAD_FIELDS.isdisjoint(content):
+            return None, "unexpected JSON object: not a Netskope payload"
+
+        # Netskope flags its payloads with "ok": 1. An error object (e.g. "ok": 0) is not a success.
+        # The response fields are not logged: they may contain events
+        if "ok" in content and content["ok"] != 1:
+            return None, "Netskope error payload: ok is not 1"
+
+        result = content.get("result", [])
+        if not isinstance(result, list) or not all(isinstance(event, dict) for event in result):
+            return None, "unexpected result: a list of events is expected"
+
+        return content, None
 
     def next_batch(self):
         # save the starting time
@@ -125,19 +197,41 @@ class NetskopeEventConsumer(Thread):
                 ),
                 level="warning",
             )
+        elif self.start_timestamp is not None and is_seek_rejected(response.status_code):
+            # Netskope rejects timestamps outside its retention window (72 hours) or in the future.
+            # Retrying the same seek would block the collection: continue from the current position instead
+            self.connector.log(
+                message=(
+                    f"Netskope rejected the starting timestamp {self.start_timestamp} for {self.name} "
+                    f"({response.status_code} {response.text}). The timestamp must be within the last 72 hours. "
+                    "The collection continues from the current position of the index."
+                ),
+                level="warning",
+            )
+            self._mark_start_timestamp_as_applied()
         elif response.status_code > 299:
             self.connector.log(
                 message=f"Failed to fetch events for {self.name}: {response.status_code} {response.text}",
                 level="error",
             )
 
-        # The iterator is positioned: the next calls must continue from it
+        decoded_content, decoding_error = self._decode_content(response)
         if self.start_timestamp is not None and response.status_code in (200, 204):
-            if self.index_name is not None:
-                self.connector.mark_index_as_initialized(self.index_name, self.start_timestamp)
-            self.start_timestamp = None
+            # The seek is acknowledged with events (legacy backend) or an empty body (streaming backend):
+            # the iterator is positioned and the next calls must continue from it.
+            # Any other body (e.g. a gateway error page or a Netskope error object) keeps the seek pending
+            if response.status_code == 204 or decoded_content is not None or decoding_error == EMPTY_BODY:
+                self._mark_start_timestamp_as_applied()
+            else:
+                self.connector.log(
+                    message=f"Unexpected response to the timestamp seek for {self.name} ({decoding_error}). "
+                    "The seek will be retried",
+                    level="warning",
+                )
+        elif decoding_error is not None:
+            self.connector.log(message=f"Failed to decode the events of {self.name}: {decoding_error}", level="error")
 
-        content = response.json() if response.status_code == 200 else {}
+        content = decoded_content or {}
 
         # Serialize events and extract the most recent timestamp
         batch_of_events = []
@@ -170,8 +264,9 @@ class NetskopeEventConsumer(Thread):
             now = time.time()
             current_lag = int(now - most_recent_timestamp)
 
-        # report the lag
-        EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.name).set(current_lag)
+        # report the lag, unless the events could not be decoded (the lag is unknown)
+        if decoded_content is not None:
+            EVENTS_LAG.labels(intake_key=self.connector.configuration.intake_key, type=self.name).set(current_lag)
 
         # get the sleeping time from the response. Otherwise, compute the remaining sleeping time.
         delta_sleep = content.get("wait_time", 30 - batch_duration)
