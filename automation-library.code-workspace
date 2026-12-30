@@ -17,6 +17,10 @@
 			"path": "Flare"
 		},
 		{
+			"name": "SMTP",
+			"path": "SMTP"
+		},
+		{
 			"name": "Zimperium",
 			"path": "Zimperium"
 		},
