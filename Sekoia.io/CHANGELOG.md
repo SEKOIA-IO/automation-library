@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-31 - 2.86.0
+
+### Changed
+
+- Alert and case triggers: identify each event by the UUID of its notification, so that an event sent twice starts its playbooks only once
+- Update `sekoia-automation-sdk` to 1.33.0
+
 ## 2026-12-29 - 2.85.7
 
 ### Fixed

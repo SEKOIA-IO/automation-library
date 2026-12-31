@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "requests",
-    "sekoia-automation-sdk>=1.32.1,<2",
+    "sekoia-automation-sdk>=1.33.0,<2",
     "tenacity",
     "websocket-client",
     "gevent",

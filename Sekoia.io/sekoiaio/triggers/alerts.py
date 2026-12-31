@@ -117,6 +117,7 @@ class SecurityAlertsTrigger(_SEKOIANotificationBaseTrigger):
             event=event,
             directory=directory,
             remove_directory=True,
+            request_id=self._get_request_id(message),
         )
 
     def _filter_notifications(self, message) -> bool:
@@ -278,6 +279,7 @@ class AlertCommentCreatedTrigger(SecurityAlertsTrigger):
             event=event,
             directory=directory,
             remove_directory=True,
+            request_id=self._get_request_id(message),
         )
 
     @retry(
