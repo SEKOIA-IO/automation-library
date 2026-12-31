@@ -7,11 +7,13 @@ from dateutil.parser import isoparse
 from pydantic import ValidationError
 from requests.exceptions import RequestException
 from sekoia_automation.asset_connector import AssetConnector
+from sekoia_automation.asset_connector.models.connector import AssetList
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
 from sekoia_automation.asset_connector.models.ocsf.device import (
     Device,
     DeviceDataObject,
     DeviceEnrichmentObject,
+    DeviceHardwareInfo,
     DeviceOCSFModel,
     DeviceTypeId,
     DeviceTypeStr,
@@ -34,6 +36,25 @@ class HarfanglabAssetConnector(AssetConnector):
     # Configuration Constants
     AGENT_ENDPOINT: str = "/api/data/endpoint/Agent"
     DEVICE_ORDERING_FIELD: str = "firstseen"
+
+    # Renamed when the serial number was added, so the agents seen before are fetched again once
+    CHECKPOINT_KEY: str = "most_recent_date_seen_v2"
+    LEGACY_CHECKPOINT_KEY: str = "most_recent_date_seen"
+
+    # Values firmware puts in place of a serial number it does not know
+    PLACEHOLDER_SERIAL_NUMBERS = frozenset(
+        {
+            "default string",
+            "n/a",
+            "none",
+            "not applicable",
+            "not specified",
+            "null",
+            "system serial number",
+            "to be filled by o.e.m.",
+            "unknown",
+        }
+    )
     PRODUCT_NAME: str = "Harfanglab EDR"
     PRODUCT_VERSION: str = "24.12"
     METADATA_VERSION: str = "1.5.0"
@@ -53,11 +74,14 @@ class HarfanglabAssetConnector(AssetConnector):
         super().__init__(*args, **kwargs)
         self.context = PersistentJSON("context.json", self._data_path)
         self._latest_time: str | None = None
+        self._batches_posted = 0
+        self._batches_accepted = 0
+        self._cycle_running = False
 
     @property
     def most_recent_date_seen(self) -> str | None:
         with self.context as cache:
-            return cache.get("most_recent_date_seen")
+            return cache.get(self.CHECKPOINT_KEY)
 
     @cached_property
     def base_url(self) -> str:
@@ -225,7 +249,16 @@ class HarfanglabAssetConnector(AssetConnector):
             hypervisor=None,
             region=None,
             model=agent.producttype,
+            hw_info=self.build_hardware_info(agent),
         )
+
+    @classmethod
+    def build_hardware_info(cls, agent: HarfanglabAgent) -> DeviceHardwareInfo | None:
+        """Return the serial number of the machine, None when it is empty or a placeholder."""
+        serial_number = (agent.machine_serial or "").strip()
+        if len(set(serial_number)) <= 1 or serial_number.lower() in cls.PLACEHOLDER_SERIAL_NUMBERS:
+            return None
+        return DeviceHardwareInfo(serial_number=serial_number)
 
     def build_enrichments(self, agent: HarfanglabAgent) -> DeviceEnrichmentObject | None:
         """
@@ -409,10 +442,44 @@ class HarfanglabAssetConnector(AssetConnector):
             self.log(f"Device iteration failed - Error: {e!s}, Devices processed: {device_count}", level="error")
             raise
 
+    def asset_fetch_cycle(self) -> None:
+        """Run a cycle and move the checkpoint only once every batch is accepted.
+
+        The SDK updates the checkpoint after each accepted batch and goes on after a refused one, so the
+        agents of a refused batch would never be fetched again.
+        """
+        self._batches_posted = self._batches_accepted = 0
+        self._cycle_running = True
+        try:
+            super().asset_fetch_cycle()
+        finally:
+            self._cycle_running = False
+
+        if self._batches_accepted < self._batches_posted:
+            self.log(
+                f"{self._batches_posted - self._batches_accepted} of {self._batches_posted} batches were not "
+                "accepted, the checkpoint is kept and the next cycle sends everything again",
+                level="warning",
+            )
+            self._stop_event.wait(self.frequency)
+        elif self._batches_posted:
+            self.update_checkpoint()
+
+    def post_assets_to_api(self, assets: AssetList, asset_connector_api_url: str) -> dict[str, str] | None:
+        """Count the batches posted, to compare them with the accepted ones at the end of the cycle."""
+        self._batches_posted += 1
+        response: dict[str, str] | None = super().post_assets_to_api(assets, asset_connector_api_url)
+        return response
+
     def update_checkpoint(self) -> None:
+        """Store the latest date seen. During a cycle, only count the accepted batch."""
+        if self._cycle_running:
+            self._batches_accepted += 1
+            return
+
         if self._latest_time:
             with self.context as cache:
-                cache["most_recent_date_seen"] = self._latest_time
+                cache[self.CHECKPOINT_KEY] = self._latest_time
 
             self.log(f"Checkpoint updated successfully - New timestamp: {self._latest_time}", level="debug")
         else:
@@ -421,13 +488,39 @@ class HarfanglabAssetConnector(AssetConnector):
     def reset_checkpoint(self) -> None:
         """Clear the checkpoint so all devices are re-fetched from scratch."""
         with self.context as cache:
-            cache.pop("most_recent_date_seen", None)
+            cache.pop(self.CHECKPOINT_KEY, None)
+            cache.pop(self.LEGACY_CHECKPOINT_KEY, None)
         self._latest_time = None
         self.log("Checkpoint reset: all devices will be re-fetched", level="info")
 
     def get_mapped_fields(self) -> dict[str, str]:
-        """Return the declared source-to-OCSF field mapping (empty: schema-change detection disabled)."""
-        return {}
+        """Return the HarfangLab -> OCSF field mapping of device_mapping.yml, static values left out.
+
+        A change of this mapping makes the SDK fetch every agent again.
+        """
+        return {
+            "firstseen": "time, device.first_seen_time",
+            "id": "device.uid",
+            "osproducttype": "device.os.name",
+            "ostype": "device.os.type, device.os.type_id",
+            "hostname": "device.hostname, device.network_interfaces[0].hostname",
+            "domainname": "device.domain",
+            "ipaddress": "device.network_interfaces[0].ip",
+            "ipmask": "device.subnet",
+            "subnet.name": "device.network_interfaces[0].name",
+            "subnet.id": "device.network_interfaces[0].uid",
+            "calculated: subnet": "device.network_interfaces[0].type, device.network_interfaces[0].type_id",
+            "lastseen": "device.last_seen_time",
+            "machine_boottime": "device.boot_time",
+            "installdate": "device.created_time",
+            "description": "device.desc",
+            "policy": "device.is_managed",
+            "has_valid_password": "device.is_trusted",
+            "producttype": "device.model",
+            "machine_serial": "device.hw_info.serial_number",
+            "policy.windows_self_protection_feature_firewall": "enrichments[0].data.Firewall_status",
+            "encrypted_disk_count && disk_count": "enrichments[0].data.Storage_encryption.partitions",
+        }
 
     def get_assets(self) -> Generator[DeviceOCSFModel]:
         self.log(f"Asset generation started - Data path: {self._data_path.absolute()}", level="info")
