@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-31 - 1.1.5
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.32.2
+
+### Fixed
+
+- An item refused for its size (HTTP 413) no longer blocks the connector when Sekoia.io names its position in the request: it is logged and dropped, the batch is sent again without it and the checkpoint moves on
+- Keep findings with many CVEs under the push item size limit: at most 500 CVEs per finding, the title, description and references on the first CVE only when repeating them would weigh too much, and at most 10 network interfaces per device
+
+## 2026-12-12 - 1.1.4
+
+### Changed
+
+- Update `sekoia-automation-sdk` to 1.30.0
+
 ## 2026-11-24 - 1.1.3
 
 ### Fixed
