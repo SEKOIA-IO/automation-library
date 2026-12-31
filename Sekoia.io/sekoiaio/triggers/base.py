@@ -174,6 +174,14 @@ class _SEKOIANotificationBaseTrigger(Trigger):
 
         self.handle_event(message)
 
+    @staticmethod
+    def _get_request_id(message: dict) -> str | None:
+        """Identify the event by the notification it comes from, so that the API ignores it if it is sent twice.
+
+        Without it, the SDK gives each event a random ID.
+        """
+        return message.get("metadata", {}).get("uuid")
+
     def stop(self, *args, **kwargs):
         super().stop(*args, **kwargs)
         self._message_processor.stop()

@@ -203,6 +203,7 @@ class CaseCreatedTrigger(SecurityCasesTrigger):
         self.send_event(
             event_name=f"Sekoia.io case: {case_short_id}",
             event=event,
+            request_id=self._get_request_id(message),
         )
 
 
@@ -311,6 +312,7 @@ class CaseUpdatedTrigger(SecurityCasesTrigger):
         self.send_event(
             event_name=f"Sekoia.io case: {case_short_id}",
             event=event,
+            request_id=self._get_request_id(message),
         )
 
 
@@ -358,6 +360,7 @@ class CaseAlertsUpdatedTrigger(SecurityCasesTrigger):
         self.send_event(
             event_name=f"Sekoia.io case: {case_short_id}",
             event=event,
+            request_id=self._get_request_id(message),
         )
 
 
@@ -422,4 +425,5 @@ class CaseCommentCreatedTrigger(SecurityCasesTrigger):
         self.send_event(
             event_name=f"Sekoia.io case: {case_short_id}",
             event=event,
+            request_id=self._get_request_id(message),
         )
