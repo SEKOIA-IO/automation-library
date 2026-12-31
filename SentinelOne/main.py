@@ -11,6 +11,7 @@ from sentinelone_module.iocs.create_iocs import CreateIOCsAction
 from sentinelone_module.logs.connector import SentinelOneLogsConnector
 from sentinelone_module.rso.execute import ExecuteRemoteScriptAction
 from sentinelone_module.singularity.connectors import SingularityIdentityConnector
+from sentinelone_module.singularity.get_scheduled_rule_results import GetScheduledRuleResultsAction
 from sentinelone_module.threats.create_threat_note import CreateThreatNoteAction
 from sentinelone_module.threats.get_malwares import GetMalwaresAction
 from sentinelone_module.threats.update_threat_incident import UpdateThreatIncidentAction
@@ -34,6 +35,7 @@ def main() -> None:
     module.register(SentinelOneDeviceAssetConnector, "sentinelone_device_assets_connector")
     module.register(CreateBlocklistItemAction, "sentinelone_blocklist_create_item")
     module.register(DeleteBlocklistItemAction, "sentinelone_blocklist_delete_item")
+    module.register(GetScheduledRuleResultsAction, "sentinelone_singularity_get_scheduled_rule_results")
     module.run()
 
 

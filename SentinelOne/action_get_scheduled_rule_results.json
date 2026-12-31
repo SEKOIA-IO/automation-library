@@ -1,0 +1,43 @@
+{
+  "arguments": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+      "alert_id": {
+        "description": "The number of the alert (sentinelone.data.alertid in the event) or its identifier (sentinelone.data.alert.id)",
+        "type": "string"
+      }
+    },
+    "required": [
+      "alert_id"
+    ],
+    "title": "Arguments",
+    "type": "object"
+  },
+  "description": "Get the rows returned by the scheduled (PowerQuery) rule that raised an alert",
+  "docker_parameters": "sentinelone_singularity_get_scheduled_rule_results",
+  "name": "Get scheduled rule results",
+  "results": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+      "rows": {
+        "description": "The rows of the result table, with the names of the columns as keys. Only the row of this alert when the rule raises one alert per row. Empty when the alert has no result table",
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "is_truncated": {
+        "description": "Whether SentinelOne cut the table because it was too long",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "rows",
+      "is_truncated"
+    ],
+    "title": "Results",
+    "type": "object"
+  },
+  "uuid": "0a7111c3-0598-4545-9bf9-f1866cb06b71",
+  "slug": "get_scheduled_rule_results"
+}
