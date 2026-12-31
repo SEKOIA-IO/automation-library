@@ -23,7 +23,7 @@ runs:
       working-directory: ${{ inputs.module }}
 
     - name: Execute Black
-      uses: psf/black@87928e6d6761a4a6d22250e1fee5601b3998086e # 26.5.1
+      uses: psf/black@d90b523343f036139c25bec90a5f3cc13945b33f # 26.12.0
       with:
         options: "--check --verbose"
         src: ./"${{ inputs.module }}"
