@@ -294,7 +294,7 @@ wheels = [
 
 [[package]]
 name = "automation-module-sentinelone"
-version = "1.24.0"
+version = "1.25.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aiolimiter" },
@@ -311,6 +311,7 @@ dependencies = [
     { name = "python-dateutil" },
     { name = "requests" },
     { name = "requests-ratelimiter" },
+    { name = "sekoia-automation-models" },
     { name = "sekoia-automation-sdk" },
     { name = "sentinelone-management-sdk" },
     { name = "six" },
@@ -350,6 +351,7 @@ requires-dist = [
     { name = "python-dateutil", specifier = ">=2.9.0,<3" },
     { name = "requests", specifier = ">=2.32,<3" },
     { name = "requests-ratelimiter", specifier = ">=0.7.0,<0.8" },
+    { name = "sekoia-automation-models", specifier = ">=1.9.0,<2" },
     { name = "sekoia-automation-sdk", specifier = ">=1.32.1,<2" },
     { name = "sentinelone-management-sdk", path = "sentinel-mgmt-sdk.tar.gz" },
     { name = "six", specifier = ">=1.17.0,<2" },
