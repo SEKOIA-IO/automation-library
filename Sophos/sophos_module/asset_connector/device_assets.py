@@ -7,6 +7,7 @@ from typing import Any
 
 from dateutil.parser import isoparse
 from sekoia_automation.asset_connector import AssetConnector
+from sekoia_automation.asset_connector.models.connector import AssetList
 from sekoia_automation.asset_connector.models.ocsf.base import Metadata, Product
 from sekoia_automation.asset_connector.models.ocsf.device import (
     Device,
@@ -22,6 +23,7 @@ from sekoia_automation.asset_connector.models.ocsf.device import (
 )
 from sekoia_automation.asset_connector.models.ocsf.group import Group
 from sekoia_automation.asset_connector.models.ocsf.organization import Organization
+from sekoia_automation.exceptions import AssetConnectorRateLimitError
 from sekoia_automation.storage import PersistentJSON
 
 from sophos_module.asset_connector.model import (
@@ -46,6 +48,7 @@ class SophosDeviceAssetConnector(AssetConnector):
     PRODUCT_VERSION: str = "N/A"
     OCSF_VERSION: str = "1.6.0"
     PAGE_SIZE: int = 500
+    ERROR_RETRY_DELAY: int = 60  # seconds
 
     # Cache deduplication constants
     CACHE_MAX_AGE_DAYS: int = 7
@@ -66,6 +69,11 @@ class SophosDeviceAssetConnector(AssetConnector):
         self.context = PersistentJSON("context.json", self._data_path)
         self._latest_time: str | None = None
         self._sent_ids: dict[str, dict[str, str]] = {}
+        self._undelivered_ids: set[str] = set()
+        self._batches_posted = 0
+        self._batches_accepted = 0
+        self._cycle_running = False
+        self._listing_complete = False
 
     @property
     def last_seen_cursor(self) -> str | None:
@@ -91,6 +99,9 @@ class SophosDeviceAssetConnector(AssetConnector):
             "tenant_id": endpoint.tenant.id if endpoint.tenant else None,
             "isolation_status": endpoint.isolation.status if endpoint.isolation else None,
             "isolation_adminIsolated": endpoint.isolation.adminIsolated if endpoint.isolation else None,
+            "cloud_instanceId": (
+                SophosDeviceAssetConnector._identifier_or_none(endpoint.cloud.instanceId) if endpoint.cloud else None
+            ),
         }
 
         try:
@@ -335,6 +346,7 @@ class SophosDeviceAssetConnector(AssetConnector):
 
         # Cloud region
         region: str | None = endpoint.cloud.provider if endpoint.cloud else None
+        instance_uid: str | None = self._identifier_or_none(endpoint.cloud.instanceId if endpoint.cloud else None)
 
         # Associated person (user)
         person_name: str | None = endpoint.associatedPerson.name if endpoint.associatedPerson else None
@@ -362,6 +374,7 @@ class SophosDeviceAssetConnector(AssetConnector):
             network_interfaces=interfaces,
             org=org,
             region=region,
+            instance_uid=instance_uid,
             is_managed=True,
             is_trusted=self._is_trusted(endpoint),
             last_seen_time=last_seen_ts,
@@ -393,6 +406,7 @@ class SophosDeviceAssetConnector(AssetConnector):
         if self.last_seen_cursor:
             params["lastSeenAfter"] = self.last_seen_cursor
 
+        self._listing_complete = False
         while self.running:
             response = self.client.list_endpoints(params)
             response.raise_for_status()
@@ -406,8 +420,20 @@ class SophosDeviceAssetConnector(AssetConnector):
 
             next_key: str | None = data.pages.nextKey if data.pages else None
             if not next_key:
+                self._listing_complete = True
                 break
             params["pageFromKey"] = next_key
+
+    # Values products put in place of an identifier they do not know
+    PLACEHOLDER_IDENTIFIERS = frozenset({"n/a", "none", "not applicable", "not specified", "null", "unknown"})
+
+    @classmethod
+    def _identifier_or_none(cls, value: str | None) -> str | None:
+        """Return the identifier without surrounding spaces, None when it is empty or a placeholder."""
+        value = (value or "").strip()
+        if not value.strip("0-") or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+            return None
+        return value
 
     def get_mapped_fields(self) -> dict[str, str]:
         """Return the Sophos → OCSF field mapping for schema-change fingerprinting."""
@@ -425,6 +451,7 @@ class SophosDeviceAssetConnector(AssetConnector):
             "isolation.status": "device.is_trusted",
             "group.name": "device.groups",
             "cloud.provider": "device.region",
+            "cloud.instanceId": "device.instance_uid",
             "associatedPerson.name": "device.desc",
             "lastSeenAt": "device.last_seen_time",
             "registeredAt": "device.created_time",
@@ -439,7 +466,62 @@ class SophosDeviceAssetConnector(AssetConnector):
         self._sent_ids = {}
         self.log("Checkpoint reset - full device re-fetch will occur on next cycle", level="info")
 
+    def asset_fetch_cycle(self) -> None:
+        """Run a cycle, then move the cursor only if every page was read and every batch accepted.
+
+        The SDK updates the checkpoint after each accepted batch and goes on after a refused one, so the
+        endpoints of a refused batch would never be sent again.
+        """
+        self._batches_posted = self._batches_accepted = 0
+        self._undelivered_ids = set()
+        self._latest_time = None
+        self._cycle_running = True
+        try:
+            super().asset_fetch_cycle()
+        except AssetConnectorRateLimitError:
+            self._end_cycle()
+            raise
+        except Exception:
+            self._end_cycle()
+            # The SDK starts the next cycle at once after an error
+            self._stop_event.wait(min(self.ERROR_RETRY_DELAY, self.frequency))
+            raise
+        self._end_cycle()
+
+        if self._batches_accepted < self._batches_posted:
+            self.log(
+                f"{self._batches_posted - self._batches_accepted} of {self._batches_posted} batches were not "
+                "accepted, the checkpoint is kept and the next cycle sends their devices again",
+                level="warning",
+            )
+            self._stop_event.wait(self.frequency)
+        elif self._listing_complete:
+            self.update_checkpoint()
+
+    def _end_cycle(self) -> None:
+        """Save the dedup cache without the devices that were not delivered."""
+        self._cycle_running = False
+        for device_id in self._undelivered_ids:
+            self._sent_ids.pop(device_id, None)
+        self._save_sent_ids()
+
+    def post_assets_to_api(self, assets: AssetList, asset_connector_api_url: str) -> dict[str, str] | None:
+        """Post a batch and note its devices as delivered when it is accepted."""
+        self._batches_posted += 1
+        accepted_before = self._batches_accepted
+        response: dict[str, str] | None = super().post_assets_to_api(assets, asset_connector_api_url)
+        if self._batches_accepted > accepted_before:
+            self._undelivered_ids.difference_update(
+                asset.device.uid for asset in assets.items if isinstance(asset, DeviceOCSFModel)
+            )
+        return response
+
     def update_checkpoint(self) -> None:
+        """Store the latest date seen. During a cycle, only count the accepted batch."""
+        if self._cycle_running:
+            self._batches_accepted += 1
+            return
+
         if self._latest_time:
             with self.context as cache:
                 cache["last_seen_cursor"] = self._latest_time
@@ -481,6 +563,7 @@ class SophosDeviceAssetConnector(AssetConnector):
                     "fingerprint": current_fp,
                     "cached_at": datetime.now(tz=UTC).isoformat(),
                 }
+                self._undelivered_ids.add(device_id)
                 yield mapped
         except Exception as exc:
             self.log(
@@ -490,7 +573,9 @@ class SophosDeviceAssetConnector(AssetConnector):
             )
             raise
         finally:
-            self._save_sent_ids()
+            # During a cycle, the cache is saved at the end, without the devices of the refused batches
+            if not self._cycle_running:
+                self._save_sent_ids()
 
         self.log(
             f"Sophos device asset collection complete - total={total}, skipped={skipped}, deduplicated={deduplicated}",

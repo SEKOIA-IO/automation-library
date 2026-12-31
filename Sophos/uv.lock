@@ -280,6 +280,7 @@ dependencies = [
     { name = "python-dateutil" },
     { name = "requests" },
     { name = "requests-ratelimiter" },
+    { name = "sekoia-automation-models" },
     { name = "sekoia-automation-sdk" },
     { name = "structlog" },
     { name = "tenacity" },
@@ -304,6 +305,7 @@ requires-dist = [
     { name = "python-dateutil", specifier = ">=2.9.0,<3" },
     { name = "requests", specifier = ">=2.32.5,<3" },
     { name = "requests-ratelimiter", specifier = ">=0.7.0,<1" },
+    { name = "sekoia-automation-models", specifier = ">=1.9.0,<2" },
     { name = "sekoia-automation-sdk", specifier = ">=1.30.0,<2" },
     { name = "structlog", specifier = ">=23.1.0" },
     { name = "tenacity", specifier = ">=9.1.2,<10" },
@@ -1532,15 +1534,15 @@ wheels = [
 
 [[package]]
 name = "sekoia-automation-models"
-version = "1.7.0"
+version = "1.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "tldextract" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e8/73/3e741eb3181238e0aa8c9200eadc93e28edebf65dda71b1e37ad0964ae7b/sekoia_automation_models-1.7.0.tar.gz", hash = "sha256:b6eb45073fc94b9ae65beeaba49c9915cc18ee701f899a2b2c0efb3b7e37a77e", size = 10323, upload-time = "2026-11-24T17:16:04.61Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/52/6a/b3ef8336a39e051413b492e728b3dd3f863adb54cde6558bc948714020c9/sekoia_automation_models-1.9.0.tar.gz", hash = "sha256:0033f24edcaadadd3fb5ec4deb67467d4bc8a8962cfb4d9aa64ea4d4479b46f1", size = 16836, upload-time = "2026-12-16T16:26:55.311Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c6/a8/fff976d8c510f52e913815153218b783f78452fe8951a7b261f0ead4e10e/sekoia_automation_models-1.7.0-py3-none-any.whl", hash = "sha256:b422a9274a0ceaa71fad01b8260edd6bf8b519af22998635a3417ca1e75cf120", size = 15228, upload-time = "2026-11-24T17:16:03.618Z" },
+    { url = "https://files.pythonhosted.org/packages/50/a3/21e6dcef6f684dfc74aacc17049254e5039d120d64cc419ffd220b6d0902/sekoia_automation_models-1.9.0-py3-none-any.whl", hash = "sha256:54817637c79022b8e988cfd8832b4f20021dc5cb586c0b3f0b7dd41f31c07298", size = 22525, upload-time = "2026-12-16T16:26:54.27Z" },
 ]
 
 [[package]]
