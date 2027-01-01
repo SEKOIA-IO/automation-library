@@ -13,19 +13,6 @@
         "in": "path",
         "description": "The identifier of the asset"
       },
-      "entity_uuid": {
-        "anyOf": [
-          {
-            "format": "uuid",
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "in": "body"
-      },
       "name": {
         "minLength": 2,
         "in": "body",

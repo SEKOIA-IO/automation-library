@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2027-01-01 - 2.85.8
+
+### Changed
+
+- Remove the `entity_uuid` argument from the `Update asset` and `Create an asset` actions: assets attached to an entity are not supported
+
 ## 2026-12-29 - 2.85.7
 
 ### Fixed
