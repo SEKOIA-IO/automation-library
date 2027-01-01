@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-16 - 1.3.0
+
+### Added
+
+- Device asset connector: send the BIOS serial number in `device.hw_info.serial_number`, left empty for a placeholder value (all devices are fetched again)
+- Update `sekoia-automation-models` to 1.9.0
+
 ## 2026-12-12 - 1.2.3
 
 ### Changed

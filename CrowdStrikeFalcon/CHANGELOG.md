@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2026-12-29 - 1.26.0
+
+### Added
+
+- Device asset connector: send the serial number in `device.hw_info.serial_number` and the cloud instance ID in `device.instance_uid`, left empty for a placeholder value (all devices are fetched again)
+- Update `sekoia-automation-models` to 1.9.0
+
+### Fixed
+
+- Device asset connector: leave `device.uid_alt` empty for a placeholder serial number
+
+## 2026-12-23 - 1.25.24
+
+### Fixed
+
+- Users asset connector: no longer send the email as `user.account.name` when the account has no login, the platform would read it as the user principal name of the account
+
 ## 2026-12-12 - 1.25.23
 
 ### Changed

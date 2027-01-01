@@ -1,9 +1,13 @@
+from __future__ import annotations
+
 from typing import Any, Literal
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .action_base import MicrosoftGraphActionBase
+from .graph import graph_segment, user_messages_url
+from .models import GraphIdentifier
 
 
 class UpdateMessageArguments(BaseModel):
@@ -11,7 +15,7 @@ class UpdateMessageArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    user: str
+    user: GraphIdentifier
     message_id: str | dict[str, Any]
     content: str | None = None
     bcc: list[str] | None = None
@@ -44,6 +48,8 @@ class UpdateMessageArguments(BaseModel):
 
 
 class UpdateMessageAction(MicrosoftGraphActionBase):
+    may_modify_data = True
+
     def run(self, arguments: Any) -> Any:
         """Execute the update message action and return normalized results."""
 
@@ -100,7 +106,7 @@ class UpdateMessageAction(MicrosoftGraphActionBase):
         )
 
         response = self.client.patch(
-            f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages/{message_id}",
+            f"{user_messages_url(user_id_or_principal_name)}/{graph_segment(message_id)}",
             json=payload,
             timeout=60,
         )

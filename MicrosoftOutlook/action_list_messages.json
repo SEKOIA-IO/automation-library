@@ -1,0 +1,202 @@
+{
+  "name": "List messages in a folder",
+  "description": "List messages in a folder using Microsoft Graph.",
+  "uuid": "0e6580aa-523d-4e42-871b-a45708a93a8b",
+  "slug": "list_messages",
+  "docker_parameters": "action_list_messages",
+  "arguments": {
+    "additionalProperties": false,
+    "properties": {
+      "user": {
+        "title": "User",
+        "type": "string",
+        "description": "Mailbox user ID or user principal name (UPN)."
+      },
+      "folder": {
+        "default": "inbox",
+        "title": "Folder",
+        "type": "string",
+        "description": "Graph folder ID or well-known name (inbox, junkemail, deleteditems)."
+      },
+      "subject_filter": {
+        "title": "Subject Filter",
+        "type": "string",
+        "description": "Match messages containing this text in their subject."
+      },
+      "sender_filter": {
+        "title": "Sender Filter",
+        "type": "string",
+        "description": "Match the exact From email address."
+      },
+      "email_message_id": {
+        "title": "Email Message Id",
+        "description": "Internet Message-ID, with or without angle brackets.",
+        "type": "string"
+      },
+      "timeframe_minutes": {
+        "title": "Timeframe Minutes",
+        "minimum": 1,
+        "type": "integer",
+        "description": "Limit results to messages received in the last N minutes."
+      },
+      "max_messages_to_return": {
+        "default": 25,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Max Messages To Return",
+        "type": "integer",
+        "description": "Maximum messages on the first page (1 to 100)."
+      },
+      "only_unread": {
+        "default": false,
+        "title": "Only Unread",
+        "type": "boolean",
+        "description": "Return only unread messages."
+      }
+    },
+    "required": [
+      "user"
+    ],
+    "type": "object"
+  },
+  "results": {
+    "type": "object",
+    "properties": {
+      "error_details": {
+        "type": "array",
+        "description": "Structured errors. Check retryable before repeating the action and verify the current state when outcome_unknown is true.",
+        "items": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "outcome_unknown"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "outcome_unknown": {
+              "type": "boolean"
+            },
+            "http_status": {
+              "type": "integer"
+            },
+            "diagnostic_reference": {
+              "type": "string"
+            },
+            "graph_error_code": {
+              "type": "string"
+            },
+            "authentication_endpoint": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "folder_id": {
+        "type": "string"
+      },
+      "folder_name": {
+        "type": "string"
+      },
+      "has_more": {
+        "type": "boolean",
+        "description": "More matches exist. Narrow the filters or increase the limit. Only the first page is returned."
+      },
+      "message_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "message_id": {
+              "type": "string"
+            },
+            "internet_message_id": {
+              "type": "string"
+            },
+            "subject": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "received_date_time": {
+              "type": "string"
+            },
+            "parent_folder_id": {
+              "type": "string"
+            },
+            "from": {
+              "type": "object",
+              "properties": {
+                "email_address": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "address": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "to_recipients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "email_address": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "address": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "is_read": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "partial",
+          "failed",
+          "unknown"
+        ],
+        "description": "Partial results keep the action successful. Check error_details before continuing. Failed and unknown outcomes stop the action."
+      },
+      "returned_count": {
+        "type": "integer"
+      },
+      "user": {
+        "type": "string"
+      }
+    }
+  }
+}

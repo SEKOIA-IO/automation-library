@@ -2183,14 +2183,14 @@ tldextract = ">=5,<6"
 
 [[package]]
 name = "sekoia-automation-sdk"
-version = "1.30.0"
+version = "1.32.2"
 description = "SDK to create Sekoia.io playbook modules"
 optional = false
 python-versions = "<4,>=3.11"
 groups = ["main"]
 files = [
-    {file = "sekoia_automation_sdk-1.30.0-py3-none-any.whl", hash = "sha256:262d33efa2557b1609f227ed964765f0feae40dedb775faf9757c0570f47b182"},
-    {file = "sekoia_automation_sdk-1.30.0.tar.gz", hash = "sha256:4d5c365da2323f62b8b8bfcd7c7f0d07f08a1c76ed8b7bc2bbdd6f885b9f8d1f"},
+    {file = "sekoia_automation_sdk-1.32.2-py3-none-any.whl", hash = "sha256:91749d38a7fbfc769dcdfc32e8fe5726ce9fc02fd3e6bdb086d3dc01c15b552a"},
+    {file = "sekoia_automation_sdk-1.32.2.tar.gz", hash = "sha256:b64c1c9257b97c16753ae1657afa05e4b84177e09a4fb7c13b25aec413c0dfff"},
 ]
 
 [package.dependencies]
@@ -2681,4 +2681,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.12"
-content-hash = "371bd932194b42eea986de25bec33c1d7160c9dd7c42ebe3a8a2d8ad5e00d56f"
+content-hash = "3d885aeb25491b51a50b7886b77df637536b2aa953f9916986854eb0ccff2f9a"

@@ -11,6 +11,7 @@ from eset_modules.asset_connector.device_assets import EsetDeviceAssetConnector
 from eset_modules.asset_connector.models import (
     EsetActivateDate,
     EsetActiveProduct,
+    EsetBios,
     EsetCloningConfiguration,
     EsetDeployedComponent,
     EsetDevice,
@@ -376,6 +377,35 @@ def test_build_device_vendor_name_from_hardware_profile(test_connector):
     result = test_connector.build_device(device, [])
     assert result.vendor_name == "HP Inc."
     assert result.model == "EliteBook 840"
+
+
+def test_build_device_sends_the_bios_serial_number(test_connector):
+    device = EsetDevice(
+        uuid="abc",
+        systemHostname="PC-01",
+        hardwareProfiles=[EsetHardwareProfile(bios=EsetBios(serialNumber=" 5CG1234XYZ "))],
+    )
+    result = test_connector.build_device(device, [])
+    assert result.hw_info.serial_number == "5CG1234XYZ"
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "  ", "0", "00000000", "XXXXXXXX", "To Be Filled By O.E.M.", "Default string", "NONE"]
+)
+def test_build_device_leaves_out_a_placeholder_serial_number(test_connector, value):
+    device = EsetDevice(
+        uuid="abc",
+        systemHostname="PC-01",
+        hardwareProfiles=[EsetHardwareProfile(bios=EsetBios(serialNumber=value))],
+    )
+    result = test_connector.build_device(device, [])
+    assert result.hw_info is None
+
+
+def test_build_device_without_bios_has_no_serial_number(test_connector):
+    device = EsetDevice(uuid="abc", systemHostname="PC-01", hardwareProfiles=[EsetHardwareProfile(model="X")])
+    result = test_connector.build_device(device, [])
+    assert result.hw_info is None
 
 
 def test_build_device_vendor_name_none_without_hardware_profile(test_connector):
@@ -847,6 +877,7 @@ def test_get_mapped_fields_declares_eset_to_ocsf_mapping(test_connector):
     assert mapping["hardwareProfiles.networkAdapters.macAddress"] == "device.network_interfaces.mac"
     assert mapping["lastSyncTime"] == "device.last_seen_time"
     assert mapping["parentGroupUuid"] == "device.groups"
+    assert mapping["hardwareProfiles.bios.serialNumber"] == "device.hw_info.serial_number"
 
     # Only source API fields belong in the mapping, never the static OCSF constants
     assert not any(key.startswith("static") for key in mapping)

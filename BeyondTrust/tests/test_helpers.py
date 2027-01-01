@@ -1,3 +1,4 @@
+import pytest
 from pytest import fixture
 
 from beyondtrust_modules.helpers import parse_session
@@ -99,3 +100,48 @@ def test_parse_optional_branches():
             "data": {},
         }
     ]
+
+
+SESSION_WITHOUT_JUMP_GROUP_NAME_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
+<session_list xmlns="http://www.beyondtrust.com/sra/namespaces/API/reporting">
+<session lsid="s3">
+    <end_time timestamp="1733240467">2024-12-03T15:41:07+00:00</end_time>
+    <jump_group type="personal" />
+    <session_details>
+        <event timestamp="3" event_type="Evt" />
+    </session_details>
+</session>
+</session_list>"""
+
+SESSION_WITHOUT_JUMP_GROUP_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
+<session_list xmlns="http://www.beyondtrust.com/sra/namespaces/API/reporting">
+<session lsid="s4">
+    <session_details>
+        <event timestamp="4" event_type="Evt" />
+    </session_details>
+</session>
+</session_list>"""
+
+
+def test_parse_session_with_empty_jump_group():
+    events = parse_session(SESSION_WITHOUT_JUMP_GROUP_NAME_XML)
+    assert events == [{"timestamp": "3", "event_type": "Evt", "session_id": "s3", "jump_group": {"type": "personal"}}]
+
+
+def test_parse_session_without_jump_group():
+    events = parse_session(SESSION_WITHOUT_JUMP_GROUP_XML)
+    assert events == [{"timestamp": "4", "event_type": "Evt", "session_id": "s4"}]
+
+
+def test_parse_session_without_session_id():
+    raw = b"""<?xml version="1.0" encoding="UTF-8"?>
+<session_list xmlns="http://www.beyondtrust.com/sra/namespaces/API/reporting">
+<session><session_details><event timestamp="5" event_type="Evt" /></session_details></session>
+</session_list>"""
+
+    with pytest.raises(ValueError):
+        parse_session(raw)
+
+
+def test_parse_end_time_missing():
+    assert parse_session_end_time(SESSION_WITHOUT_JUMP_GROUP_XML) is None

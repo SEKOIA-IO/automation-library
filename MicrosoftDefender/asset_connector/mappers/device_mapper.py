@@ -5,6 +5,7 @@ from msgraph.generated.models.managed_device import ManagedDevice
 from sekoia_automation.asset_connector.models.ocsf.device import (
     Device,
     DeviceEnrichmentObject,
+    DeviceHardwareInfo,
     DeviceTypeId,
     DeviceTypeStr,
     Group,
@@ -216,6 +217,7 @@ class DeviceMapper:
             os=self.build_os(),
             model=managed_device.model if managed_device else None,
             vendor_name=managed_device.manufacturer if managed_device else None,
+            hw_info=self.build_hardware_info(),
             first_seen_time=self.to_epoch(self.machine.firstSeen),
             last_seen_time=self.to_epoch(self.machine.lastSeen),
             imei_list=[managed_device.imei] if managed_device and managed_device.imei else None,
@@ -231,6 +233,28 @@ class DeviceMapper:
             risk_level=risk_level_str,
             risk_level_id=risk_level_id,
         )
+
+    # Values firmware puts in place of a serial number it does not know
+    PLACEHOLDER_SERIAL_NUMBERS = frozenset(
+        {
+            "default string",
+            "n/a",
+            "none",
+            "not applicable",
+            "not specified",
+            "null",
+            "system serial number",
+            "to be filled by o.e.m.",
+            "unknown",
+        }
+    )
+
+    def build_hardware_info(self) -> DeviceHardwareInfo | None:
+        """Return the Intune serial number of the device, None when unknown, empty or a placeholder."""
+        serial_number = ((self.managed_device.serial_number if self.managed_device else None) or "").strip()
+        if len(set(serial_number)) <= 1 or serial_number.lower() in self.PLACEHOLDER_SERIAL_NUMBERS:
+            return None
+        return DeviceHardwareInfo(serial_number=serial_number)
 
     def build_minimal_device(self) -> Device:
         """Build an OCSF Device with only its type, uid and hostname, to reference it from another asset.

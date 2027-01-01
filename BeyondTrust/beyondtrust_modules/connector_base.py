@@ -15,6 +15,9 @@ from .metrics import FORWARD_EVENTS_DURATION, OUTCOMING_EVENTS
 class BeyondTrustBaseConnector(Connector):
     module: BeyondTrustModule
 
+    # Time to wait before the next batch when a batch failed
+    ERROR_BACKOFF_SECONDS = 60
+
     @cached_property
     def client(self) -> ApiClient:
         return ApiClient(
@@ -92,3 +95,5 @@ class BeyondTrustBaseConnector(Connector):
                 self.next_batch()
             except Exception as error:
                 self.log_exception(error, message="Failed to forward events")
+                # Avoid hammering the API when the same error occurs at every batch
+                time.sleep(self.ERROR_BACKOFF_SECONDS)

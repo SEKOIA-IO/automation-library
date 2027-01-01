@@ -19,6 +19,7 @@ from sekoia_automation.asset_connector.models.ocsf.device import (
     DeviceTypeStr,
     DeviceEnrichmentObject,
     DeviceDataObject,
+    DeviceHardwareInfo,
     NetworkInterface,
     GeoLocation,
 )
@@ -363,7 +364,7 @@ class CrowdstrikeDeviceAssetConnector(RateLimitedPushMixin, AssetConnector):
             network_interfaces=self.get_network_interfaces(device),
             subnet=device.default_gateway_ip,
             # Identity
-            uid_alt=device.serial_number,
+            uid_alt=self.identifier_or_none(device.serial_number),
             domain=device.machine_domain or None,
             name=hostname,
             # Timestamps
@@ -378,6 +379,8 @@ class CrowdstrikeDeviceAssetConnector(RateLimitedPushMixin, AssetConnector):
             desc=device.product_type_desc,
             # Cloud/Virtual
             region=device.zone_group,
+            instance_uid=self.identifier_or_none(device.instance_id),
+            hw_info=self.get_hardware_info(device),
             # Organization
             org=self.get_organization(device),
             # Groups
@@ -417,6 +420,38 @@ class CrowdstrikeDeviceAssetConnector(RateLimitedPushMixin, AssetConnector):
 
         return device_ocsf
 
+    # Values firmware and products put in place of an identifier they do not know
+    PLACEHOLDER_IDENTIFIERS = frozenset(
+        {
+            "default string",
+            "n/a",
+            "none",
+            "not applicable",
+            "not specified",
+            "null",
+            "system serial number",
+            "to be filled by o.e.m.",
+            "unknown",
+        }
+    )
+
+    @classmethod
+    def identifier_or_none(cls, value: str | None) -> str | None:
+        """
+        Return an identifier stripped of surrounding spaces, or None when it is empty or a placeholder.
+        """
+        value = (value or "").strip()
+        if len(set(value.replace("-", ""))) <= 1 or value.lower() in cls.PLACEHOLDER_IDENTIFIERS:
+            return None
+        return value
+
+    def get_hardware_info(self, device: CrowdStrikeDevice) -> DeviceHardwareInfo | None:
+        """
+        Return the hardware information of the device: its serial number, None when it is unknown.
+        """
+        serial_number = self.identifier_or_none(device.serial_number)
+        return DeviceHardwareInfo(serial_number=serial_number) if serial_number else None
+
     def get_mapped_fields(self) -> dict[str, str]:
         """
         Return the CrowdStrike -> OCSF field mapping used for schema-change fingerprinting.
@@ -428,7 +463,8 @@ class CrowdstrikeDeviceAssetConnector(RateLimitedPushMixin, AssetConnector):
         return {
             "device_id": "device.uid",
             "hostname": "device.hostname",
-            "serial_number": "device.uid_alt",
+            "serial_number": "device.uid_alt, device.hw_info.serial_number",
+            "instance_id": "device.instance_uid",
             "machine_domain": "device.domain",
             "platform_name": "device.os.type",
             "os_version": "device.os.name",

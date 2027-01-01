@@ -3,6 +3,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from .action_base import MicrosoftGraphActionBase
+from .graph import graph_segment, user_messages_url
+from .models import GraphIdentifier
 
 
 class GetMessageArguments(BaseModel):
@@ -10,7 +12,7 @@ class GetMessageArguments(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    user: str
+    user: GraphIdentifier
     message_id: str | dict[str, Any]
 
 
@@ -28,7 +30,7 @@ class GetMessageAction(MicrosoftGraphActionBase):
         )
 
         response = self.client.get(
-            f"https://graph.microsoft.com/v1.0/users/{user_id_or_principal_name}/messages/{message_id}",
+            f"{user_messages_url(user_id_or_principal_name)}/{graph_segment(message_id)}",
             timeout=60,
         )
         self.handle_response(response)

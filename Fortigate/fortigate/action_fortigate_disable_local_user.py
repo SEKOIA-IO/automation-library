@@ -1,16 +1,18 @@
-import json
+from urllib.parse import quote
 
-import requests
-from requests import Response
-from sekoia_automation.action import Action
+from fortigate.firewalls import FortigateFirewallsAction
+
+# Names that would not target an account, but the collection of the accounts or its parent: requests removes the
+# `.` and `..` segments of the URL path, and an empty name leaves the path at the collection
+DOT_SEGMENTS = {".", ".."}
 
 
-class FortigateDisableLocalUserAction(Action):
+class FortigateDisableLocalUserAction(FortigateFirewallsAction):
     """
     Action to disable a local user on a remote fortigate
     """
 
-    def run(self, arguments: dict) -> None:
+    def run(self, arguments: dict) -> dict:
         """
         Parameters
         ----------
@@ -18,10 +20,14 @@ class FortigateDisableLocalUserAction(Action):
 
         Returns
         -------
-        Http status code: 200 if ok, 4xx if an error occurs
+        The name of the account (`name`) and the outcome on each firewall (`firewalls`).
+        The action fails if the account could not be disabled on any firewall, or if the name is empty, `.` or `..`.
         """
 
         name = arguments["name"]
+        if not name.strip() or name in DOT_SEGMENTS:
+            self.error(f"Invalid local user account name: {name!r}")
+            return {"name": name, "firewalls": []}
 
         payload: dict = {
             "json": {
@@ -29,35 +35,8 @@ class FortigateDisableLocalUserAction(Action):
             }
         }
 
-        for firewall in self.module.configuration["firewalls"]:
-            base_ip: str = firewall.get("base_ip")
-            base_port: str = firewall.get("base_port")
-            api_key: str = firewall.get("api_key")
-            vdom: str = firewall.get("vdom", "root")
+        # Encode the name, so that it can't change the path of the request (e.g. with a `/`)
+        outcomes = self.request_firewalls("PUT", "user/local/" + quote(name, safe=""), payload)
+        firewalls = self.report(f"disable the local user account {name}", outcomes)
 
-            try:
-                response: Response = requests.put(
-                    "https://" + base_ip + ":" + base_port + "/api/v2/cmdb/user/local/" + name,
-                    headers={
-                        "Content-Type": "application/json",
-                        "Authorization": f"Bearer {api_key}",
-                    },
-                    params={"vdom": vdom},
-                    data=json.dumps(payload),
-                    verify=self.module.configuration.get("verify_certificate", False),
-                    timeout=10,
-                )
-                response.raise_for_status()
-
-            except requests.exceptions.Timeout:
-                self.log_exception(message=f"Time out session on firewall {base_ip}")
-                pass
-
-            except Exception as error:
-                self.log_exception(error, message="Impossible to disable the local user account on the firewall")
-                pass
-            else:
-                self.log(
-                    f"Successfully disabled the local user account {name} on the firewall {base_ip}",
-                )
-                pass
+        return {"name": name, "firewalls": firewalls}
