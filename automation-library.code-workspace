@@ -183,6 +183,10 @@
 		{
 			"name": "MicrosoftSentinel",
 			"path": "MicrosoftSentinel"
+		},
+		{
+			"name": "DarkEye",
+			"path": "DarkEye"
 		}
 	],
 	"settings": {
